@@ -60,17 +60,23 @@ on drift.
    magic, development passphrase) join the shared settings group, so a
    host's own command gets them unchanged. `sign` reuses the bundle
    codec and checks of `cardano-wallet-tools:ledger` and the existing
-   vault reader. It signs through `Ledger.Witness.detachedWitness`,
-   because the `sign-tx` attach path refuses indefinite-length bodies
+   vault reader. It signs the ledger body hash with the vault key (accepted
+   at slice 2 review in place of `Ledger.Witness.detachedWitness`), never through the `sign-tx` attach path, which refuses indefinite-length bodies
    (`AttachWitnessIndefiniteUnsupported`). The signer view is computed
    from the decoded ledger body (outputs, fee), not from the bundle's
    claims. No haskell-lockness dependency in this slice.
-3. **submit-and-devnet** — submit of a signed bundle through the host's
-   backend record, `cwt` wrapping the Koios backend package, plus the
-   devnet run signing a bundle written by Singular main. Closes
-   acceptance 3. If the Koios backend package is not consumable from this
-   repository, the failing step goes to the desk as a question; no client
-   is written here.
+3. **submit-and-devnet** — the chain backend record (haskell-lockness read
+   provider and submitter, pinned at 666bf3e, session-free), the provider
+   settings, `submit BUNDLE --witnesses …` with Singular's recovery in
+   full, and the devnet job. Reference behaviour: Singular
+   `offchain/cli/src/Singular/CLI/Submit.hs` and `Receipt.hs`, taking only the
+   provider and receipt operations. The devnet comes from Singular's
+   `devnet` program (a test-only flake input at or after 6193aa6), whose
+   Koios-shaped facade the haskell-lockness Koios backend reads and submits
+   through; `cwt create` makes the wallet, `devnet --fund-address` funds it,
+   Singular main writes the bundle, `cwt` signs and submits it. Closes
+   acceptance 3. A haskell-lockness read that fails against the facade goes
+   to the desk as a question; no client is written here.
 
 ## Live boundaries
 

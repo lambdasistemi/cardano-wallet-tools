@@ -76,10 +76,7 @@ auditor). Absorbs #26.
   stdin, and submitting a signed bundle (slice 3), named `create`, `seal`,
   `address`, `sign BUNDLE`, `bundle check`, `sign-tx`,
   `submit BUNDLE --witnesses …`.
-- **submit-backend-from-host** (slice 3): the runner takes the submit
-  backend as the narrowest record of functions it needs; `cwt` supplies it
-  by wrapping the existing Koios backend package; no node socket, no
-  dependency on Singular.
+- **submit-backend-from-host** (slice 3; detailed by **chain-backend** below): the runner takes the chain backend as a record of functions from the host; `cwt` supplies the haskell-lockness Koios backend; no node socket; the library and `cwt` do not depend on Singular (only the devnet test job does).
 - **behaviour-corpus-preserved**: every `cwt` command line exercised by
   the suite on the base commit (`vault seal`, `sign`, `bundle check`, their
   refusals) gives the same output and status after the rewrite, under its
@@ -145,6 +142,62 @@ auditor). Absorbs #26.
 - **docs-regenerated**: snapshots, the corpus of the mount example and
   `docs/wallet.md` cover the new commands. Mount equality extends to
   them.
+
+## Slice 3: submitting and recovering (decided 2026-12-14)
+
+- **chain-backend**: the runner takes a record of functions supplied by
+  the host. It is named as the wallet's chain backend, not a submit-only
+  record, so `wallet send` (#29) can add reads without reworking it. It
+  holds a haskell-lockness read provider (`Lockness.Seam.Provider`) and
+  submitter (`Lockness.Submit.Submitter`), pinned at
+  666bf3e981b89f11dc202c1660303bba639b22a4. The seam has no sessions:
+  every read names its chain point or asks at the tip. The library
+  exports one constructor from the shared settings to the Koios backend
+  (`Lockness.Koios`); `cwt` uses it, and a host may pass its own.
+- **provider-settings**: Koios URL, optional token file (bearer header on
+  reads and submission) and optional network-time directory join the
+  shared settings, read from flag, environment and config. A token file
+  is never printed.
+- **network-agreement-online**: before sending, the bundle's network
+  magic, the selected settings' magic and the magic the provider reports
+  (genesis, through haskell-lockness) must agree. Any difference is
+  refused, naming all three. A provider that cannot establish its network
+  means sending is refused, never attempted. The address-header check
+  stays as an extra guard only.
+- **wallet-submit**: `submit BUNDLE --witnesses PATH…` (files, or
+  directories standing for their `.witness` files) pairs each witness
+  with its transaction by signature. Every check runs before the first
+  send: a witness for no transaction or for a key no transaction needs, a
+  missing witness, an input found nowhere, an expired body. Chained
+  transactions resolve the outputs of earlier bundle transactions.
+- **submitting-and-recovering** (Singular's recovery in full): the
+  transactions the chain does not hold are sent in the bundle's order,
+  each confirmed before the next. A rerun skips transactions already
+  included. An uncertain answer stops the run and reports, per
+  transaction, confirmed, sent with the outcome unknown, or not sent; a
+  rerun resumes. The receipt holds the hash of the exact bundle bytes and
+  the outcome per transaction; it goes as JSON on stdout, with an
+  optional `--receipt FILE` copy. Effects are shown as the builder's
+  claims. No state is kept between runs.
+- **submit-exit-statuses**: Singular's statuses where the outcome is the
+  same: 0 success, 10 refused before anything was sent, 11 refused by the
+  ledger, 12 provider unavailable, 13 timeout, 15 partial. Documented in
+  the generated page.
+- **singular-bundle-devnet** (acceptance 3, a hosted job): on a devnet
+  from Singular's `devnet` program (at a Singular revision at or after
+  6193aa6537b46020e7b2c192c559d6c6566b15fa, a test-only flake input),
+  behind its Koios-shaped facade:
+  1. `cwt create` makes a throwaway vault, and `devnet --fund-address`
+     funds it;
+  2. Singular main writes a two-transaction bundle for that address;
+  3. `cwt bundle check` and `cwt sign` witness it, and `cwt submit` sends
+     it through the Koios backend, and both transactions land;
+  4. a rerun skips both;
+  5. a run interrupted after the first transaction resumes with the
+     second.
+
+  A read failure through the facade is a question to the desk, never a
+  workaround in this repository.
 
 ## Acceptance (issue #27, frozen)
 

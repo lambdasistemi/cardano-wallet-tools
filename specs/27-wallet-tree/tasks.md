@@ -21,7 +21,10 @@
 
 ## Slice submit-and-devnet
 
-- [ ] submit-backend-record: narrowest submit backend record; `runWallet` takes it
-- [ ] cwt-koios-backend: `cwt` wraps the existing Koios backend package into the record
-- [ ] wallet-submit: `submit BUNDLE --witnesses …` pairs, plans, sends and confirms, refusals before the first send
-- [ ] singular-bundle-devnet: a bundle written by Singular main signed by `cwt` with a throwaway vault and submitted on a devnet, in a hosted job
+- [ ] chain-backend: `ChainBackend` record (haskell-lockness provider and submitter pinned at 666bf3e); `runWallet` takes it; `koiosChainBackend` from the provider settings; `cwt` and the mount example pass it
+- [ ] provider-settings: Koios URL, token file, network-time directory in the shared settings (flag, environment, config); token never printed
+- [ ] network-agreement-online: bundle, settings and provider magic compared before any send, all three named on refusal; unknown provider network refuses sending
+- [ ] wallet-submit: `submit BUNDLE --witnesses …` pairs witnesses by signature, every check before the first send, chained transactions resolved, exit statuses 0, 10, 11, 12, 13, 15
+- [ ] submit-recovery: ordered sends confirmed one by one; rerun skips included transactions; an uncertain answer stops with per-transaction confirmed / sent-unknown / not-sent; receipt with the bundle-bytes hash on stdout and `--receipt`
+- [ ] singular-bundle-devnet: a hosted job on Singular's devnet facade: `cwt create`, funded by `devnet --fund-address`, a two-transaction bundle from Singular main, `cwt bundle check`, `cwt sign`, `cwt submit` lands both; rerun skips both; interrupted run resumes with the second
+- [ ] docs-regenerated-submit: snapshots, mount corpus and `docs/wallet.md` cover `submit` and the exit table

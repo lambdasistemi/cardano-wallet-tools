@@ -22,3 +22,11 @@ spellings may follow `opt-env-conf`'s.
 | `signerView` | `Bundle` | `[Text]` (stderr lines) | outputs and fee from each decoded body, then the effects labelled as the builder's claims |
 | `signBundle` | signing key, `Bundle`, output directory | `IO (Either SignRefusal [FilePath])` | signer membership, magic check, free paths, then exclusive writes through `detachedWitness` and `witnessEnvelope` |
 | `passphraseSourceFor` | `magic :: Word32`, descriptor, variable | `Either PassphraseRefusal PassphraseSource` | Singular's rule: the descriptor wins; the variable is refused on public networks and when empty |
+
+## Slice 3 rows
+
+| function | arguments | result | notes |
+|---|---|---|---|
+| `koiosChainBackend` | provider settings | `IO ChainBackend` | haskell-lockness Koios provider and `koiosSubmitter`; `cwt`'s backend |
+| `runWallet` | `backend :: ChainBackend`, `command :: WalletCommand` | `IO ExitCode` | the backend argument arrives in this slice; offline commands never call it |
+| `submitBundle` | backend, `Bundle` and its bytes, witnesses | `IO (Receipt, ExitCode)` | network agreement, pairing, all checks, then ordered send with confirmation; rerun skips included transactions |

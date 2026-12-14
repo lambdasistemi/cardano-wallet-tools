@@ -19,3 +19,12 @@
 | `Address` settings | vault (signing key source), network magic, passphrase source | prints one address line |
 | `Sign` settings | bundle path, output directory (flag only, default the bundle's directory), signing key source, optional network magic, passphrase source | one `<identity hex>.witness` per transaction; all paths checked free before the first write |
 | signer view | per transaction: identity, outputs (address, lovelace, asset count), fee; the bundle's effect lines | computed from the decoded body; effects shown only as the builder's claims |
+
+## Slice 3 rows
+
+| abstraction | fields / shape | invariants |
+|---|---|---|
+| `ChainBackend` | `chainProvider :: Lockness.Seam.Provider`, `chainSubmitter :: Lockness.Submit.Submitter` | supplied by the host; the runner touches the chain only through it; named for the wallet so later reads extend it |
+| provider settings | Koios URL, optional token file, optional network-time directory | flag, environment and config alike; token file content never printed |
+| `Submit` settings | bundle path, witness paths (files or directories), optional receipt path (flag only), provider settings, network magic | every check before the first send |
+| receipt | bundle-bytes hash (blake2b-256 of the exact file bytes), per transaction: identity, outcome (`confirmed`, `sent-unknown`, `not-sent`, `refused` with the ledger's answer), the effects as claims | JSON on stdout; `--receipt` writes the same bytes, exclusive create |
