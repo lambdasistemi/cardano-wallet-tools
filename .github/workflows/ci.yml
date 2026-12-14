@@ -27,6 +27,7 @@ jobs:
           .#default
           .#unit-tests
           .#cwt
+          .#wallet-host-example
           .#devShells.x86_64-linux.default.inputDerivation
 
   build:
@@ -45,6 +46,8 @@ jobs:
         run: nix run .#unit-tests --quiet
       - name: Unit check
         run: nix build --quiet .#checks.x86_64-linux.unit
+      - name: cwt states its version and commit
+        run: nix build --quiet .#checks.x86_64-linux.cwt-version
       - name: Cabal version matches manifest
         run: |
           set -euo pipefail

@@ -107,22 +107,62 @@
           components = pkg.components;
           unitTests = components.tests.spec;
           cwt = components.exes.cwt;
+          hostExample = components.exes.wallet-host-example;
+          # The release the manifest states, and the revision the flake
+          # stands at: what `cwt --version` must say.
+          release =
+            (builtins.fromJSON
+              (builtins.readFile ./.release-please-manifest.json)).".";
+          revision = self.rev or self.dirtyRev or "unknown";
+          # cwt with the commit it was built from stamped into it; the
+          # build the tests run is the unstamped one
+          stamp = import ./nix/stamp-commit.nix { inherit pkgs; };
+          cwtStamped = stamp {
+            exe = cwt;
+            program = "cwt";
+            commit = revision;
+          };
           # Stock age is a test input: the interop examples decrypt vaults
           # with it and fail when it is missing from PATH. cwt is another:
           # the command-line specs run the executable the package builds.
           unitTestsApp = pkgs.writeShellApplication {
             name = "unit-tests";
-            runtimeInputs = [ pkgs.age cwt ];
+            runtimeInputs = [ pkgs.age cwt hostExample ];
             text = ''exec ${unitTests}/bin/spec "$@"'';
           };
         in {
           packages = {
             default = components.library;
             unit-tests = unitTests;
-            cwt = cwt;
+            cwt = cwtStamped;
+            wallet-host-example = hostExample;
           };
           checks = {
             unit = pkg.checks.spec;
+            cwt-version = pkgs.runCommand "cwt-version" { } ''
+              expected="cwt ${release}-commit-${revision}"
+              # a failed invocation is a failed check, whatever it printed
+              version=$(${cwtStamped}/bin/cwt --version) || {
+                echo "cwt --version exited with a failure"
+                exit 1
+              }
+              help=$(${cwtStamped}/bin/cwt --help) || {
+                echo "cwt --help exited with a failure"
+                exit 1
+              }
+              # the words of the line: the library pads it with a space
+              set -- $version
+              [ "$*" = "$expected" ] || {
+                echo "--version: expected $expected, got $*"
+                exit 1
+              }
+              set -- $(printf '%s\n' "$help" | grep "Output version information")
+              [ "$*" = "Output version information: ${release}-commit-${revision}" ] || {
+                echo "--help version row: got $*"
+                exit 1
+              }
+              touch $out
+            '';
           };
           apps = {
             unit-tests = {
@@ -131,7 +171,7 @@
             };
             cwt = {
               type = "app";
-              program = "${cwt}/bin/cwt";
+              program = "${cwtStamped}/bin/cwt";
             };
           };
           devShells.default = project.shell;

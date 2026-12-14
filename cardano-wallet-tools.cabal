@@ -20,10 +20,14 @@ extra-doc-files:
   README.md
 
 extra-source-files:
+  .release-please-manifest.json
+  docs/wallet.md
+  mkdocs.yml
   test/fixtures/bundle/*.json
   test/fixtures/bundle/*.md
   test/fixtures/bundle/golden/*.hex
   test/fixtures/bundle/golden/*.skey
+  test/fixtures/help/*.txt
   test/fixtures/vault/*.md
   test/fixtures/vault/*.skey
   test/fixtures/vault/*.vkey
@@ -77,14 +81,13 @@ library
   build-depends:
     , aeson
     , age
-    , base                  >=4.18 && <5
+    , base               >=4.18 && <5
     , base16-bytestring
     , bech32
     , bytestring
     , containers
     , crypton
     , memory
-    , optparse-applicative
     , text
     , transformers
     , unix
@@ -114,25 +117,55 @@ library ledger
     , cardano-wallet-tools
     , containers
     , microlens
-    , optparse-applicative
     , text
+
+library wallet
+  import:          warnings, language
+  visibility:      public
+  hs-source-dirs:  wallet
+  exposed-modules:
+    Cardano.Wallet.Tools.Wallet
+    Cardano.Wallet.Tools.Wallet.Command.BundleCheck
+    Cardano.Wallet.Tools.Wallet.Command.Seal
+    Cardano.Wallet.Tools.Wallet.Docs
+    Cardano.Wallet.Tools.Wallet.Identity
+    Cardano.Wallet.Tools.Wallet.Settings
+
+  other-modules:   Paths_cardano_wallet_tools
+  autogen-modules: Paths_cardano_wallet_tools
+  build-depends:
+    , age
+    , autodocodec
+    , base                         >=4.18  && <5
+    , base16-bytestring
+    , bytestring
+    , cardano-wallet-tools
+    , cardano-wallet-tools:ledger
+    , directory
+    , opt-env-conf                 ^>=0.13
+    , path
+    , path-io
+    , safe-coloured-text
+    , text
+    , transformers
+
+executable wallet-host-example
+  import:         warnings, language
+  hs-source-dirs: wallet-host-example
+  main-is:        Main.hs
+  build-depends:
+    , base
+    , cardano-wallet-tools:wallet
+    , opt-env-conf
 
 executable cwt
   import:         warnings, language
   hs-source-dirs: app
   main-is:        Main.hs
-  other-modules:
-    Cli.Key
-    Cli.Pipe
-
   build-depends:
     , base
-    , base16-bytestring
-    , bytestring
-    , cardano-wallet-tools
-    , cardano-wallet-tools:ledger
-    , optparse-applicative
-    , text
+    , cardano-wallet-tools:wallet
+    , opt-env-conf
 
 test-suite spec
   import:             warnings, language
@@ -157,12 +190,23 @@ test-suite spec
     Cardano.Wallet.Tools.Vault.PayloadSpec
     Cardano.Wallet.Tools.Vault.ScryptSpec
     Cardano.Wallet.Tools.Vault.TxSignIdentitySpec
+    Cardano.Wallet.Tools.Wallet.BundleProfileSpec
+    Cardano.Wallet.Tools.Wallet.CorpusSpec
+    Cardano.Wallet.Tools.Wallet.DocsSpec
+    Cardano.Wallet.Tools.Wallet.HelpSpec
+    Cardano.Wallet.Tools.Wallet.MountSpec
+    Cardano.Wallet.Tools.Wallet.NamesSpec
+    Cardano.Wallet.Tools.Wallet.SettingsSpec
+    Cardano.Wallet.Tools.Wallet.SignerChoiceSpec
+    Cardano.Wallet.Tools.Wallet.UsageErrorSpec
     Support.Ledger
     Support.LedgerScenario
     Support.Vault
+    Support.Wallet
 
   build-tool-depends:
     , cardano-wallet-tools:cwt
+    , cardano-wallet-tools:wallet-host-example
     , hspec-discover:hspec-discover
 
   build-depends:
@@ -181,6 +225,7 @@ test-suite spec
     , cardano-strict-containers
     , cardano-wallet-tools
     , cardano-wallet-tools:ledger
+    , cardano-wallet-tools:wallet
     , containers
     , crypton
     , directory
@@ -188,9 +233,10 @@ test-suite spec
     , hspec
     , memory
     , microlens
-    , optparse-applicative
+    , opt-env-conf
     , process
     , QuickCheck
+    , scientific
     , text
     , transformers
     , unix

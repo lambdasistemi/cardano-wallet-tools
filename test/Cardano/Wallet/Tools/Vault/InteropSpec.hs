@@ -14,12 +14,14 @@ These examples fail, never skip, when stock @age@ is not on the PATH.
 -}
 module Cardano.Wallet.Tools.Vault.InteropSpec (spec) where
 
-import Cardano.Wallet.Tools.Cli.Vault (runVaultSeal, vaultSealParser)
+import Cardano.Wallet.Tools.Cli.Vault (runVaultSeal)
+
 import Cardano.Wallet.Tools.Vault.Passphrase (Passphrase)
 import Cardano.Wallet.Tools.Vault.Scrypt (sealVault)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Support.Vault
+import Support.Wallet
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import Test.Hspec
@@ -132,17 +134,16 @@ sealPayment dir extra = do
     let out = dir </> "payment.age"
     withPassphraseDescriptor (interopSecret <> "\n") $ \fd -> do
         options <-
-            either fail pure $
-                parseArgs
-                    vaultSealParser
-                    ( [ "--signing-key"
-                      , fixturePath "payment.skey"
-                      , "--out"
-                      , out
-                      , "--passphrase-fd"
-                      , show fd
-                      ]
-                        <> extra
-                    )
+            sealOf
+                ( [ "--signing-key"
+                  , fixturePath "payment.skey"
+                  , "--out"
+                  , out
+                  , "--passphrase-fd"
+                  , show fd
+                  ]
+                    <> extra
+                )
+                >>= either fail pure
         runVaultSeal options `shouldReturn` Right ()
     BS.readFile out

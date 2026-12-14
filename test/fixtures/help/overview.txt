@@ -1,0 +1,20 @@
+Usage: cwt [--wallet-config FILE_PATH] COMMAND
+
+Cardano wallet operator: keep a signing key in an age vault, check and sign
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Output version information: 0.1.0-commit-unknown
+  switch: --version
+
+  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
+  option: --wallet-config FILE_PATH
+  env: CWT_CONFIG_FILE FILE_PATH
+
+Available commands:
+  seal      Encrypt a signing key into an age scrypt vault                                 
+  sign-tx   Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
+  bundle    Inspect bundles of unsigned transactions                                       
+

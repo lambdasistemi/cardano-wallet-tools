@@ -29,6 +29,7 @@ module Cardano.Wallet.Tools.Vault.Payload
     , IdentitySelector (..)
     , parseSigningKeyEnvelope
     , decodeVaultPayload
+    , decodeVaultPayloadIdentity
 
       -- * Refusals
     , VaultPayloadRefusal (..)
@@ -105,6 +106,8 @@ data VaultPayloadRefusal
       PayloadNotASigningKey
     | -- | the chosen identity is not among the available labels
       PayloadIdentityMissing (Maybe IdentitySelector) [Text]
+    | -- | an identity was chosen in a vault that holds one key and no identities
+      PayloadIdentityNotKept IdentitySelector
     | -- | the chosen identity's source kind is not one this reader reads
       PayloadSourceUnsupported Text
     | -- | the chosen identity stores a key hash that is not its key's
@@ -220,12 +223,28 @@ decodeVaultPayload
     :: Maybe IdentitySelector
     -> ByteString
     -> Either VaultPayloadRefusal OpenedKey
-decodeVaultPayload selector plaintext =
+decodeVaultPayload selector = fmap fst . decodeVaultPayloadIdentity selector
+
+{- | A vault plaintext, read, with the label of the identity that was
+taken: none for a v1 envelope, which holds one key and no identities, and
+so refuses an identity that is chosen in it, since nothing would be
+chosen.
+-}
+decodeVaultPayloadIdentity
+    :: Maybe IdentitySelector
+    -> ByteString
+    -> Either VaultPayloadRefusal (OpenedKey, Maybe Text)
+decodeVaultPayloadIdentity selector plaintext =
     case Aeson.decodeStrict' plaintext of
         Just (Aeson.Object top)
             | Just vault <- KeyMap.lookup "cardanoTxSignVault" top ->
-                txSignKey selector vault
-        Just value -> OpenedPlain <$> keyFromEnvelopeValue value
+                fmap Just <$> txSignKey selector vault
+        Just value -> do
+            key <- keyFromEnvelopeValue value
+            maybe
+                (Right (OpenedPlain key, Nothing))
+                (Left . PayloadIdentityNotKept)
+                selector
         Nothing -> Left PayloadNotASigningKey
 
 -- | The parts of a tx-sign vault this reader uses.
@@ -259,7 +278,7 @@ instance FromJSON TxSignSource where
 txSignKey
     :: Maybe IdentitySelector
     -> Value
-    -> Either VaultPayloadRefusal OpenedKey
+    -> Either VaultPayloadRefusal (OpenedKey, Text)
 txSignKey selector value = do
     TxSignVault version identities <-
         maybe (Left PayloadNotASigningKey) Right $
@@ -279,7 +298,7 @@ txSignKey selector value = do
             Left PayloadNotASigningKey
         _ -> Left (PayloadSourceUnsupported kind)
     if storesHashOf keyHash key
-        then Right key
+        then Right (key, label)
         else Left (PayloadKeyHashMismatch label)
   where
     labelled (name, TxSignIdentity label _ _) = Key.toText name == label
@@ -344,6 +363,10 @@ renderVaultPayloadRefusal = \case
     PayloadIdentityMissing Nothing labels ->
         "vault holds several identities, choose one with --vault-identity: "
             <> T.intercalate ", " labels
+    PayloadIdentityNotKept (IdentitySelector asked) ->
+        "vault identity `"
+            <> asked
+            <> "` was chosen, and the vault holds one key and no identities: name no identity"
     PayloadSourceUnsupported kind ->
         "unsupported vault source kind: " <> kind
     PayloadKeyHashMismatch label ->

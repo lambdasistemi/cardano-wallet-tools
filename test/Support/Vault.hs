@@ -50,9 +50,6 @@ module Support.Vault
     , withPassphraseDescriptor
     , withEnv
 
-      -- * Option parsing
-    , parseArgs
-
       -- * Stock age
     , ageDecrypt
     , encryptAtFactor
@@ -121,14 +118,6 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Word (Word8)
-import Options.Applicative
-    ( Parser
-    , ParserResult (..)
-    , defaultPrefs
-    , execParserPure
-    , info
-    , renderFailure
-    )
 import System.Directory
     ( doesFileExist
     , getTemporaryDirectory
@@ -479,16 +468,6 @@ withEnv assignments action =
   where
     save (name, _) = (,) name <$> lookupEnv name
     restore (name, previous) = maybe (unsetEnv name) (setEnv name) previous
-
--- * Option parsing
-
--- | Run a parser over arguments; the rendered failure on refusal.
-parseArgs :: Parser a -> [String] -> Either String a
-parseArgs parser args =
-    case execParserPure defaultPrefs (info parser mempty) args of
-        Success a -> Right a
-        Failure failure -> Left (fst (renderFailure failure "cwt"))
-        CompletionInvoked _ -> Left "completion invoked"
 
 -- * Stock age
 
