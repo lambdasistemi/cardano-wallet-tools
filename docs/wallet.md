@@ -21,6 +21,9 @@ Available commands:
   seal      Encrypt a signing key into an age scrypt vault
   sign-tx   Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
   bundle    Inspect bundles of unsigned transactions
+  create    Make a new signing key in a new age vault and print its address
+  address   Print the enterprise address of a signing key on a network
+  sign      Sign the transactions of a bundle offline into detached witness files
 
 ```
 
@@ -150,6 +153,169 @@ Example:
 cwt bundle check bundle.json
 ```
 
+## `cwt create`
+
+```text
+Usage: cwt create --out FILE --network-magic N [--passphrase-fd N] [--work-factor N]
+
+Make a new signing key in a new age vault and print its address
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Vault file to create; it must not exist
+  option: --out FILE
+  example: payment.age
+
+  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  option: --network-magic N
+  env: CWT_NETWORK_MAGIC N
+  config:
+    network-magic: # or null
+      <integer>
+
+  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  option: --passphrase-fd N
+
+  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
+  env: CWT_PASSPHRASE PASSPHRASE
+
+  Scrypt work factor, 1 to the cap
+  option: --work-factor N
+  env: CWT_WORK_FACTOR N
+  config:
+    work-factor: # or null
+      <integer>
+  default: 18
+
+```
+
+Example:
+
+```sh
+cwt create --out alice.age --network-magic 42
+```
+
+## `cwt address`
+
+```text
+Usage: cwt address [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] --network-magic N
+
+Print the enterprise address of a signing key on a network
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Age vault holding the signing key
+  option: --signing-key-vault FILE
+  env: CWT_SIGNING_KEY_VAULT FILE
+  config:
+    signing-key-vault: # or null
+      <string>
+
+  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  option: --passphrase-fd N
+
+  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
+  env: CWT_PASSPHRASE PASSPHRASE
+
+  Identity to sign with, in a vault holding several
+  option: --vault-identity LABEL
+  env: CWT_VAULT_IDENTITY LABEL
+  config:
+    vault-identity: # or null
+      <string>
+
+  Plaintext cardano-cli signing key (a key not kept in a vault)
+  option: --signing-key FILE
+  env: CWT_SIGNING_KEY FILE
+  config:
+    signing-key: # or null
+      <string>
+
+  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  option: --network-magic N
+  env: CWT_NETWORK_MAGIC N
+  config:
+    network-magic: # or null
+      <integer>
+
+```
+
+Example:
+
+```sh
+cwt address --signing-key-vault alice.age --network-magic 42
+```
+
+## `cwt sign`
+
+```text
+Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N]
+
+Sign the transactions of a bundle offline into detached witness files
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Path to a bundle v1 JSON file
+  argument: FILE
+  env: CWT_BUNDLE FILE
+  config:
+    bundle: # or null
+      <string>
+
+  Directory for the witness files (default: the directory of the bundle)
+  option: --out DIR
+  example: witnesses
+
+  Age vault holding the signing key
+  option: --signing-key-vault FILE
+  env: CWT_SIGNING_KEY_VAULT FILE
+  config:
+    signing-key-vault: # or null
+      <string>
+
+  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  option: --passphrase-fd N
+
+  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
+  env: CWT_PASSPHRASE PASSPHRASE
+
+  Identity to sign with, in a vault holding several
+  option: --vault-identity LABEL
+  env: CWT_VAULT_IDENTITY LABEL
+  config:
+    vault-identity: # or null
+      <string>
+
+  Plaintext cardano-cli signing key (a key not kept in a vault)
+  option: --signing-key FILE
+  env: CWT_SIGNING_KEY FILE
+  config:
+    signing-key: # or null
+      <string>
+
+  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  option: --network-magic N
+  env: CWT_NETWORK_MAGIC N
+  config:
+    network-magic: # or null
+      <integer>
+
+```
+
+Example:
+
+```sh
+cwt sign bundle.json --signing-key-vault alice.age --out witnesses
+```
+
+If another program replaces a witness file while `sign` is rolling back after a failure, the replacement may be removed: the file is checked to be the one this command wrote just before it is removed, and not at the instant of removal.
+
 ## Exit statuses
 
 | status | meaning |
@@ -159,4 +325,7 @@ cwt bundle check bundle.json
 | 20 | seal refused: no vault was created |
 | 21 | sign-tx refused: no signed transaction was written |
 | 22 | bundle check refused: the file could not be read, or a check failed; one line per failure on standard error |
+| 23 | create refused: no vault was made |
+| 24 | address refused: no address was printed |
+| 25 | sign refused: no witness file was written, or the witness files that standard error names were written and could not be removed |
 

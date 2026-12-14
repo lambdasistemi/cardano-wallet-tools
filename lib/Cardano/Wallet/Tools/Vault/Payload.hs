@@ -21,6 +21,8 @@ module Cardano.Wallet.Tools.Vault.Payload
     , ExtendedSigningKey
     , OpenedKey (..)
     , signerFromKey
+    , verificationKey
+    , generatePaymentSigningKey
 
       -- * Writing
     , encodeV1Payload
@@ -127,6 +129,13 @@ signerFromKey key =
                 , detachedWitnessSignature =
                     signMessage key (BA.convert (hashWith Blake2b_256 body))
                 }
+
+{- | A fresh payment signing key, 32 bytes drawn from the operating
+system's entropy; every call draws new ones.
+-}
+generatePaymentSigningKey :: IO PaymentSigningKey
+generatePaymentSigningKey =
+    PaymentSigningKey <$> Ed25519.generateSecretKey
 
 -- | The 32-byte verification key of a key.
 verificationKey :: OpenedKey -> ByteString

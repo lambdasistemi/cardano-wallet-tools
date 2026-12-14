@@ -19,6 +19,7 @@ import Cardano.Wallet.Tools.Wallet
     , defaultWalletMount
     , exitStatuses
     , walletExamples
+    , walletNotes
     , walletParser
     , walletSummary
     )
@@ -71,7 +72,10 @@ walletDocs prefix =
         ]
             <> block [renderCommandHelpPage prefix (init' path) doc]
             <> examples path
+            <> notes path
     init' = reverse . drop 1 . reverse
+    notes path =
+        concat [[T.pack note, ""] | (p, note) <- walletNotes, p == path]
     examples path =
         case concat [es | (p, es) <- walletExamples prefix, p == path] of
             [] -> []

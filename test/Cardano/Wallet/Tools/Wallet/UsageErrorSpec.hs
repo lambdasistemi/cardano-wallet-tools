@@ -55,7 +55,7 @@ spec =
                 nub statuses `shouldBe` statuses
                 statuses `shouldSatisfy` elem 1
                 length (filter (== 1) statuses) `shouldBe` 1
-                forM_ [20, 21, 22] $ \refusal ->
+                forM_ [20, 21, 22, 23, 24, 25] $ \refusal ->
                     statuses `shouldSatisfy` elem refusal
                 -- 2 and 10 to 19 are the statuses of the tools beside this one
                 statuses `shouldSatisfy` all (`notElem` (2 : [10 .. 19]))
@@ -90,6 +90,22 @@ spec =
             )
         , ("a missing key source", ["sign-tx"], ["--signing-key"])
         , ("a missing file", ["bundle", "check"], ["Missing argument: FILE"])
+        ,
+            ( "a missing vault path to create"
+            , ["create"]
+            , ["--out", "--network-magic"]
+            )
+        ,
+            ( "a missing network for address"
+            , ["address", "--signing-key", "k"]
+            , ["--network-magic", "CWT_NETWORK_MAGIC"]
+            )
+        , ("a missing bundle to sign", ["sign"], ["Missing argument: FILE"])
+        ,
+            ( "a passphrase beside a plaintext key to sign with"
+            , ["sign", "b.json", "--signing-key", "k", "--passphrase-fd", "3"]
+            , ["--passphrase-fd"]
+            )
         ,
             ( "a passphrase beside a plaintext key"
             ,

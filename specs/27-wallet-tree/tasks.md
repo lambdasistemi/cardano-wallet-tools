@@ -12,12 +12,12 @@
 
 ## Slice offline-wallet-verbs
 
-- [ ] network-and-passphrase: network magic in the shared settings (flag, environment, config); development passphrase variable on development networks only, refused by name on mainnet, preprod and preview and when empty; descriptor wins
-- [ ] wallet-create: `create` makes a new key into a vault (exclusive 0600, existing path refused) and prints its enterprise address; status 23 on refusal
-- [ ] wallet-address: `address` prints the vault's enterprise address for the network magic; status 24 on refusal
-- [ ] wallet-sign-bundle: `sign BUNDLE` checks the bundle offline, refuses a magic mismatch and a vault that is not a signer, shows the signer view before the passphrase, and writes one raw-pair witness file per transaction through the ledger path (exclusive, all paths checked first); status 25 on refusal
-- [ ] bundle-cross-reader: cases as tests (no stateToken, indefinite-length body, chained transaction, wrapped witness accepted, flipped signature refused); common profile and the Singular-side changes recorded in `docs/bundle.md`; vaults of both descriptions open
-- [ ] docs-regenerated: snapshots and docs page regenerated for the new verbs; mount equality extended to them
+- [x] network-and-passphrase: network magic in the shared settings (flag, environment, config); development passphrase variable on development networks only, refused by name on mainnet, preprod and preview and when empty; descriptor wins
+- [x] wallet-create: `create` makes a new key into a vault (exclusive 0600, existing path refused) and prints its enterprise address; status 23 on refusal
+- [x] wallet-address: `address` prints the vault's enterprise address for the network magic; status 24 on refusal
+- [x] wallet-sign-bundle: `sign BUNDLE` checks the bundle offline, refuses a magic mismatch and a vault that is not a signer, shows the signer view before the passphrase, and writes one raw-pair witness file per transaction, signed over the ledger body hash by the vault key (not the `sign-tx` pipe; extended keys included), all paths checked first, exclusive create; status 25 on refusal; a failed cleanup names the files left behind, and a replacement inside the rollback window is an accepted limit (desk ruling)
+- [x] bundle-cross-reader: cases as tests (no stateToken, indefinite-length body, chained transaction, wrapped witness accepted, flipped signature refused); common profile and the Singular-side changes recorded in `docs/bundle.md`; vaults of both descriptions open
+- [x] docs-regenerated: snapshots and docs page regenerated for the new verbs; mount equality extended to them
 
 ## Slice submit-and-devnet
 

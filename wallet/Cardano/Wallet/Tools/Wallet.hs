@@ -33,12 +33,15 @@ module Cardano.Wallet.Tools.Wallet
 
       -- * The settings, for a host's own commands
     , walletSettings
+    , walletNetwork
+    , passphraseVariables
     , withWalletSettings
     , SigningKeySource
 
       -- * Exit statuses
     , exitStatuses
     , walletExamples
+    , walletNotes
 
       -- * The tree
     , WalletCommand (..)
@@ -47,8 +50,7 @@ module Cardano.Wallet.Tools.Wallet
     ) where
 
 import Cardano.Wallet.Tools.Cli.Vault
-    ( SignerUsed (..)
-    , SigningKeySource (..)
+    ( SigningKeySource (..)
     , VaultSealOptions
     , loadSignerUsed
     , runVaultSeal
@@ -62,14 +64,31 @@ import Cardano.Wallet.Tools.Sign
     , signTxBody
     , transactionBodyBytes
     )
+import Cardano.Wallet.Tools.Wallet.Command.Address
+    ( AddressOptions
+    , addressParser
+    , runAddress
+    )
 import Cardano.Wallet.Tools.Wallet.Command.BundleCheck
     ( bundleCheckParser
     )
+import Cardano.Wallet.Tools.Wallet.Command.Create
+    ( CreateOptions
+    , createParser
+    , runCreate
+    )
 import Cardano.Wallet.Tools.Wallet.Command.Seal (sealParser)
+import Cardano.Wallet.Tools.Wallet.Command.Sign
+    ( SignOptions
+    , runSign
+    , signParser
+    )
 import Cardano.Wallet.Tools.Wallet.Identity (builtVersion)
 import Cardano.Wallet.Tools.Wallet.Settings
-    ( signingKeySourceParser
+    ( networkMagicSetting
+    , signingKeySourceParser
     )
+import Cardano.Wallet.Tools.Wallet.Signer (describeSigner)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT)
 import Data.Bifunctor (first)
@@ -77,7 +96,9 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as B16
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
+import Data.Text.IO qualified as TIO
 import Data.Version (Version)
+import Data.Word (Word32)
 import OptEnvConf
 import Path (Abs, File, Path, toFilePath)
 import System.Directory (doesFileExist)
@@ -124,6 +145,9 @@ data WalletCommand
     = Seal VaultSealOptions
     | SignTx SigningKeySource
     | BundleCheck BundleCheckOptions
+    | Create CreateOptions
+    | Address AddressOptions
+    | Sign SignOptions
     deriving stock (Eq, Show)
 
 -- | The whole tree: every command and every setting.
@@ -149,6 +173,18 @@ walletParser mount =
                         (BundleCheck <$> bundleCheckParser)
                     ]
                 )
+            , command
+                "create"
+                "Make a new signing key in a new age vault and print its address"
+                (Create <$> createParser)
+            , command
+                "address"
+                "Print the enterprise address of a signing key on a network"
+                (Address <$> addressParser)
+            , command
+                "sign"
+                "Sign the transactions of a bundle offline into detached witness files"
+                (Sign <$> signParser)
             ]
 
 {- | The statuses the tree ends with. A command line that cannot be read
@@ -171,12 +207,23 @@ exitStatuses =
         ( bundleCheckRefused
         , "bundle check refused: the file could not be read, or a check failed; one line per failure on standard error"
         )
+    , (createRefused, "create refused: no vault was made")
+    , (addressRefused, "address refused: no address was printed")
+    ,
+        ( signRefused
+        , "sign refused: no witness file was written, or the witness files that standard error names were written and could not be removed"
+        )
     ]
 
 sealRefused, signTxRefused, bundleCheckRefused :: Int
 sealRefused = 20
 signTxRefused = 21
 bundleCheckRefused = 22
+
+createRefused, addressRefused, signRefused :: Int
+createRefused = 23
+addressRefused = 24
+signRefused = 25
 
 {- | Perform a command and say how it ended. It never exits the program:
 the host decides what an exit status does.
@@ -197,6 +244,18 @@ runWallet mount = \case
             Left failures ->
                 hPutStr stderr (unlines failures)
                     >> pure (ExitFailure bundleCheckRefused)
+    Create options ->
+        runCreate (passphraseVariables mount) options >>= \case
+            Right address -> TIO.putStrLn address >> pure ExitSuccess
+            Left refusal -> refuse createRefused (T.unpack refusal)
+    Address options ->
+        runAddress (passphraseVariables mount) options >>= \case
+            Right address -> TIO.putStrLn address >> pure ExitSuccess
+            Left refusal -> refuse addressRefused (T.unpack refusal)
+    Sign options ->
+        runSign (mountInvocation mount) (passphraseVariables mount) options >>= \case
+            Right paths -> mapM_ putStrLn paths >> pure ExitSuccess
+            Left refusal -> refuse signRefused (T.unpack refusal)
   where
     refuse status message =
         hPutStrLn stderr (mountInvocation mount <> ": " <> message)
@@ -299,6 +358,27 @@ walletExamples invocation =
         ( ["bundle", "check"]
         , [invocation <> " bundle check bundle.json"]
         )
+    ,
+        ( ["create"]
+        ,
+            [ invocation
+                <> " create --out alice.age --network-magic 42"
+            ]
+        )
+    ,
+        ( ["address"]
+        ,
+            [ invocation
+                <> " address --signing-key-vault alice.age --network-magic 42"
+            ]
+        )
+    ,
+        ( ["sign"]
+        ,
+            [ invocation
+                <> " sign bundle.json --signing-key-vault alice.age --out witnesses"
+            ]
+        )
     ]
 
 {- | The shared settings of the wallet, on their own: where a signing key
@@ -326,12 +406,29 @@ withWalletSettings mount =
     withYamlConfig (Just <$> walletConfigFile mount)
         . withEnvNames mount
 
-{- | The signer a command says it used: the key file, or the vault and the
-identity of it that signs, or that it holds none.
+{- | The network setting of the wallet, on its own, for a command of a host
+that is not a wallet command: the same flag, variable and key as the
+tree reads, with the configuration file and the variables of the mount.
 -}
-describeSigner :: SignerUsed -> String
-describeSigner = \case
-    KeyFileUsed path -> "key file " <> path
-    VaultUsed path Nothing -> "vault " <> path <> ", no identity"
-    VaultUsed path (Just label) ->
-        "vault " <> path <> ", identity " <> T.unpack label
+walletNetwork :: WalletMount -> Parser Word32
+walletNetwork mount = withWalletSettings mount networkMagicSetting
+
+{- | The names of the development passphrase variable the program reads, in
+the order it reads them: the host's own, when it has one, then the canonical.
+-}
+passphraseVariables :: WalletMount -> [String]
+passphraseVariables mount =
+    [host <> "PASSPHRASE" | Just host <- [mountEnvOverride mount]]
+        <> [canonicalPrefix <> "PASSPHRASE"]
+
+{- | A note on a command that the page of the documentation shows after its
+help: what the help page cannot say. For @sign@, the one limit of its
+cleanup.
+-}
+walletNotes :: [([String], String)]
+walletNotes =
+    [
+        ( ["sign"]
+        , "If another program replaces a witness file while `sign` is rolling back after a failure, the replacement may be removed: the file is checked to be the one this command wrote just before it is removed, and not at the instant of removal."
+        )
+    ]

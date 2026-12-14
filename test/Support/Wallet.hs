@@ -19,6 +19,7 @@ module Support.Wallet
     , invokeWith
     , invokeFull
     , invokeEnv
+    , invokeDetached
     , viaCwt
     , viaHost
     , failed
@@ -28,6 +29,7 @@ module Support.Wallet
     , asCwt
     , Line (..)
     , corpus
+    , witnessFilesIn
 
       -- * Reading the tree
     , parseWallet
@@ -53,7 +55,7 @@ import Cardano.Wallet.Tools.Wallet
 import Data.Bits ((.&.))
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
-import Data.List (isPrefixOf)
+import Data.List (isPrefixOf, isSuffixOf, sort)
 import Data.List.NonEmpty (NonEmpty)
 import OptEnvConf (Parser)
 import OptEnvConf.Args qualified as Args
@@ -68,13 +70,14 @@ import OptEnvConf.EnvMap qualified as EnvMap
 import OptEnvConf.Error (ParseError)
 import OptEnvConf.Run (runParserOn)
 import Support.Vault (ageDecrypt, readPassphraseFixture)
-import System.Directory (findExecutable)
+import System.Directory (findExecutable, listDirectory)
 import System.Environment (getEnvironment)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import System.Posix.Files (fileMode, getFileStatus)
 import System.Process
     ( env
+    , new_session
     , proc
     , readCreateProcessWithExitCode
     , readProcessWithExitCode
@@ -212,6 +215,9 @@ corpusOn unsignedHex =
     , line ["sign-tx", "--help"]
     , line ["bundle", "--help"]
     , line ["bundle", "check", "--help"]
+    , line ["create", "--help"]
+    , line ["address", "--help"]
+    , line ["sign", "--help"]
     , -- a command line that cannot be read
       line ["sael"]
     , line ["bundle", "chek"]
@@ -219,6 +225,10 @@ corpusOn unsignedHex =
     , line ["seal", "--bogus"]
     , line ["sign-tx"]
     , line ["bundle", "check"]
+    , line ["create"]
+    , line ["address"]
+    , line ["sign"]
+    , line ["create", "--bogus"]
     , passphrase
         [ "seal"
         , "--signing-key"
@@ -255,8 +265,63 @@ corpusOn unsignedHex =
         , "--passphrase-fd"
         , "3"
         ]
+    , -- the new verbs refuse what was asked
+      line
+        [ "sign"
+        , "no-such-bundle.json"
+        , "--signing-key"
+        , golden "payment.skey"
+        ]
+    , passphrase
+        [ "address"
+        , "--signing-key-vault"
+        , "no-such-vault.age"
+        , "--network-magic"
+        , "42"
+        , "--passphrase-fd"
+        , "3"
+        ]
+    , passphrase
+        [ "create"
+        , "--out"
+        , fixture "payment.skey"
+        , "--network-magic"
+        , "42"
+        , "--passphrase-fd"
+        , "3"
+        ]
+    , passphrase
+        [ "sign"
+        , "test/fixtures/bundle/singular-registry-create.json"
+        , "--signing-key-vault"
+        , golden "cli.vault.age"
+        , "--network-magic"
+        , "1"
+        , "--passphrase-fd"
+        , "3"
+        ]
     , -- what is asked is done
-      line ["bundle", "check", "test/fixtures/bundle/unsigned-bundle.json"]
+      passphrase
+        [ "address"
+        , "--signing-key-vault"
+        , golden "cli.vault.age"
+        , "--network-magic"
+        , "42"
+        , "--passphrase-fd"
+        , "3"
+        ]
+    , ( passphrase' $ \dir ->
+            [ "sign"
+            , "test/fixtures/bundle/singular-registry-create.json"
+            , "--signing-key"
+            , "test/fixtures/bundle/singular-registry-create.skey"
+            , "--out"
+            , dir
+            ]
+      )
+        { lineLeft = witnessFilesIn
+        }
+    , line ["bundle", "check", "test/fixtures/bundle/unsigned-bundle.json"]
     , (line ["sign-tx", "--signing-key", golden "payment.skey"])
         { lineStdin = unsignedHex
         }
@@ -418,4 +483,33 @@ invokeEnv program added args stdin = do
         readCreateProcessWithExitCode
             (proc exe args){env = Just (added <> inherited)}
             stdin
+    pure (Run code out err)
+
+{- | The witness files a run left in a directory: each name with the text
+it holds, in the order of the names.
+-}
+witnessFilesIn :: FilePath -> IO String
+witnessFilesIn dir = do
+    names <- sort . filter (".witness" `isSuffixOf`) <$> listDirectory dir
+    unlines
+        <$> mapM
+            (\name -> ((name <> " ") <>) <$> readFile (dir </> name))
+            names
+
+{- | Run a program in a session of its own, with no controlling terminal,
+so that a command that falls through to asking on @\/dev\/tty@ is refused
+at once and never waits for a person.
+-}
+invokeDetached
+    :: Program -> [(String, String)] -> [String] -> IO Run
+invokeDetached program added args = do
+    exe <- executable program
+    inherited <- getEnvironment
+    (code, out, err) <-
+        readCreateProcessWithExitCode
+            (proc exe args)
+                { env = Just (added <> inherited)
+                , new_session = True
+                }
+            ""
     pure (Run code out err)

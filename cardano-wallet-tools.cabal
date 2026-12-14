@@ -25,6 +25,7 @@ extra-source-files:
   mkdocs.yml
   test/fixtures/bundle/*.json
   test/fixtures/bundle/*.md
+  test/fixtures/bundle/*.skey
   test/fixtures/bundle/golden/*.hex
   test/fixtures/bundle/golden/*.skey
   test/fixtures/help/*.txt
@@ -97,9 +98,11 @@ library ledger
   visibility:      public
   hs-source-dirs:  ledger
   exposed-modules:
+    Cardano.Wallet.Tools.Ledger.Address
     Cardano.Wallet.Tools.Ledger.Bundle
     Cardano.Wallet.Tools.Ledger.Cli.Bundle
     Cardano.Wallet.Tools.Ledger.Envelope
+    Cardano.Wallet.Tools.Ledger.SignBundle
     Cardano.Wallet.Tools.Ledger.Submit
     Cardano.Wallet.Tools.Ledger.Witness
 
@@ -114,6 +117,7 @@ library ledger
     , cardano-ledger-binary
     , cardano-ledger-conway
     , cardano-ledger-core
+    , cardano-ledger-mary
     , cardano-wallet-tools
     , containers
     , microlens
@@ -125,11 +129,17 @@ library wallet
   hs-source-dirs:  wallet
   exposed-modules:
     Cardano.Wallet.Tools.Wallet
+    Cardano.Wallet.Tools.Wallet.Command.Address
     Cardano.Wallet.Tools.Wallet.Command.BundleCheck
+    Cardano.Wallet.Tools.Wallet.Command.Create
     Cardano.Wallet.Tools.Wallet.Command.Seal
+    Cardano.Wallet.Tools.Wallet.Command.Sign
     Cardano.Wallet.Tools.Wallet.Docs
     Cardano.Wallet.Tools.Wallet.Identity
+    Cardano.Wallet.Tools.Wallet.Passphrase
     Cardano.Wallet.Tools.Wallet.Settings
+    Cardano.Wallet.Tools.Wallet.Signer
+    Cardano.Wallet.Tools.Wallet.Witnesses
 
   other-modules:   Paths_cardano_wallet_tools
   autogen-modules: Paths_cardano_wallet_tools
@@ -142,12 +152,14 @@ library wallet
     , cardano-wallet-tools
     , cardano-wallet-tools:ledger
     , directory
+    , filepath
     , opt-env-conf                 ^>=0.13
     , path
     , path-io
     , safe-coloured-text
     , text
     , transformers
+    , unix
 
 executable wallet-host-example
   import:         warnings, language
@@ -192,15 +204,21 @@ test-suite spec
     Cardano.Wallet.Tools.Vault.TxSignIdentitySpec
     Cardano.Wallet.Tools.Wallet.BundleProfileSpec
     Cardano.Wallet.Tools.Wallet.CorpusSpec
+    Cardano.Wallet.Tools.Wallet.CreateAddressSpec
+    Cardano.Wallet.Tools.Wallet.DevelopmentPassphraseSpec
     Cardano.Wallet.Tools.Wallet.DocsSpec
     Cardano.Wallet.Tools.Wallet.HelpSpec
     Cardano.Wallet.Tools.Wallet.MountSpec
     Cardano.Wallet.Tools.Wallet.NamesSpec
+    Cardano.Wallet.Tools.Wallet.NetworkSettingSpec
     Cardano.Wallet.Tools.Wallet.SettingsSpec
+    Cardano.Wallet.Tools.Wallet.SignBundleSpec
     Cardano.Wallet.Tools.Wallet.SignerChoiceSpec
     Cardano.Wallet.Tools.Wallet.UsageErrorSpec
+    Cardano.Wallet.Tools.Wallet.WitnessFilesSpec
     Support.Ledger
     Support.LedgerScenario
+    Support.Offline
     Support.Vault
     Support.Wallet
 

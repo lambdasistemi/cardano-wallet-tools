@@ -43,6 +43,9 @@ pages =
     , ("sign-tx", ["sign-tx", "--help"])
     , ("bundle", ["bundle", "--help"])
     , ("bundle-check", ["bundle", "check", "--help"])
+    , ("create", ["create", "--help"])
+    , ("address", ["address", "--help"])
+    , ("sign", ["sign", "--help"])
     ]
 
 identity :: Spec
@@ -91,7 +94,7 @@ overview = describe "overview" $ do
         run <- viaCwt [] ""
         runExit run `shouldBe` ExitFailure 1
         runOut run `shouldBe` ""
-        forM_ ["seal", "sign-tx", "bundle"] $ \name ->
+        forM_ commandNames $ \name ->
             runErr run `shouldSatisfy` isInfixOf name
     it "fits one screen" $ do
         run <- viaCwt ["--help"] ""
@@ -103,7 +106,7 @@ overview = describe "overview" $ do
         let pageLines = lines (runOut run)
         runExit run `shouldBe` ExitSuccess
         pageLines `shouldSatisfy` any (isInfixOf "Usage: cwt")
-        forM_ ["seal", "sign-tx", "bundle"] $ \name ->
+        forM_ commandNames $ \name ->
             pageLines
                 `shouldSatisfy` any
                     ( \l ->
@@ -114,8 +117,15 @@ overview = describe "overview" $ do
 commandPages :: Spec
 commandPages = describe "per-command help" $ do
     let tree = walletParser defaultWalletMount
-        leaves = [["seal"], ["sign-tx"], ["bundle", "check"]]
-    it "the tree has exactly the three verbs of this slice" $
+        leaves =
+            [ ["seal"]
+            , ["sign-tx"]
+            , ["bundle", "check"]
+            , ["create"]
+            , ["address"]
+            , ["sign"]
+            ]
+    it "the tree has exactly the verbs of this slice" $
         commandPaths tree `shouldMatchList` leaves
     forM_ leaves $ \path -> describe (unwords path) $ do
         let settings = settingsOfPath path tree
@@ -144,7 +154,7 @@ commandPages = describe "per-command help" $ do
                     page `shouldSatisfy` isInfixOf dflt
             forM_ (filter (/= path) leaves) $ \other ->
                 page
-                    `shouldSatisfy` (not . isInfixOf ("Usage: cwt " <> unwords other))
+                    `shouldSatisfy` (not . isInfixOf ("Usage: cwt " <> unwords other <> " "))
 
 snapshots :: Spec
 snapshots = describe "snapshots" $
@@ -155,3 +165,7 @@ snapshots = describe "snapshots" $
             snapshot <-
                 readFile ("test/fixtures/help/" <> name <> ".txt")
             runOut run `shouldBe` snapshot
+
+-- | The commands the overview lists.
+commandNames :: [String]
+commandNames = ["seal", "sign-tx", "bundle", "create", "address", "sign"]

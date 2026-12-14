@@ -18,11 +18,13 @@ import Cardano.Wallet.Tools.Wallet
     , WalletMount (..)
     , defaultWalletMount
     , runWallet
+    , walletNetwork
     , walletParser
     , walletSettings
     , walletSummary
     , walletVersion
     )
+import Data.Word (Word32)
 import OptEnvConf (command, commands, runParser)
 import System.Exit (exitSuccess, exitWith)
 
@@ -30,6 +32,7 @@ import System.Exit (exitSuccess, exitWith)
 data Action
     = Ping
     | KeySource SigningKeySource
+    | Network Word32
     | Wallet WalletCommand
 
 main :: IO ()
@@ -45,6 +48,10 @@ main = do
                     "Print the signing key source the shared wallet settings give"
                     (KeySource <$> walletSettings mount)
                 , command
+                    "network"
+                    "Print the network magic the shared wallet settings give"
+                    (Network <$> walletNetwork mount)
+                , command
                     "wallet"
                     walletSummary
                     (Wallet <$> walletParser mount)
@@ -53,6 +60,7 @@ main = do
     case action of
         Ping -> putStrLn "pong" >> exitSuccess
         KeySource source -> print source >> exitSuccess
+        Network magic -> print magic >> exitSuccess
         Wallet c -> runWallet mount c >>= exitWith
   where
     mount =

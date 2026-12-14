@@ -38,8 +38,10 @@ honest shortfall reporting.
 
 See [`docs/design.md`](docs/design.md) and the project
 [constitution](.specify/memory/constitution.md). The
-[bundle v1](docs/bundle.md) file, its checks (`cwt bundle check`) and the
-submit planner are in the `cardano-wallet-tools:ledger` sublibrary.
+[bundle v1](docs/bundle.md) file, its checks and the submit planner are in the
+`cardano-wallet-tools:ledger` sublibrary; the wallet commands (`cwt bundle
+check`, `create`, `address`, `sign`; see [wallet commands](docs/wallet.md))
+and their runners are in `cardano-wallet-tools:wallet`.
 
 ## Development
 

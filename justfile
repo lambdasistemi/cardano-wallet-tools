@@ -78,6 +78,9 @@ help-snapshots:
     "$cwt" sign-tx --help > test/fixtures/help/sign-tx.txt
     "$cwt" bundle --help > test/fixtures/help/bundle.txt
     "$cwt" bundle check --help > test/fixtures/help/bundle-check.txt
+    "$cwt" create --help > test/fixtures/help/create.txt
+    "$cwt" address --help > test/fixtures/help/address.txt
+    "$cwt" sign --help > test/fixtures/help/sign.txt
 
 # Regenerate the wallet documentation page from the tree
 wallet-docs:

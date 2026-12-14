@@ -52,12 +52,18 @@ spec = describe "Cardano.Wallet.Tools.Wallet.Docs: the documentation page" $ do
     it "every command has a section" $ do
         let page = T.unpack (walletDocs "cwt")
         mapM_
-            (\name -> page `shouldSatisfy` isInfixOf name)
-            ["cwt seal", "cwt sign-tx", "cwt bundle check"]
+            (\name -> page `shouldSatisfy` isInfixOf ("## `" <> name <> "`"))
+            [ "cwt seal"
+            , "cwt sign-tx"
+            , "cwt bundle check"
+            , "cwt create"
+            , "cwt address"
+            , "cwt sign"
+            ]
     it "lists the exit statuses of the tree, one row each" $ do
         let page = T.unpack (walletDocs "cwt")
         map fst exitStatuses
-            `shouldSatisfy` (\statuses -> all (`elem` statuses) [0, 1, 20, 21, 22])
+            `shouldSatisfy` (\statuses -> all (`elem` statuses) [0, 1, 20, 21, 22, 23, 24, 25])
         forM_ exitStatuses $ \(status, meaning) ->
             page
                 `shouldSatisfy` isInfixOf ("| " <> show status <> " | " <> meaning <> " |")
@@ -66,7 +72,13 @@ spec = describe "Cardano.Wallet.Tools.Wallet.Docs: the documentation page" $ do
             let page = T.unpack (walletDocs prefix)
                 examples = walletExamples prefix
             map fst examples
-                `shouldMatchList` [["seal"], ["sign-tx"], ["bundle", "check"]]
+                `shouldMatchList` [ ["seal"]
+                                  , ["sign-tx"]
+                                  , ["bundle", "check"]
+                                  , ["create"]
+                                  , ["address"]
+                                  , ["sign"]
+                                  ]
             forM_ (concatMap snd examples) $ \line -> do
                 line `shouldSatisfy` isPrefixOf (prefix <> " ")
                 page `shouldSatisfy` isInfixOf line

@@ -35,6 +35,7 @@ module Cardano.Wallet.Tools.Ledger.Bundle
     , bundleRefusals
     , checkBundle
     , renderBundleRefusal
+    , signerKeyHashes
     ) where
 
 import Cardano.Crypto.Hash (hashToBytes)

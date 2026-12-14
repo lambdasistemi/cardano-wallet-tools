@@ -114,6 +114,80 @@ A witness belongs to the body whose identity its signature verifies
 over. The name of the file that holds it plays no part, and a witness
 that verifies against no body of the bundle is refused.
 
+## Signing a bundle
+
+`cwt sign BUNDLE` signs every transaction of a bundle offline. In this
+order it reads and checks the bundle (the checks above), compares the
+network setting, when one is given, with the bundle's `networkMagic`,
+refuses the development passphrase variable on a public network (a valid
+`--passphrase-fd` wins over `CWT_PASSPHRASE`, so with a descriptor given the
+variable is not consulted and not refused), checks that no witness file
+exists yet, shows on standard error what each
+transaction pays, and only then asks for the passphrase and opens the
+vault. The key must be among the bundle's signers. One file per
+transaction is then written exclusively, `<identity hex>.witness`, in
+`--out DIR` or the directory of the bundle, and its path is printed on
+standard output. A refusal leaves no file behind and ends with status 25:
+the files this command wrote before a failure are removed again, and only
+those. When one cannot be removed, standard error names each witness file
+left on disk, and the status is still 25. One window is accepted: if another program replaces a
+witness file while `sign` is rolling back, the replacement may be removed,
+since the file is checked to be the one this command wrote just before it
+is removed and not at the instant of removal.
+
+The view is computed from the decoded bodies: for each transaction its
+identity, its fee, and each output's address, lovelace and number of
+assets. The `effects` lines follow, each labelled as the builder's claim;
+a bundle whose effects lie still shows the true outputs. The body is signed
+as the bundle holds it, so a transaction whose body is encoded with
+indefinite-length items is signed over the hash the ledger computes for
+it, not over a re-encoding.
+
+`cwt create` makes a new key in a new vault and prints its enterprise
+address, `cwt address` prints it again for a network magic; the address
+is the header byte (`0x60` on a test network, `0x61` on mainnet), then the
+blake2b-224 hash of the verification key, as bech32 with the prefix
+`addr_test` or `addr`.
+
+## The common profile
+
+The profile for writers and readers of bundles is below. `cwt` follows it
+today: it writes the forms it names and reads the others. Where Singular
+does not yet read a form, the list after it says what has to change.
+
+- writers always emit `stateToken`, `null` when unused; `cwt` also reads
+  it absent;
+- both labels of an unsigned transaction are read
+  (`Unwitnessed Tx ConwayEra` and `Tx ConwayEra`); `cwt` writes the first;
+- a witness file holds the raw pair `[vkey, signature]` in a
+  `TxWitness ConwayEra` envelope, which is what `cwt` writes; `cwt` also
+  reads the pair wrapped as `[0, [vkey, signature]]`, and no writer emits
+  it;
+- a vault holds the key's `cardano-cli` envelope, whatever its description
+  (`Payment Signing Key`, which `cwt` writes, or Singular's `Signing key
+  for a singular wallet vault`): `cwt` opens both, and Singular's reader
+  takes the key from `cborHex` and does not look at the description.
+
+The cross-reader cases are tests of this repository: a bundle without
+`stateToken`, an indefinite-length body signed through the ledger path, a
+chained second transaction, a wrapped witness accepted on input and a
+flipped signature refused.
+
+### Changes needed on Singular's side
+
+Listed here, not made here:
+
+- the bundle reader refuses a missing `stateToken` ('the bundle's stateToken
+  field is missing'); it reads `null` and should read an absent key as the
+  same thing;
+- the witness reader refuses the wrapped pair `[0, [vkey, signature]]`; it
+  should accept it on input;
+- the refusal of a wrong envelope type names only `Unwitnessed Tx
+  ConwayEra`, though both labels are accepted: it should name both;
+- an opaque text `stateToken` passes the offline checks and is refused at
+  submit (`bundle-state-token-unreadable`): whether it should be refused
+  earlier is the format decision, not made here.
+
 ## Submitting
 
 The planner of the sublibrary turns a bundle, the detached witnesses,
@@ -183,6 +257,8 @@ Two differences are deliberate.
 |---|---|
 | `Cardano.Wallet.Tools.Ledger.Envelope` | the text envelopes of transactions and witnesses |
 | `Cardano.Wallet.Tools.Ledger.Bundle` | the types, the codec, the offline checks and their refusals |
+| `Cardano.Wallet.Tools.Ledger.Address` | the enterprise address of a verification key |
+| `Cardano.Wallet.Tools.Ledger.SignBundle` | what a signer sees of a bundle, and the witnesses it signs |
 | `Cardano.Wallet.Tools.Ledger.Witness` | the ledger-typed detached witness and the assembly of a witnessed transaction |
 | `Cardano.Wallet.Tools.Ledger.Submit` | the needed keys, the pairing, the plan and its refusals |
 | `Cardano.Wallet.Tools.Ledger.Cli.Bundle` | the parser and runner of `cwt bundle check` |

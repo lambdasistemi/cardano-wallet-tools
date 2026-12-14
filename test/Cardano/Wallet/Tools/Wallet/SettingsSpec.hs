@@ -26,10 +26,12 @@ import Data.ByteString.Lazy qualified as BSL
 import Data.Foldable (toList)
 import Data.List (intercalate, isInfixOf, nub, sort)
 import Data.List.NonEmpty (NonEmpty ((:|)))
+import Data.Maybe (isJust)
 import Data.Scientific (Scientific)
 import Data.Text qualified as T
 import OptEnvConf (Parser)
 import OptEnvConf.Doc (SetDoc (..))
+import Support.Offline (headOf)
 import Support.Vault (withTempDir)
 import Support.Wallet
 import System.Exit (ExitCode (..))
@@ -92,6 +94,13 @@ cases =
         "CWT_WORK_FACTOR"
         workFactors
     , Case "bundle" ["bundle", "check"] [] Nothing "CWT_BUNDLE" anyText
+    , Case
+        "network-magic"
+        ["create"]
+        ["--out", "v"]
+        (Just "--network-magic")
+        "CWT_NETWORK_MAGIC"
+        magics
     ]
 
 -- | Text a path or a label can be: not empty, nothing a process refuses.
@@ -101,6 +110,23 @@ anyText = do
         listOf1
             (QC.elements (['a' .. 'z'] <> ['0' .. '9'] <> "._/- :#'\"\\é"))
     pure (String (T.pack text), text)
+
+-- | Network magics on both sides of the 32-bit range.
+magics :: Gen (Value, String)
+magics =
+    frequency
+        [ (4, whole <$> QC.choose (0, 3_000_000_000))
+        , (2, whole <$> QC.elements [0, 1, 2, 42, 764824073, 4294967295])
+        , (1, pure (Number 1.5, "1.5"))
+        ,
+            ( 4
+            , whole
+                <$> QC.elements [-1, 4294967296, 2 ^ (64 :: Int) + 42, 10 ^ (30 :: Int)]
+            )
+        ]
+  where
+    whole :: Integer -> (Value, String)
+    whole n = (Number (fromInteger n :: Scientific), show n)
 
 -- | Numbers on both sides of the range, and what is not a whole number.
 workFactors :: Gen (Value, String)
@@ -135,6 +161,15 @@ spec =
     describe
         "Cardano.Wallet.Tools.Wallet.Settings: a value is read the same from every source"
         $ do
+            it
+                "reads a network magic of 42 from each source, so the case above is not vacuous"
+                $ do
+                    let c = headOf [k | k <- cases, caseKey k == "network-magic"]
+                    viaFlag <- readFlag c "42"
+                    viaVariable <- readVariable c "42"
+                    viaFile <- readFile' c (Number 42)
+                    forM_ [viaFlag, viaVariable, viaFile] $ \parsed ->
+                        parsed `shouldSatisfy` isJust
             it "has a case for every setting that has three sources, and no other" $
                 sort (threeSources (walletParser defaultWalletMount))
                     `shouldBe` sort (map caseKey cases)

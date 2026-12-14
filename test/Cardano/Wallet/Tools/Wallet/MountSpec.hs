@@ -42,9 +42,10 @@ spec =
                     $ \theirDir -> withTempDir "mount-host" $ \ourDir -> do
                         theirs <- ranBy Cwt theirDir l
                         ours <- ranBy Host ourDir l
-                        asCwt (runOut ours)
-                            `shouldBe` expectedOut l (runOut theirs)
-                        asCwt (runErr ours) `shouldBe` runErr theirs
+                        scratched ourDir (asCwt (runOut ours))
+                            `shouldBe` expectedOut l (scratched theirDir (runOut theirs))
+                        scratched ourDir (asCwt (runErr ours))
+                            `shouldBe` scratched theirDir (runErr theirs)
                         runExit ours `shouldBe` runExit theirs
                         ourLeft <- lineLeft l ourDir
                         theirLeft <- lineLeft l theirDir
@@ -57,6 +58,22 @@ spec =
                         )
                         recorded
                 length (filter (== ExitSuccess) statuses) `shouldSatisfy` (>= 8)
+            it
+                "runs the offline verbs: address and sign succeed in the corpus, create and each refuse"
+                $ do
+                    -- a page is not a command that did something: only the lines
+                    -- that run a verb count
+                    results <-
+                        mapM
+                            ( \l -> withTempDir "mount-cwt" $ \dir ->
+                                (,) (take 1 (lineArgs l dir)) . runExit <$> ranBy Cwt dir l
+                            )
+                            (filter (notElem "--help" . flip lineArgs "") recorded)
+                    forM_ ["address", "sign"] $ \verb ->
+                        results `shouldSatisfy` elem ([verb], ExitSuccess)
+                    results `shouldSatisfy` elem (["create"], ExitFailure 23)
+                    results `shouldSatisfy` elem (["address"], ExitFailure 24)
+                    results `shouldSatisfy` elem (["sign"], ExitFailure 25)
             describe
                 "the shared settings reach the command of the host as they reach the tree"
                 $ forM_ sharedCases
@@ -158,3 +175,12 @@ withoutVersionRow = unlines . go . lines
         | "Output version information" `isInfixOf` row = go rest
     go (l : rest) = l : go rest
     go [] = []
+
+-- | A text with the scratch directory of a run replaced by a fixed word.
+scratched :: FilePath -> String -> String
+scratched dir = go
+  where
+    go [] = []
+    go text@(c : rest)
+        | dir `isPrefixOf` text = "<scratch>" <> go (drop (length dir) text)
+        | otherwise = c : go rest

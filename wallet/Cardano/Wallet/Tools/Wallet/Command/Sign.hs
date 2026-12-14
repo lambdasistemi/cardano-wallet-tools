@@ -1,0 +1,157 @@
+{- |
+Module      : Cardano.Wallet.Tools.Wallet.Command.Sign
+Description : @sign@: one detached witness per transaction of a bundle
+License     : Apache-2.0
+
+The offline signer. The bundle is read and checked, the network and the
+passphrase variable are weighed, every witness path is checked free, and
+what each transaction pays is shown, all before a passphrase is asked.
+Then the vault is opened, the key must be one of the bundle's signers,
+and the witnesses are written exclusively, one file per transaction,
+named by its identity. A refusal leaves no file behind.
+-}
+module Cardano.Wallet.Tools.Wallet.Command.Sign
+    ( SignOptions (..)
+    , signParser
+    , runSign
+    ) where
+
+import Cardano.Wallet.Tools.Ledger.Bundle
+    ( Bundle (..)
+    , BundleTransaction (..)
+    , bundleRefusals
+    , decodeBundle
+    , renderBundleRefusal
+    )
+import Cardano.Wallet.Tools.Ledger.Envelope
+    ( encodeTextEnvelope
+    , hexText
+    , witnessEnvelope
+    )
+import Cardano.Wallet.Tools.Ledger.SignBundle
+    ( bundleWitnesses
+    , renderSignRefusal
+    , signerView
+    )
+import Cardano.Wallet.Tools.Vault.Payload (signerFromKey)
+import Cardano.Wallet.Tools.Wallet.Passphrase (variableRefusal)
+import Cardano.Wallet.Tools.Wallet.Settings
+    ( SignerSource
+    , bundleFile
+    , networkMagicSetting
+    , signerSourceParser
+    , witnessDirectory
+    )
+import Cardano.Wallet.Tools.Wallet.Signer
+    ( describeSigner
+    , openSigner
+    , resolveSigner
+    )
+import Cardano.Wallet.Tools.Wallet.Witnesses (writeWitnessFiles)
+import Control.Exception (IOException, try)
+import Control.Monad (forM_, when)
+import Control.Monad.IO.Class (liftIO)
+import Control.Monad.Trans.Class (lift)
+import Control.Monad.Trans.Except
+    ( ExceptT (..)
+    , except
+    , runExceptT
+    , throwE
+    )
+import Data.Bifunctor (first)
+import Data.ByteString qualified as BS
+import Data.List.NonEmpty (toList)
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.IO qualified as TIO
+import Data.Word (Word32)
+import OptEnvConf (Parser, optional)
+import System.FilePath (takeDirectory, (</>))
+import System.IO (hPutStrLn, stderr)
+import System.IO.Error (tryIOError)
+import System.Posix.Files (getSymbolicLinkStatus)
+
+-- | What @sign@ was asked to do.
+data SignOptions = SignOptions
+    { signBundlePath :: FilePath
+    -- ^ the bundle file
+    , signWitnessDirectory :: Maybe FilePath
+    -- ^ where the witness files go; the directory of the bundle otherwise
+    , signSigner :: SignerSource
+    -- ^ the key, in a vault or a file
+    , signNetworkMagic :: Maybe Word32
+    -- ^ the network the command is told it is on, when it is told
+    }
+    deriving stock (Eq, Show)
+
+-- | The settings @sign@ reads, from the shared group.
+signParser :: Parser SignOptions
+signParser =
+    SignOptions
+        <$> bundleFile
+        <*> witnessDirectory
+        <*> signerSourceParser
+        <*> optional networkMagicSetting
+
+{- | Sign the bundle and write the witnesses; the paths written, in the
+order of the transactions, or the refusal. Standard error carries the
+signer's view and the signer that was used; the label starts its lines.
+-}
+runSign
+    :: String -> [String] -> SignOptions -> IO (Either Text [FilePath])
+runSign label variables options = runExceptT $ do
+    bytes <-
+        ExceptT . fmap (first (const unreadable)) $
+            tryIOError (BS.readFile (signBundlePath options))
+    bundle <-
+        except (first (T.pack . renderBundleRefusal) (decodeBundle bytes))
+    case bundleRefusals bundle of
+        [] -> pure ()
+        refusals ->
+            throwE (T.pack (unlinesWithoutEnd (map renderBundleRefusal refusals)))
+    let magic = bundleNetworkMagic bundle
+    forM_ (signNetworkMagic options) $ \given ->
+        when (given /= magic) . throwE $
+            "the network magic is "
+                <> T.pack (show given)
+                <> " and the bundle is built for network magic "
+                <> T.pack (show magic)
+    resolved <-
+        ExceptT
+            . either
+                (fmap (Left . T.pack) . variableRefusal variables)
+                (pure . Right)
+            $ resolveSigner magic (signSigner options)
+    let directory =
+            fromMaybe
+                (takeDirectory (signBundlePath options))
+                (signWitnessDirectory options)
+        planned =
+            [ directory </> hexText (bundleTxIdentity tx) <> ".witness"
+            | tx <- toList (bundleTransactions bundle)
+            ]
+    forM_ planned $ \path -> do
+        taken <- lift (pathTaken path)
+        when taken . throwE $
+            "the witness file already exists: " <> T.pack path
+    liftIO (mapM_ (TIO.hPutStrLn stderr) (signerView bundle))
+    (key, used) <- ExceptT (openSigner resolved)
+    liftIO
+        (hPutStrLn stderr (label <> ": signing with " <> describeSigner used))
+    witnesses <-
+        ExceptT . fmap (first (T.pack . renderSignRefusal)) $
+            bundleWitnesses (signerFromKey key) bundle
+    ExceptT . writeWitnessFiles directory $
+        zip
+            planned
+            [pure (encodeTextEnvelope (witnessEnvelope w)) | (_, w) <- witnesses]
+  where
+    unreadable = "cannot read the bundle file: " <> T.pack (signBundlePath options)
+    unlinesWithoutEnd = foldr1 (\a b -> a <> "\n" <> label <> ": " <> b)
+
+-- | Whether anything is at the path, a symbolic link included.
+pathTaken :: FilePath -> IO Bool
+pathTaken path =
+    either (\(_ :: IOException) -> False) (const True)
+        <$> try (getSymbolicLinkStatus path)
