@@ -54,7 +54,17 @@ on drift.
 2. **offline-wallet-verbs** — vault creation (new key), address, signing a
    bundle into witness files, each with help, examples, snapshots, corpus
    lines and docs regenerated. Reference behaviour: Singular
-   `wallet create/address/sign`.
+   `wallet create/address/sign` (`/code/singular-wallet-compat`,
+   `offchain/cli/src/Singular/CLI/{Command,Sign,Passphrase,Vault}.hs`),
+   read for behaviour, never copied blindly. The new settings (network
+   magic, development passphrase) join the shared settings group, so a
+   host's own command gets them unchanged. `sign` reuses the bundle
+   codec and checks of `cardano-wallet-tools:ledger` and the existing
+   vault reader. It signs through `Ledger.Witness.detachedWitness`,
+   because the `sign-tx` attach path refuses indefinite-length bodies
+   (`AttachWitnessIndefiniteUnsupported`). The signer view is computed
+   from the decoded ledger body (outputs, fee), not from the bundle's
+   claims. No haskell-lockness dependency in this slice.
 3. **submit-and-devnet** — submit of a signed bundle through the host's
    backend record, `cwt` wrapping the Koios backend package, plus the
    devnet run signing a bundle written by Singular main. Closes
