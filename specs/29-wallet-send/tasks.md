@@ -2,9 +2,9 @@
 
 ## Slice 1: token-aware-selection
 
-- [ ] token-aware-selection-core — selection over an abstract value with minimum and fee functions; lovelace-only path folded in
-- [ ] selection-properties — property tests for every slice-1 invariant in the hosted unit suite
-- [ ] ledger-payment-build — ledger instantiation: minimum ada, fee fixpoint, unsigned body, summary, with tests
+- [x] token-aware-selection-core — selection over an abstract value with minimum and fee functions; lovelace-only path folded in
+- [x] selection-properties — property tests for every slice-1 invariant in the hosted unit suite
+- [x] ledger-payment-build — ledger instantiation: minimum ada, fee fixpoint, unsigned body, summary, with tests
 
 ## Slice 2: send-command
 

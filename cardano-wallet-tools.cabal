@@ -102,13 +102,14 @@ library ledger
     Cardano.Wallet.Tools.Ledger.Bundle
     Cardano.Wallet.Tools.Ledger.Cli.Bundle
     Cardano.Wallet.Tools.Ledger.Envelope
+    Cardano.Wallet.Tools.Ledger.Payment
     Cardano.Wallet.Tools.Ledger.SignBundle
     Cardano.Wallet.Tools.Ledger.Submit
     Cardano.Wallet.Tools.Ledger.Witness
 
   build-depends:
     , aeson
-    , base                   >=4.18 && <5
+    , base                       >=4.18 && <5
     , base16-bytestring
     , bech32
     , bytestring
@@ -118,6 +119,7 @@ library ledger
     , cardano-ledger-conway
     , cardano-ledger-core
     , cardano-ledger-mary
+    , cardano-strict-containers
     , cardano-wallet-tools
     , containers
     , microlens
@@ -200,6 +202,7 @@ test-suite spec
     Cardano.Wallet.Tools.Ledger.BundleSpec
     Cardano.Wallet.Tools.Ledger.Cli.BundleSpec
     Cardano.Wallet.Tools.Ledger.EnvelopeSpec
+    Cardano.Wallet.Tools.Ledger.PaymentSpec
     Cardano.Wallet.Tools.Ledger.SubmitSpec
     Cardano.Wallet.Tools.Ledger.WitnessSpec
     Cardano.Wallet.Tools.Selection.CollateralSpec
@@ -239,6 +242,8 @@ test-suite spec
     Support.LedgerScenario
     Support.Loopback
     Support.Offline
+    Support.Payment
+    Support.Selection
     Support.Vault
     Support.Wallet
 
