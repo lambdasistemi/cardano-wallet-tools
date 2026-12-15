@@ -25,6 +25,7 @@ Available commands:
   address   Print the enterprise address of a signing key on a network
   sign      Sign the transactions of a bundle offline into detached witness files
   submit    Send a signed bundle and print its receipt; running it again sends only the rest
+  send      Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
 
 ```
 
@@ -388,6 +389,103 @@ Example:
 cwt submit bundle.json --witnesses witnesses --koios-url https://preprod.koios.rest/api/v1 --network-magic 1
 ```
 
+## `cwt send`
+
+```text
+Usage: cwt send [--to RECIPIENT] [--yes] [--bundle FILE] [--from ADDRESS] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] --koios-url URL [--koios-token-file FILE] [--network-time DIR] --network-magic N [--confirm-timeout SECONDS]
+
+Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex. Anything send itself refuses ends with status 27: nothing was signed, sent or written
+  option: --to RECIPIENT
+  example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'
+
+  Go on without asking on the terminal; without it and with no terminal send refuses
+  switch: --yes
+  default: False
+
+  Write a bundle v1 for sign and submit to FILE, which must not exist, and open no vault; it needs --from
+  option: --bundle FILE
+
+  The address of the wallet that pays, whose key hash is the signer of the bundle
+  option: --from ADDRESS
+
+  Age vault holding the signing key
+  option: --signing-key-vault FILE
+  env: CWT_SIGNING_KEY_VAULT FILE
+  config:
+    signing-key-vault: # or null
+      <string>
+
+  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  option: --passphrase-fd N
+
+  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
+  env: CWT_PASSPHRASE PASSPHRASE
+
+  Identity to sign with, in a vault holding several
+  option: --vault-identity LABEL
+  env: CWT_VAULT_IDENTITY LABEL
+  config:
+    vault-identity: # or null
+      <string>
+
+  Plaintext cardano-cli signing key (a key not kept in a vault)
+  option: --signing-key FILE
+  env: CWT_SIGNING_KEY FILE
+  config:
+    signing-key: # or null
+      <string>
+
+  Base URL of the Koios API used to read the chain and to submit
+  option: --koios-url URL
+  env: CWT_KOIOS_URL URL
+  config:
+    koios-url: # or null
+      <string>
+  example: https://preprod.koios.rest/api/v1
+
+  File holding a Koios bearer token; its contents are never printed
+  option: --koios-token-file FILE
+  env: CWT_KOIOS_TOKEN_FILE FILE
+  config:
+    koios-token-file: # or null
+      <string>
+
+  Directory of pinned network time, for the reads that convert slots and times; submit does not read it
+  option: --network-time DIR
+  env: CWT_NETWORK_TIME DIR
+  config:
+    network-time: # or null
+      <string>
+
+  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  option: --network-magic N
+  env: CWT_NETWORK_MAGIC N
+  config:
+    network-magic: # or null
+      <integer>
+
+  How long an accepted transaction may wait to be seen on the chain, in seconds
+  option: --confirm-timeout SECONDS
+  env: CWT_CONFIRM_TIMEOUT SECONDS
+  config:
+    confirm-timeout: # or null
+      <integer>
+  default: 600
+
+```
+
+Example:
+
+```sh
+cwt send --to 'addr_test1... 5 ada' --signing-key-vault payment.age --koios-url https://preprod.koios.rest/api/v1 --network-magic 1
+```
+
 ## Exit statuses
 
 | status | meaning |
@@ -400,6 +498,7 @@ cwt submit bundle.json --witnesses witnesses --koios-url https://preprod.koios.r
 | 23 | create refused: no vault was made |
 | 24 | address refused: no address was printed |
 | 25 | sign refused: no witness file was written, or the witness files that standard error names were written and could not be removed |
+| 27 | send refused: nothing was signed, sent or written; standard error says why |
 | 10 | submit refused before anything was sent: the bundle, a witness, the network or the plan is at fault |
 | 11 | submit stopped: the ledger refused a transaction, which the receipt names |
 | 12 | submit could not read the provider, or its network is not known: nothing was sent after the failure |

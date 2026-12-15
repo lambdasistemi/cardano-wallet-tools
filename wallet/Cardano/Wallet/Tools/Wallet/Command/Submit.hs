@@ -76,6 +76,7 @@ import Cardano.Wallet.Tools.Sign (DetachedWitness)
 import Cardano.Wallet.Tools.Wallet.Backend
     ( ChainBackend (..)
     , ProviderSettings (..)
+    , trySync
     )
 import Cardano.Wallet.Tools.Wallet.Receipt
     ( Entry (..)
@@ -95,11 +96,7 @@ import Cardano.Wallet.Tools.Wallet.Settings
 import Control.Concurrent (threadDelay)
 import Control.Exception
     ( IOException
-    , SomeAsyncException
-    , SomeException
-    , fromException
     , try
-    , tryJust
     )
 import Control.Monad (forM, when)
 import Control.Monad.IO.Class (liftIO)
@@ -744,15 +741,3 @@ sendInOrder backend network seconds = go []
                     L.Included (L.ChainPoint slot (L.BlockHash hash)) confirmations ->
                         pure (Right (Point slot hash confirmations))
                     L.NotFound -> threadDelay 500000 >> confirmed identity
-
-{- | Run an action and give its failure, unless the failure is asynchronous:
-a deadline or a cancellation reaches the code that set it and is not
-reported as a failure of the read.
--}
-trySync :: IO a -> IO (Either SomeException a)
-trySync =
-    tryJust
-        ( \e -> case fromException e of
-            Just (_ :: SomeAsyncException) -> Nothing
-            Nothing -> Just e
-        )

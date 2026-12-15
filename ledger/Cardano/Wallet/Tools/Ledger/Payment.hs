@@ -23,6 +23,8 @@ module Cardano.Wallet.Tools.Ledger.Payment
       -- * Building
     , buildPayment
     , paymentSummary
+    , renderAda
+    , renderAsset
 
       -- * The ledger arithmetic handed to the selection
     , minimumAda
@@ -311,15 +313,15 @@ renderValue :: MaryValue -> Text
 renderValue v@(MaryValue _ (MultiAsset m)) =
     renderAda (coinOf v)
         <> mconcat
-            [ " + "
-                <> T.pack (show q)
-                <> " "
-                <> hex (hashToBytes policy)
-                <> "."
-                <> hex (SBS.fromShort name)
-            | (PolicyID (ScriptHash policy), names) <- Map.toList m
-            , (AssetName name, q) <- Map.toList names
+            [ " + " <> T.pack (show q) <> " " <> renderAsset policy name
+            | (policy, names) <- Map.toList m
+            , (name, q) <- Map.toList names
             , q /= 0
             ]
+
+-- | A token as a person reads it: the policy and the name, both in hex.
+renderAsset :: PolicyID -> AssetName -> Text
+renderAsset (PolicyID (ScriptHash policy)) (AssetName name) =
+    hex (hashToBytes policy) <> "." <> hex (SBS.fromShort name)
   where
     hex = TE.decodeUtf8 . B16.encode

@@ -20,8 +20,15 @@ module Cardano.Wallet.Tools.Wallet.Backend
     , unavailableChainBackend
     , ProviderSettings (..)
     , koiosChainBackend
+    , trySync
     ) where
 
+import Control.Exception
+    ( SomeAsyncException
+    , SomeException
+    , fromException
+    , tryJust
+    )
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Word (Word32)
@@ -108,3 +115,15 @@ koiosChainBackend settings = do
         )
             { configTokenFile = koiosTokenFile settings
             }
+
+{- | Run an action and give its failure, unless the failure is asynchronous:
+a deadline or a cancellation reaches the code that set it and is not
+reported as a failure of the read.
+-}
+trySync :: IO a -> IO (Either SomeException a)
+trySync =
+    tryJust
+        ( \e -> case fromException e of
+            Just (_ :: SomeAsyncException) -> Nothing
+            Nothing -> Just e
+        )

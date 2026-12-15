@@ -21,4 +21,5 @@ Available commands:
   address   Print the enterprise address of a signing key on a network                      
   sign      Sign the transactions of a bundle offline into detached witness files           
   submit    Send a signed bundle and print its receipt; running it again sends only the rest
+  send      Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
 

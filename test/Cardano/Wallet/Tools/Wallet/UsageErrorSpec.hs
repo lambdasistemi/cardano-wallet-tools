@@ -111,6 +111,24 @@ spec =
             , ["--koios-url", "CWT_KOIOS_URL"]
             )
         ,
+            ( "a missing recipient to send to"
+            ,
+                [ "send"
+                , "--signing-key"
+                , "k"
+                , "--koios-url"
+                , "u"
+                , "--network-magic"
+                , "42"
+                ]
+            , ["--to"]
+            )
+        ,
+            ( "a missing provider to send through"
+            , ["send", "--to", "r", "--signing-key", "k", "--network-magic", "42"]
+            , ["--koios-url", "CWT_KOIOS_URL"]
+            )
+        ,
             ( "a passphrase beside a plaintext key to sign with"
             , ["sign", "b.json", "--signing-key", "k", "--passphrase-fd", "3"]
             , ["--passphrase-fd"]

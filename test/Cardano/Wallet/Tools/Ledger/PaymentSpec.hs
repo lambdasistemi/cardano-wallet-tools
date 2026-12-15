@@ -39,7 +39,10 @@ import Cardano.Ledger.Mary.Value
     )
 import Cardano.Ledger.Tools (ensureMinCoinTxOut)
 import Cardano.Ledger.TxIn (TxIn)
-import Cardano.Wallet.Tools.Ledger.Payment
+import Cardano.Wallet.Tools.Ledger.Payment hiding
+    ( renderAda
+    , renderAsset
+    )
 import Cardano.Wallet.Tools.Ledger.Witness
     ( assembleWitnessed
     , detachedWitness

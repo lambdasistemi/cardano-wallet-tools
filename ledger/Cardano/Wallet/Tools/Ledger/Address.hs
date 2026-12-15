@@ -11,6 +11,7 @@ blake2b-224 hash of the key, rendered as bech32 with the prefix
 -}
 module Cardano.Wallet.Tools.Ledger.Address
     ( enterpriseAddress
+    , enterpriseAddr
     , keyHashOfVerificationKey
     , addressText
     , mainnetMagic
@@ -47,14 +48,18 @@ networkOfMagic magic
 {- | The enterprise address of a verification key of 32 bytes on the
 network of the magic, or nothing when the bytes are no key.
 -}
-enterpriseAddress :: Word32 -> ByteString -> Maybe Text
-enterpriseAddress magic vkeyBytes = do
+enterpriseAddr :: Word32 -> ByteString -> Maybe Addr
+enterpriseAddr magic vkeyBytes = do
     key <- rawDeserialiseVerKeyDSIGN @Ed25519DSIGN vkeyBytes
-    pure . addressText $
+    pure $
         Addr
             (networkOfMagic magic)
             (KeyHashObj (hashKey (VKey key)))
             StakeRefNull
+
+-- | The same address as bech32 text.
+enterpriseAddress :: Word32 -> ByteString -> Maybe Text
+enterpriseAddress magic = fmap addressText . enterpriseAddr magic
 
 -- | The 28 bytes of the key hash of a verification key.
 keyHashOfVerificationKey :: ByteString -> Maybe ByteString

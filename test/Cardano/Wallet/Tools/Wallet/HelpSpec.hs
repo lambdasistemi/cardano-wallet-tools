@@ -34,6 +34,7 @@ spec = describe
         overview
         commandPages
         submitStatusPage
+        sendStatusPage
         snapshots
 
 -- | The pages that have a snapshot: name, arguments.
@@ -49,6 +50,7 @@ pages =
     , ("address", ["address", "--help"])
     , ("sign", ["sign", "--help"])
     , ("submit", ["submit", "--help"])
+    , ("send", ["send", "--help"])
     ]
 
 identity :: Spec
@@ -128,6 +130,7 @@ commandPages = describe "per-command help" $ do
             , ["address"]
             , ["sign"]
             , ["submit"]
+            , ["send"]
             ]
     it "the tree has exactly the verbs of this slice" $
         commandPaths tree `shouldMatchList` leaves
@@ -183,6 +186,18 @@ submitStatusPage = describe "submit help" $
                         <> ": the whole receipt is still on standard output"
                     )
 
+{- | The status of a refusal of @send@ is read from its page: the number the
+tree gives it, and that nothing was signed or sent.
+-}
+sendStatusPage :: Spec
+sendStatusPage = describe "send help" $
+    it "states the status of a refusal of send and an example" $ do
+        run <- viaCwt ["send", "--help"] ""
+        runExit run `shouldBe` ExitSuccess
+        runErr run `shouldBe` ""
+        runOut run `shouldSatisfy` isInfixOf "status 27: "
+        runOut run `shouldSatisfy` isInfixOf "example: "
+
 snapshots :: Spec
 snapshots = describe "snapshots" $
     forM_ pages $ \(name, args) ->
@@ -196,4 +211,12 @@ snapshots = describe "snapshots" $
 -- | The commands the overview lists.
 commandNames :: [String]
 commandNames =
-    ["seal", "sign-tx", "bundle", "create", "address", "sign", "submit"]
+    [ "seal"
+    , "sign-tx"
+    , "bundle"
+    , "create"
+    , "address"
+    , "sign"
+    , "submit"
+    , "send"
+    ]

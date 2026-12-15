@@ -5,9 +5,12 @@
 # and signed by `cwt` and submitted by `cwt` to Singular's development
 # network, through the Koios-shaped facade its `devnet` program serves.
 #
-# usage: acceptance.sh CWT SINGULAR_BUNDLE_TARBALL
+# usage: acceptance.sh CWT HOST MINT SINGULAR_BUNDLE_TARBALL
 #
-# CWT is the cwt executable. SINGULAR_BUNDLE_TARBALL is the relocatable
+# CWT is the cwt executable. HOST is wallet-host-example, a program that
+# mounts the wallet tree under `wallet`. MINT is the test setup that makes a
+# native token for a throwaway wallet (devnet/mint-token.hs; test tooling, not
+# a product command). SINGULAR_BUNDLE_TARBALL is the relocatable
 # bundle of Singular (its singular, open-datum and devnet programs and the
 # compiled validators). Everything the run makes lives in one directory
 # under ${TMPDIR:-/tmp} and is removed on exit, except what
@@ -25,14 +28,23 @@
 #                 other is sent and confirmed, status 0
 #   rerun         the whole bundle again: every transaction is found,
 #                 nothing is sent, status 0
+#   send          a throwaway wallet pays: ada to one address, ada and a
+#                 native token to two addresses, each through cwt and
+#                 through the mounted tree of the host, the outputs read
+#                 back from the chain; a payment the wallet cannot cover is
+#                 refused with status 27 and moves nothing; the bundle that
+#                 send writes for an external signer is completed by cwt sign
+#                 and cwt submit
 set -euo pipefail
 
-[ "$#" -eq 2 ] || {
-  echo "usage: $0 CWT SINGULAR_BUNDLE_TARBALL" >&2
+[ "$#" -eq 4 ] || {
+  echo "usage: $0 CWT HOST MINT SINGULAR_BUNDLE_TARBALL" >&2
   exit 2
 }
 cwt="$1"
-tarball="$2"
+host="$2"
+mint="$3"
+tarball="$4"
 magic=42
 
 root="$(mktemp -d "${TMPDIR:-/tmp}/cwt-devnet.XXXXXX")"
@@ -89,8 +101,12 @@ make_wallet() { # NAME
 }
 alice="$(make_wallet alice)"
 bob="$(make_wallet bob)"
+carol="$(make_wallet carol)"
+dave="$(make_wallet dave)"
+erin="$(make_wallet erin)"
 say "alice $alice"
 say "bob $bob"
+say "carol $carol (pays), dave $dave and erin $erin (are paid)"
 
 # --- the development network, funded from the two public addresses ------------
 (
@@ -98,6 +114,7 @@ say "bob $bob"
   exec setsid env TMPDIR="$root" "$devnet" \
     --fund-address "$alice:3:2000000000" \
     --fund-address "$bob:3:2000000000" \
+    --fund-address "$carol:3:2000000000" \
     >"$work/devnet.json" 2>"$work/devnet.err"
 ) &
 devnet_pid=$!
@@ -106,6 +123,7 @@ devnet_pgid="$devnet_pid"
 for _ in $(seq 1 600); do
   if grep -q "funded $alice" "$work/devnet.err" 2>/dev/null &&
     grep -q "funded $bob" "$work/devnet.err" 2>/dev/null &&
+    grep -q "funded $carol" "$work/devnet.err" 2>/dev/null &&
     [ -s "$work/devnet.json" ]; then
     break
   fi
@@ -246,4 +264,170 @@ receipt_is "$work/evidence/rerun.json" "$ids_json" "$all_confirmed" "$all_found"
 chain_holds rerun "$ids_json"
 say "rerun: every transaction found, nothing sent"
 
-say "OK: $count transactions landed, resumed after the first, and skipped on the rerun"
+
+# --- send: a throwaway wallet pays --------------------------------------------
+# What a leg shows is read back from the chain through the provider, never
+# from what the command printed: the outputs a transaction made at an address.
+chain() { # ADDRESS -> the unspent outputs the provider holds there
+  curl -fsS -X POST -H 'content-type: application/json' \
+    -d "$(jq -c -n --arg a "$1" '{_addresses: [$a], _extended: true}')" \
+    "$provider_url/address_utxos"
+}
+lovelace_to() { # ADDRESS TXID -> lovelace of the outputs TXID made at ADDRESS
+  chain "$1" | jq -r --arg tx "$2" \
+    '[.[] | select(.tx_hash == $tx) | (.value | tonumber)] | add // 0'
+}
+tokens_to() { # ADDRESS TXID POLICY NAME -> quantity of the token TXID made at ADDRESS
+  chain "$1" | jq -r --arg tx "$2" --arg p "$3" --arg n "$4" \
+    '[.[] | select(.tx_hash == $tx) | .asset_list[]? | select(.policy_id == $p and .asset_name == $n) | (.quantity | tonumber)] | add // 0'
+}
+
+# The readings can fail: a transaction nobody made and a token nobody holds read as nothing.
+nothing="0000000000000000000000000000000000000000000000000000000000000000"
+[ "$(lovelace_to "$dave" "$nothing")" = "0" ] ||
+  fail "the provider shows an output of a transaction nobody made"
+[ "$(tokens_to "$dave" "$nothing" "$nothing" 00)" = "0" ] ||
+  fail "the provider shows a token nobody holds"
+
+send_args=(--koios-url "$provider_url" --network-magic "$magic"
+  --network-time "$network_time" --confirm-timeout 300)
+carol_signer=(--signing-key-vault "$work/carol.vault" --passphrase-fd 3)
+
+run() { # LABEL COMMAND... -> $status; output in evidence/LABEL.out and .err
+  local label="$1"
+  shift
+  status=0
+  "$@" >"$work/evidence/$label.out" 2>"$work/evidence/$label.err" \
+    3<"$work/passphrase" || status=$?
+}
+expect_sent() { # LABEL -> the transaction id the command printed
+  [ "$status" -eq 0 ] ||
+    fail "$1: ended with status $status: $(tail -n 3 "$work/evidence/$1.err")"
+  local txid
+  txid="$(cat "$work/evidence/$1.out")"
+  [[ "$txid" =~ ^[0-9a-f]{64}$ ]] || fail "$1: printed $txid, not a transaction id"
+  printf '%s\n' "$txid"
+}
+
+# Every recipient of a payment is checked for everything it was asked to
+# receive: its ada, and each token of the payment, with the tokens it was not
+# asked for at nothing. A recipient paid less, or paid something else, fails.
+expect_paid() { # LABEL ADDRESS TXID LOVELACE POLICY NAME TOKENS
+  local label="$1" address="$2" txid="$3" lovelace="$4" policy="$5" name="$6" tokens="$7"
+  [ "$(lovelace_to "$address" "$txid")" = "$lovelace" ] ||
+    fail "$label: $address holds $(lovelace_to "$address" "$txid") lovelace of $txid, expected $lovelace"
+  [ "$(tokens_to "$address" "$txid" "$policy" "$name")" = "$tokens" ] ||
+    fail "$label: $address holds $(tokens_to "$address" "$txid" "$policy" "$name") of the token in $txid, expected $tokens"
+}
+no_token="0000000000000000000000000000000000000000000000000000000000000000"
+
+# ada to one address, through cwt and through the host's mounted tree
+run send-ada "$cwt" send "${carol_signer[@]}" "${send_args[@]}" --yes \
+  --to "$dave 5 ada"
+txid="$(expect_sent send-ada)"
+expect_paid send-ada "$dave" "$txid" 5000000 "$no_token" 00 0
+say "send: 5 ada to one address through cwt, on the chain"
+
+run send-ada-host "$host" wallet send "${carol_signer[@]}" "${send_args[@]}" --yes \
+  --to "$dave 6 ada"
+txid="$(expect_sent send-ada-host)"
+expect_paid send-ada-host "$dave" "$txid" 6000000 "$no_token" 00 0
+say "send: 6 ada to one address through the mounted tree, on the chain"
+
+# a wallet that holds a native token: test setup, then the existing sign and submit
+asset_name="6d696e74"
+carol_input="$(chain "$carol" | jq -r 'sort_by(.value | tonumber) | reverse | .[0] | "\(.tx_hash)#\(.tx_index)"')"
+carol_lovelace="$(chain "$carol" | jq -r 'sort_by(.value | tonumber) | reverse | .[0].value | tonumber')"
+policy="$("$mint" --address "$carol" --tx-in "$carol_input" --lovelace "$carol_lovelace" \
+  --asset-name "$asset_name" --quantity 1000 --network-magic "$magic" \
+  --out "$work/mint-bundle.json")"
+[[ "$policy" =~ ^[0-9a-f]{56}$ ]] || fail "the mint setup printed $policy, not a policy id"
+"$cwt" sign "$work/mint-bundle.json" "${carol_signer[@]}" --out "$work/mint-witnesses" \
+  3<"$work/passphrase" >/dev/null 2>"$work/evidence/mint-sign.err" ||
+  fail "cwt sign refused the mint bundle: $(tail -n 3 "$work/evidence/mint-sign.err")"
+"$cwt" submit "$work/mint-bundle.json" --witnesses "$work/mint-witnesses" \
+  "${send_args[@]}" >"$work/evidence/mint.out" 2>"$work/evidence/mint.err" ||
+  fail "cwt submit refused the mint bundle: $(tail -n 3 "$work/evidence/mint.err")"
+mint_id="$(jq -r '.transactions[0].identity' "$work/mint-bundle.json")"
+[ "$(tokens_to "$carol" "$mint_id" "$policy" "$asset_name")" = "1000" ] ||
+  fail "the wallet does not hold the token it minted"
+say "send: the wallet holds 1000 of a native token"
+
+# ada and a native token to two addresses, through cwt and through the host
+run send-token "$cwt" send "${carol_signer[@]}" "${send_args[@]}" --yes \
+  --to "$dave 5 ada + 3 $policy.$asset_name" --to "$erin 4 ada"
+txid="$(expect_sent send-token)"
+expect_paid send-token "$dave" "$txid" 5000000 "$policy" "$asset_name" 3
+expect_paid send-token "$erin" "$txid" 4000000 "$policy" "$asset_name" 0
+say "send: ada and a token to two addresses through cwt, on the chain"
+
+run send-token-host "$host" wallet send "${carol_signer[@]}" "${send_args[@]}" --yes \
+  --to "$erin 4 ada + 2 $policy.$asset_name" --to "$dave 3 ada"
+txid="$(expect_sent send-token-host)"
+expect_paid send-token-host "$erin" "$txid" 4000000 "$policy" "$asset_name" 2
+expect_paid send-token-host "$dave" "$txid" 3000000 "$policy" "$asset_name" 0
+say "send: ada and a token to two addresses through the mounted tree, on the chain"
+
+# What the wallet holds, read from the chain: the ada it has in all, and the
+# tokens it has in all. A payment that asks for more than these is the
+# insufficient one, whatever the fees and the minimums are.
+held_lovelace() { chain "$carol" | jq -r '[.[] | (.value | tonumber)] | add // 0'; }
+held_tokens() {
+  chain "$carol" | jq -r --arg p "$policy" --arg n "$asset_name" \
+    '[.[] | .asset_list[]? | select(.policy_id == $p and .asset_name == $n) | (.quantity | tonumber)] | add // 0'
+}
+snapshot() { chain "$1" | jq -S -c 'sort_by(.tx_hash, .tx_index)'; }
+
+# refused: status 27, nothing on standard output, a reason that names the
+# shortfall, and the chain as it was
+expect_refused() { # LABEL WORDS-STANDARD-ERROR-MUST-HAVE COMMAND...
+  local label="$1" words="$2"
+  shift 2
+  local carol_before dave_before
+  carol_before="$(snapshot "$carol")"
+  dave_before="$(snapshot "$dave")"
+  run "$label" "$@"
+  [ "$status" -eq 27 ] ||
+    fail "$label: ended with status $status, expected 27: $(tail -n 3 "$work/evidence/$label.err")"
+  [ ! -s "$work/evidence/$label.out" ] || fail "$label: printed on standard output"
+  grep -q -- "$words" "$work/evidence/$label.err" ||
+    fail "$label: standard error does not say '$words': $(cat "$work/evidence/$label.err")"
+  [ "$(snapshot "$carol")" = "$carol_before" ] || fail "$label: the wallet's outputs changed"
+  [ "$(snapshot "$dave")" = "$dave_before" ] || fail "$label: the recipient's outputs changed"
+}
+
+# more ada than the wallet holds in all, one ada more, through cwt and through the host
+beyond_ada="$(($(held_lovelace) / 1000000 + 1))"
+expect_refused send-short-ada 'short by' "$cwt" send "${carol_signer[@]}" "${send_args[@]}" --yes \
+  --to "$dave $beyond_ada ada"
+expect_refused send-short-ada-host 'short by' "$host" wallet send "${carol_signer[@]}" "${send_args[@]}" --yes \
+  --to "$dave $beyond_ada ada"
+# one token more than the wallet holds, and a token it holds none of
+beyond_tokens="$(($(held_tokens) + 1))"
+expect_refused send-short-token "short by 1 of $policy.$asset_name" \
+  "$cwt" send "${carol_signer[@]}" "${send_args[@]}" --yes \
+  --to "$dave 5 ada + $beyond_tokens $policy.$asset_name"
+expect_refused send-unknown-token "holds none of ${no_token:0:56}.$asset_name" \
+  "$cwt" send "${carol_signer[@]}" "${send_args[@]}" --yes \
+  --to "$dave 5 ada + 1 ${no_token:0:56}.$asset_name"
+say "send: payments the wallet cannot cover are refused with status 27 and move nothing"
+
+# the external signer: send writes a bundle, sign and submit complete it
+run send-bundle "$cwt" send --bundle "$work/send-bundle.json" --from "$carol" \
+  "${send_args[@]}" --yes --to "$erin 7 ada"
+txid="$(expect_sent send-bundle)"
+"$cwt" bundle check "$work/send-bundle.json" >/dev/null ||
+  fail "cwt bundle check refused the bundle that send wrote"
+[ "$(jq -r '.transactions[0].identity' "$work/send-bundle.json")" = "$txid" ] ||
+  fail "the bundle does not carry the transaction send printed"
+[ "$(lovelace_to "$erin" "$txid")" = "0" ] || fail "send --bundle put something on the chain"
+"$cwt" sign "$work/send-bundle.json" "${carol_signer[@]}" --out "$work/send-witnesses" \
+  3<"$work/passphrase" >/dev/null 2>"$work/evidence/send-sign.err" ||
+  fail "cwt sign refused the bundle: $(tail -n 3 "$work/evidence/send-sign.err")"
+"$cwt" submit "$work/send-bundle.json" --witnesses "$work/send-witnesses" \
+  "${send_args[@]}" >"$work/evidence/send-submit.out" 2>"$work/evidence/send-submit.err" ||
+  fail "cwt submit refused the bundle: $(tail -n 3 "$work/evidence/send-submit.err")"
+expect_paid send-bundle "$erin" "$txid" 7000000 "$no_token" 00 0
+say "send: the bundle for an external signer, completed by sign and submit, is on the chain"
+
+say "OK: $count transactions landed, resumed after the first, and skipped on the rerun; send paid ada and a token, refused what it could not cover, and wrote a bundle for an external signer"

@@ -8,8 +8,8 @@
 
 ## Slice 2: send-command
 
-- [ ] send-command-tree — `send` in the tree, settings per Q-001, exit table rows
-- [ ] send-network-and-summary — three-way network check, summary, confirmation
-- [ ] send-signer-paths — vault sign-and-submit; bundle for the external signer
-- [ ] send-help-docs-mount — help, snapshots, docs page, mount corpus
-- [ ] send-devnet-acceptance — devnet legs through `cwt` and the mount host, external path, in the hosted job
+- [x] send-command-tree — `send` in the tree, settings per Q-001, exit table rows
+- [x] send-network-and-summary — three-way network check, summary, confirmation
+- [x] send-signer-paths — vault sign-and-submit; bundle for the external signer
+- [x] send-help-docs-mount — help, snapshots, docs page, mount corpus
+- [x] send-devnet-acceptance — devnet legs through `cwt` and the mount host, external path, in the hosted job
