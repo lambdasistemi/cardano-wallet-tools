@@ -46,7 +46,7 @@ the wallet's own payments lives in the ledger layer for this reason.
    the hosted unit suite. No command yet.
 2. **send-command** — the command, summary, confirmation, refusals, both
    signer paths, exit table, help, snapshots, docs, mount corpus, and the
-   devnet legs in the hosted devnet job. Starts after Q-001 is answered.
+   devnet legs in the hosted devnet job, with the command line the desk decided (spec.md, send-command).
 
 ## Live boundaries
 

@@ -48,8 +48,16 @@ OWNER (commit owner + persistent auditor), two slices.
 ### Slice 2: the command
 
 - **send-command**: `send` is one command of the shared tree, the same in
-  `cwt` and in a mount; recipients, confirmation skip and the external
-  signer as the desk decides (Q-001, pending; this slice waits for it).
+  `cwt` and in a mount (desk decision, 2026-12-15):
+  - one recipient per `--to 'ADDRESS AMOUNT ada [+ QTY POLICYHEX.ASSETNAMEHEX]...'`,
+    repeated; ada with up to six decimals, `lovelace` also accepted as a
+    unit; tokens in the `cardano-cli` value notation;
+  - `--yes` skips the confirmation; without it and with no terminal,
+    `send` refuses (it never hangs and never assumes yes);
+  - `--bundle FILE` writes a bundle v1 and opens no vault; it requires
+    `--from ADDRESS`, whose key hash is the bundle's signer. Without
+    `--bundle`, the vault from the settings signs and submits and the
+    transaction id is printed.
 - **chain-reads-through-the-backend**: wallet outputs (by address) and
   protocol parameters come from the `ChainBackend` provider the host
   supplies; no other chain client.
@@ -68,8 +76,12 @@ OWNER (commit owner + persistent auditor), two slices.
 - **external-path-writes-a-bundle**: with the external signer, `send`
   writes a bundle v1 whose effect lines carry the same summary; `wallet
   sign` and `wallet submit` complete it.
-- **send-refusals-documented**: each refusal is named on stderr and has
-  its documented status in the generated exit table; numbers per Q-001.
+- **send-refusals-documented**: `send`'s own refusals (insufficient ada or
+  tokens, unknown token, network mismatch, declined or impossible
+  confirmation, a malformed recipient) exit with one new status, 27, each
+  named on stderr with its shortfall where there is one; once submitting,
+  `submit`'s statuses (0, 10–15, 26) apply unchanged. 27 is in the help,
+  `docs/wallet.md` and the tree's exit table.
 - **help-docs-mount**: `send --help` with an example, help snapshots,
   `docs/wallet.md` regenerated, mount equality extended to `send`.
 - **send-devnet-acceptance** (hosted job): on the devnet with a throwaway
