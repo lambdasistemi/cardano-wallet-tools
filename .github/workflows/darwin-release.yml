@@ -101,7 +101,7 @@ jobs:
         run: |
           mkdir unpacked
           tar -xzf bundle/cwt-*-aarch64-darwin.tar.gz -C unpacked
-          .github/scripts/check-program unpacked/*/bin/cwt "$BANNER"
+          .github/scripts/check-program unpacked/bin/cwt "$BANNER"
       - uses: actions/upload-artifact@v7
         with:
           name: darwin-artifacts
