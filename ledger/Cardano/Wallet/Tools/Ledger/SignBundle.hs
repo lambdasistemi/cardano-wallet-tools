@@ -1,0 +1,169 @@
+{- |
+Module      : Cardano.Wallet.Tools.Ledger.SignBundle
+Description : What a signer sees of a bundle, and the witnesses it signs
+Copyright   : (c) Paolo Veronelli, 2026
+License     : Apache-2.0
+
+The two halves of signing a bundle that need the ledger and no file. The
+signer's view is computed from the decoded bodies, never from what the
+bundle says: each transaction's identity, its fee and each output's
+address, lovelace and number of assets, then the effects the builder
+claims, labelled as claims. The witnesses are one raw pair of key and
+signature per transaction, signed over the body hash of the transaction
+as the ledger decodes it; a key that is not among the bundle's signers
+signs nothing that is returned.
+-}
+module Cardano.Wallet.Tools.Ledger.SignBundle
+    ( -- * What the signer sees
+      signerView
+
+      -- * Witnesses
+    , bundleWitnesses
+    , SignRefusal (..)
+    , renderSignRefusal
+    ) where
+
+import Cardano.Ledger.Address (Addr (..), serialiseAddr)
+import Cardano.Ledger.Api.Tx (bodyTxL)
+import Cardano.Ledger.Api.Tx.Body (feeTxBodyL, outputsTxBodyL)
+import Cardano.Ledger.Api.Tx.Out (addrTxOutL, valueTxOutL)
+import Cardano.Ledger.Binary (serialize')
+import Cardano.Ledger.Coin (Coin (..))
+import Cardano.Ledger.Conway (ConwayEra)
+import Cardano.Ledger.Core (eraProtVerHigh)
+import Cardano.Ledger.Mary.Value (MaryValue (..), MultiAsset (..))
+import Cardano.Wallet.Tools.Ledger.Address
+    ( addressText
+    , keyHashOfVerificationKey
+    )
+import Cardano.Wallet.Tools.Ledger.Bundle
+    ( Bundle (..)
+    , BundleRefusal
+    , BundleTransaction (..)
+    , bundleRefusals
+    , renderBundleRefusal
+    , signerKeyHashes
+    )
+import Cardano.Wallet.Tools.Ledger.Envelope
+    ( decodeTransactionEnvelope
+    , hexText
+    )
+import Cardano.Wallet.Tools.Sign
+    ( DetachedWitness (..)
+    , Signer (..)
+    , TxBodyBytes (..)
+    )
+import Data.ByteString (ByteString)
+import Data.Foldable (toList)
+import Data.Map.Strict qualified as Map
+import Data.Text (Text)
+import Data.Text qualified as Text
+import Lens.Micro ((^.))
+
+-- | Why a bundle was not signed. None names a key or a passphrase.
+data SignRefusal
+    = -- | the offline checks of the bundle failed
+      SignBundleRefused BundleRefusal
+    | -- | the key that signs is not among the bundle's signers, carrying
+      -- its key hash
+      SignKeyNotASigner ByteString
+    | -- | a transaction whose envelope does not decode, carrying its identity
+      SignUndecodable ByteString
+    | -- | the signer produced a key that is no verification key
+      SignNoVerificationKey
+    deriving stock (Eq, Show)
+
+-- | One line naming the refusal.
+renderSignRefusal :: SignRefusal -> String
+renderSignRefusal = \case
+    SignBundleRefused refusal -> renderBundleRefusal refusal
+    SignKeyNotASigner keyHash ->
+        "the signing key (key hash "
+            <> hexText keyHash
+            <> ") is not among the bundle's signers"
+    SignUndecodable identity ->
+        "the transaction "
+            <> hexText identity
+            <> " does not decode to a Conway transaction"
+    SignNoVerificationKey -> "the signer gave no verification key"
+
+{- | The lines a signer reads before asking for the passphrase, on
+standard error: for each transaction in order, its identity, its fee and
+each output as the decoded body pays it, then the claims of the builder.
+-}
+signerView :: Bundle -> [Text]
+signerView bundle = concat (zipWith one [1 :: Int ..] transactions)
+  where
+    transactions = toList (bundleTransactions bundle)
+    total = length transactions
+    one n tx =
+        ( "transaction "
+            <> Text.pack (show n)
+            <> " of "
+            <> Text.pack (show total)
+            <> ": "
+            <> Text.pack (hexText (bundleTxIdentity tx))
+        )
+            : decoded tx
+                <> [ "  builder claims: " <> claim
+                   | claim <- bundleTxEffects tx
+                   ]
+    decoded tx = case decodeTransactionEnvelope (bundleTxEnvelope tx) of
+        Left why -> ["  cannot be decoded: " <> Text.pack why]
+        Right transaction ->
+            let body = transaction ^. bodyTxL
+                Coin fee = body ^. feeTxBodyL
+            in  ("  fee " <> Text.pack (show fee) <> " lovelace")
+                    : [ "  output "
+                        <> Text.pack (show index)
+                        <> ": "
+                        <> spelled (out ^. addrTxOutL)
+                        <> " "
+                        <> Text.pack (show lovelace)
+                        <> " lovelace, "
+                        <> assets (assetCount (out ^. valueTxOutL))
+                      | (index, out) <-
+                            zip [0 :: Int ..] (toList (body ^. outputsTxBodyL))
+                      , let MaryValue (Coin lovelace) _ = out ^. valueTxOutL
+                      ]
+    spelled address = case address of
+        Addr{} -> addressText address
+        AddrBootstrap{} ->
+            "byron:" <> Text.pack (hexText (serialiseAddr address))
+    assetCount :: MaryValue -> Int
+    assetCount (MaryValue _ (MultiAsset byPolicy)) =
+        sum (map Map.size (Map.elems byPolicy))
+    assets k =
+        Text.pack (show k) <> if k == 1 then " asset" else " assets"
+
+{- | The witness of every transaction of the bundle, in order, with the
+identity it is for: the bundle is checked, each body is signed over the
+bytes the ledger holds for it, and the key that signed must be the
+payment key of one of the bundle's signers. Nothing is written.
+-}
+bundleWitnesses
+    :: Signer IO
+    -> Bundle
+    -> IO (Either SignRefusal [(ByteString, DetachedWitness)])
+bundleWitnesses signer bundle = case bundleRefusals bundle of
+    refusal : _ -> pure (Left (SignBundleRefused refusal))
+    [] -> do
+        signed <- traverse sign (toList (bundleTransactions bundle))
+        pure (sequenceA signed >>= traverse membership)
+  where
+    covered = signerKeyHashes (bundleSigners bundle)
+    sign tx = case decodeTransactionEnvelope (bundleTxEnvelope tx) of
+        Left _ -> pure (Left (SignUndecodable (bundleTxIdentity tx)))
+        Right transaction -> do
+            witness <-
+                signTxBody signer . TxBodyBytes $
+                    serialize'
+                        (eraProtVerHigh @ConwayEra)
+                        (transaction ^. bodyTxL)
+            pure (Right (bundleTxIdentity tx, witness))
+    membership (identity, witness) =
+        case keyHashOfVerificationKey (detachedWitnessVKey witness) of
+            Nothing -> Left SignNoVerificationKey
+            Just keyHash
+                | keyHash `elem` covered -> Right (identity, witness)
+                | otherwise -> Left (SignKeyNotASigner keyHash)

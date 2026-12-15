@@ -16,6 +16,7 @@ module Cardano.Wallet.Tools.Vault.Scrypt
     ( vaultWorkFactorCap
     , sealVault
     , openVault
+    , openVaultIdentity
     ) where
 
 import Cardano.Wallet.Tools.Vault.File (VaultRefusal (..))
@@ -28,7 +29,7 @@ import Cardano.Wallet.Tools.Vault.Payload
     , OpenedKey
     , PaymentSigningKey
     , VaultPayloadRefusal (..)
-    , decodeVaultPayload
+    , decodeVaultPayloadIdentity
     , encodeV1Payload
     )
 import Control.Monad.Trans.Except (runExceptT)
@@ -45,6 +46,7 @@ import Crypto.Random (getRandomBytes)
 import Data.ByteArray qualified as BA
 import Data.ByteString (ByteString)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Text (Text)
 
 {- | The greatest scrypt work factor the CLI seals with and every
 opening accepts: 18.
@@ -96,10 +98,21 @@ openVault
     -> Passphrase
     -> ByteString
     -> Either VaultRefusal OpenedKey
-openVault selector passphrase vaultBytes =
+openVault selector passphrase =
+    fmap fst . openVaultIdentity selector passphrase
+
+{- | Open vault bytes as 'openVault' does, with the label of the identity
+that was taken: none for a vault that holds one key.
+-}
+openVaultIdentity
+    :: Maybe IdentitySelector
+    -> Passphrase
+    -> ByteString
+    -> Either VaultRefusal (OpenedKey, Maybe Text)
+openVaultIdentity selector passphrase vaultBytes =
     case Age.decrypt identities vaultBytes of
         Left _ -> Left VaultNotOpened
-        Right plaintext -> case decodeVaultPayload selector plaintext of
+        Right plaintext -> case decodeVaultPayloadIdentity selector plaintext of
             Right key -> Right key
             Left PayloadNotASigningKey -> Left VaultNotOpened
             Left refusal -> Left (VaultPayloadRefused refusal)

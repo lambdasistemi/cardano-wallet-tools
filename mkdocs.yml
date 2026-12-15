@@ -32,3 +32,4 @@ nav:
   - Home: index.md
   - Design: design.md
   - Bundle format: bundle.md
+  - Wallet commands: wallet.md

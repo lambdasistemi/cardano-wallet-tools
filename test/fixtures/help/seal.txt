@@ -1,0 +1,30 @@
+Usage: cwt seal --signing-key FILE --out FILE [--passphrase-fd N] [--work-factor N]
+
+Encrypt a signing key into an age scrypt vault
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Plaintext cardano-cli signing key to seal
+  option: --signing-key FILE
+  env: CWT_SIGNING_KEY FILE
+  config:
+    signing-key: # or null
+      <string>
+
+  Vault file to create; it must not exist
+  option: --out FILE
+  example: payment.age
+
+  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  option: --passphrase-fd N
+
+  Scrypt work factor, 1 to the cap
+  option: --work-factor N
+  env: CWT_WORK_FACTOR N
+  config:
+    work-factor: # or null
+      <integer>
+  default: 18
+

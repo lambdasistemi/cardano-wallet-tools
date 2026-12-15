@@ -1,0 +1,53 @@
+Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N]
+
+Sign the transactions of a bundle offline into detached witness files
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Path to a bundle v1 JSON file
+  argument: FILE
+  env: CWT_BUNDLE FILE
+  config:
+    bundle: # or null
+      <string>
+
+  Directory for the witness files (default: the directory of the bundle)
+  option: --out DIR
+  example: witnesses
+
+  Age vault holding the signing key
+  option: --signing-key-vault FILE
+  env: CWT_SIGNING_KEY_VAULT FILE
+  config:
+    signing-key-vault: # or null
+      <string>
+
+  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  option: --passphrase-fd N
+
+  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
+  env: CWT_PASSPHRASE PASSPHRASE
+
+  Identity to sign with, in a vault holding several
+  option: --vault-identity LABEL
+  env: CWT_VAULT_IDENTITY LABEL
+  config:
+    vault-identity: # or null
+      <string>
+
+  Plaintext cardano-cli signing key (a key not kept in a vault)
+  option: --signing-key FILE
+  env: CWT_SIGNING_KEY FILE
+  config:
+    signing-key: # or null
+      <string>
+
+  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  option: --network-magic N
+  env: CWT_NETWORK_MAGIC N
+  config:
+    network-magic: # or null
+      <integer>
+

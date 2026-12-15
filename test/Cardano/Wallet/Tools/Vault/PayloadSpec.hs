@@ -157,19 +157,37 @@ keyEnvelope = describe "key envelope" $ do
                         )
                             == Right seed
 
-    it "reads the v1 plaintext through the vault reader, selector or not" $ do
-        let key = keyFromSeed (seedKey 0x61)
-        fmap
-            encodedV1Of
-            (decodeVaultPayload Nothing (encodeV1Payload key))
-            `shouldBe` Right (Just (encodeV1Payload key))
-        fmap
-            encodedV1Of
-            ( decodeVaultPayload
-                (Just (IdentitySelector "alice"))
-                (encodeV1Payload key)
-            )
-            `shouldBe` Right (Just (encodeV1Payload key))
+    it
+        "reads the v1 plaintext through the vault reader, and refuses an identity chosen in it"
+        $ do
+            let key = keyFromSeed (seedKey 0x61)
+            fmap
+                encodedV1Of
+                (decodeVaultPayload Nothing (encodeV1Payload key))
+                `shouldBe` Right (Just (encodeV1Payload key))
+            fmap
+                encodedV1Of
+                ( decodeVaultPayload
+                    (Just (IdentitySelector "alice"))
+                    (encodeV1Payload key)
+                )
+                `shouldBe` Left (PayloadIdentityNotKept (IdentitySelector "alice"))
+
+    it
+        "refuses a plaintext that is not a key as not a key, whether an identity is chosen or not"
+        $ do
+            vkeyFixture <- readFixture "payment.vkey"
+            forM_
+                ( [("a verification key", vkeyFixture), ("an empty array", "[]")]
+                    :: [(String, ByteString)]
+                )
+                $ \(what, plaintext) ->
+                    forM_ [Nothing, Just (IdentitySelector "alice")] $ \selector ->
+                        ( what
+                        , selector
+                        , fmap encodedV1Of (decodeVaultPayload selector plaintext)
+                        )
+                            `shouldSatisfy` (\(_, _, decoded) -> decoded == Left PayloadNotASigningKey)
 
     it "reads both payment key types a plaintext key file may carry"
         $ forM_

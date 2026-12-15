@@ -69,3 +69,24 @@ key order; `jq -c .` of the file is the encoder's output byte for byte.
 The spec proves the file decodes to the sample bundle, and
 `docs/bundle.md` includes it, so what a reader copies is what the codec
 reads.
+
+## `singular-registry-create.json`, `singular-registry-create.skey`
+
+Copied from the wallet compatibility lab (the output of the Singular
+command `registry create` on a devnet of network magic 42), unchanged:
+
+- `singular-registry-create.json` (sha256
+  `171d3bbf2b226283e3ce3174a9155b879694b8441e61aaf871bd70733528d34c`) is
+  a bundle v1 written by Singular's `registry create`: two transactions,
+  one signer address, `stateToken` null. The second transaction, the
+  registry creation, has an indefinite-length body, on which the
+  `sign-tx` attach pipe refuses with its indefinite-length error.
+- `singular-registry-create.skey` (sha256
+  `8e933ff5b9fdd140b021f2056d2a6871c70f9d524073e1a944f4aebb5f8749e5`) is
+  the throwaway devnet key (every byte `0x77`) that is the bundle's
+  signer, in Singular's own spelling: description `Signing key for a
+  singular wallet vault`.
+
+The specs derive every identity, address and signature from these files
+at run time, with the ledger and the signing primitive, and type none of
+them beside an assertion.

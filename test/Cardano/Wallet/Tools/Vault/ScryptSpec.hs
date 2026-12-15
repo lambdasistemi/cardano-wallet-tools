@@ -192,6 +192,24 @@ workFactorCap = describe "work factor cap" $ do
             (what, openVault Nothing pass bytes)
                 `shouldSatisfy` (either (== VaultNotOpened) (const False) . snd)
         renderVaultRefusal VaultNotOpened `shouldSatisfy` (not . T.null)
+
+    it
+        "answers the same refusal to a plaintext that is not a key, with an identity chosen or not"
+        $ do
+            vkeyFixture <- readFixture "payment.vkey"
+            forM_
+                ( [("a verification key", vkeyFixture), ("an empty array", "[]")]
+                    :: [(String, ByteString)]
+                )
+                $ \(what, plaintext) -> do
+                    bytes <- encryptAtFactor 10 "pass" plaintext
+                    forM_
+                        [Nothing, Just (IdentitySelector "alice")]
+                        $ \selector ->
+                            (what, selector, openVault selector (passphrase "pass") bytes)
+                                `shouldSatisfy` ( \(_, _, opened) ->
+                                                    either (== VaultNotOpened) (const False) opened
+                                                )
   where
     stakeEnvelope =
         "{\"type\":\"StakeSigningKeyShelley_ed25519\",\"description\":\"spec\",\"cborHex\":\"5820"
