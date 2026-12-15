@@ -1,0 +1,3 @@
+#!/bin/sh
+# The AppImage at /tmp/cwt as a program that unpacks itself instead of mounting itself (no FUSE).
+exec /tmp/cwt --appimage-extract-and-run "$@"

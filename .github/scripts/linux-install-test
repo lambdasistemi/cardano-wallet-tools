@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# The Linux artifacts as a user meets them, on machines that have no Nix: the DEB installed with apt on Ubuntu, the RPM
+# with rpm on Fedora, the AppImage run as a file. Each one runs in a container with no /nix, and every invocation of the
+# program from the path the package put it on must exit 0 and print what is expected (check-program).
+#
+# The environment holds ARTIFACTS (the artifact directory), VERSION (the artifact version) and BANNER.
+set -euo pipefail
+
+command -v docker > /dev/null || { echo "linux-install-test: docker is needed" >&2; exit 1; }
+artifacts="$(cd "${ARTIFACTS:?the artifact directory is needed}" && pwd -P)"
+base="cwt-${VERSION:?the artifact version is needed}-x86_64-linux"
+banner="${BANNER:?the banner is needed}"
+scripts="$(cd "$(dirname "$0")" && pwd -P)"
+"$scripts/check-program" --self-test
+
+# The container runs the check on the program at the path given, after it has seen it holds no /nix.
+inside() {
+  image="$1"
+  shift
+  docker run --rm "${@:2}" -e BANNER="$banner" -v "$artifacts:/artifacts:ro" -v "$scripts:/scripts:ro" "$image" bash -euc "
+    [ ! -e /nix ] || { echo 'the image already has /nix' >&2; exit 1; }
+    $1"
+}
+
+inside ubuntu:24.04 "apt-get install -y -q /artifacts/$base.deb > /tmp/apt.log 2>&1 || { tail -n 20 /tmp/apt.log >&2; exit 1; }
+  /scripts/check-program /usr/bin/cwt \"\$BANNER\"" \
+  || { echo "linux-install-test: the DEB does not install and run on Ubuntu" >&2; exit 1; }
+echo "linux-install-test: the DEB installed on Ubuntu and runs"
+
+inside fedora:41 "rpm -i /artifacts/$base.rpm
+  /scripts/check-program /usr/bin/cwt \"\$BANNER\"" \
+  || { echo "linux-install-test: the RPM does not install and run on Fedora" >&2; exit 1; }
+echo "linux-install-test: the RPM installed on Fedora and runs"
+
+# An AppImage mounts itself (FUSE) and maps its store (user namespaces), which a desktop allows and a default container
+# does not.
+inside ubuntu:24.04 "cp /artifacts/$base.AppImage /tmp/cwt && chmod +x /tmp/cwt
+  /scripts/check-program /tmp/cwt \"\$BANNER\"" --privileged \
+  || { echo "linux-install-test: the AppImage does not run on Ubuntu" >&2; exit 1; }
+echo "linux-install-test: the AppImage runs on Ubuntu"
+
+# The same file without FUSE, as the documentation says: it unpacks itself and runs the unpacked copy.
+inside ubuntu:24.04 "cp /artifacts/$base.AppImage /tmp/cwt && chmod +x /tmp/cwt
+  /scripts/check-program /scripts/appimage-unpacking \"\$BANNER\" AppRun" --privileged \
+  || { echo "linux-install-test: the AppImage does not run unpacked on Ubuntu" >&2; exit 1; }
+echo "linux-install-test: the AppImage runs unpacked on Ubuntu"
