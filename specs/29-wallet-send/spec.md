@@ -1,0 +1,94 @@
+# Spec: `wallet send`, a payment of ada and tokens (#29)
+
+Class: **changes behaviour** (new library surface, new command). Topology:
+OWNER (commit owner + persistent auditor), two slices.
+
+## User stories
+
+1. A person with a `cwt` vault on a network pays ada to an address with one
+   command, sees what leaves the wallet, confirms, and gets the
+   transaction id, without `cardano-cli` or a browser wallet.
+2. The same person pays ada and a native token to two addresses at once;
+   an output too small for its tokens is raised to the ledger minimum and
+   shown raised next to what was asked.
+3. A person whose key is held elsewhere gets a bundle v1 from `send` and
+   completes it with `wallet sign` and `wallet submit` on another machine.
+4. A Singular, ckeri or tip-board user runs `<program> wallet send` and
+   gets the same command, because the tree is mounted unchanged.
+
+## Requirements
+
+### Slice 1: selection (library)
+
+- **selection-covers-every-asset**: for every asset (ada and each token),
+  the selected inputs hold at least the recipients' outputs plus, for ada,
+  the fee and the change; otherwise the result is a named shortfall.
+- **inputs-holding-requested-tokens-are-chosen**: an input carrying a
+  requested token is eligible however little ada it holds; selection is
+  not lovelace-only.
+- **outputs-raised-to-minimum**: every recipient output carries at least
+  the ledger minimum ada for that output; the raised amount is reported
+  next to the requested one.
+- **change-carries-its-minimum**: change holds every token left over and
+  at least its own minimum ada. Leftover ada with no tokens that is below
+  the change minimum, when no further input can lift it, is added to the
+  fee and the reported fee says so; tokens are never dropped.
+- **value-is-conserved**: inputs equal recipients plus change plus fee,
+  for every asset.
+- **fee-covers-the-signed-transaction**: the fee is at least the ledger
+  minimum fee of the transaction as it will be submitted (with its key
+  witness), computed by `cardano-ledger-api`.
+- **shortfall-is-named**: insufficient ada names the amount missing,
+  including what minimums and the fee added; insufficient tokens names
+  each token and the amount missing; a requested token the wallet holds
+  none of is refused as unknown, distinct from insufficient.
+- **selection-is-deterministic**: the same wallet outputs, recipients and
+  parameters give the same transaction.
+
+### Slice 2: the command
+
+- **send-command**: `send` is one command of the shared tree, the same in
+  `cwt` and in a mount; recipients, confirmation skip and the external
+  signer as the desk decides (Q-001, pending; this slice waits for it).
+- **chain-reads-through-the-backend**: wallet outputs (by address) and
+  protocol parameters come from the `ChainBackend` provider the host
+  supplies; no other chain client.
+- **network-agreement-for-send**: the settings' magic, the provider's
+  served magic and every recipient address's network kind agree before
+  anything is built; a difference is refused naming all of them; a
+  provider that cannot establish its network means nothing is sent.
+- **summary-before-signing**: before the passphrase is read or a bundle
+  written, stderr shows each recipient's actual ada and tokens (raised
+  amounts next to requested), the fee, the change and the total leaving
+  the wallet; it asks to confirm unless skipped; with no terminal and no
+  skip, it refuses.
+- **vault-path-signs-and-submits**: with the vault, `send` signs and
+  submits through the existing `sign` and `submit` paths and prints the
+  transaction id; submit outcomes keep submit's statuses.
+- **external-path-writes-a-bundle**: with the external signer, `send`
+  writes a bundle v1 whose effect lines carry the same summary; `wallet
+  sign` and `wallet submit` complete it.
+- **send-refusals-documented**: each refusal is named on stderr and has
+  its documented status in the generated exit table; numbers per Q-001.
+- **help-docs-mount**: `send --help` with an example, help snapshots,
+  `docs/wallet.md` regenerated, mount equality extended to `send`.
+- **send-devnet-acceptance** (hosted job): on the devnet with a throwaway
+  vault: ada to one address; ada plus a native token to two addresses;
+  the insufficient-funds refusal; each through `cwt send` and through
+  `wallet-host-example wallet send`; and the external path completed by
+  `wallet sign` and `wallet submit`.
+
+## Acceptance (issue #29, frozen)
+
+1. On a devnet with a throwaway vault: ada to one address, ada plus a
+   native token to two addresses, and the insufficient-funds refusal, each
+   through `cwt send` and through the mounted tree in the test host.
+2. The external-signer path writes a bundle that `wallet sign` and
+   `wallet submit` complete on the devnet.
+3. Help and the generated docs page include the command with an example.
+
+## Non-goals
+
+Metadata, staking and delegation, multi-signature, script outputs with
+datums, sweep. Minting (a devnet token for the acceptance is test setup,
+not a product command). cardano-tx-tools (#159). Preprod or real keys.
