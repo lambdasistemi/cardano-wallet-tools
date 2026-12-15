@@ -2,13 +2,13 @@
 
 ## bump-policy-and-version-sync
 
-- [ ] drop-patch-for-minor-bump
-- [ ] sync-keeps-cabal-alignment
-- [ ] sync-commit-runs-ci
+- [x] drop-patch-for-minor-bump
+- [x] sync-keeps-cabal-alignment
+- [x] sync-commit-runs-ci
 
 ## binary-pipeline
 
-- [ ] release-planner-dispatches-artifacts
-- [ ] linux-release-artifacts
-- [ ] darwin-release-artifacts
-- [ ] install-docs
+- [x] release-planner-dispatches-artifacts
+- [x] linux-release-artifacts
+- [x] darwin-release-artifacts
+- [x] install-docs
