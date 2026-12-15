@@ -82,6 +82,12 @@
             name = "cardano-wallet-tools";
             src = ./.;
             compiler-nix-name = "ghc9123";
+            # The test setup of the devnet acceptance is planned and built by
+            # these builds only; the package itself leaves it off.
+            cabalProjectLocal = ''
+              package cardano-wallet-tools
+                flags: +devnet-tools
+            '';
             shell = {
               withHoogle = false;
               tools = {
@@ -113,6 +119,8 @@
           unitTests = components.tests.spec;
           cwt = components.exes.cwt;
           hostExample = components.exes.wallet-host-example;
+          # test setup of the devnet acceptance, not a product program
+          mintToken = components.exes.devnet-mint-token;
           # The release the manifest states, and the revision the flake
           # stands at: what `cwt --version` must say.
           release =
@@ -135,9 +143,10 @@
             runtimeInputs = [ pkgs.age cwt hostExample ];
             text = ''exec ${unitTests}/bin/spec "$@"'';
           };
-          # The devnet acceptance of `cwt submit`: Singular's relocatable
-          # bundle (its development network and the bundles it writes) and
-          # the stamped cwt, run by one script. Linux only, as the bundle is.
+          # The devnet acceptance of `cwt submit` and `cwt send`: Singular's
+          # relocatable bundle (its development network and the bundles it
+          # writes), the stamped cwt, the example host and the test setup
+          # that mints a token, run by one script. Linux only, as the bundle is.
           devnetAcceptance = pkgs.writeShellApplication {
             name = "devnet-acceptance";
             runtimeInputs = [
@@ -155,7 +164,9 @@
               tarball=$(find ${
                 singular.packages.${system}.release-bundle
               } -name '*.tar.gz' | head -n 1)
-              exec bash ${./devnet/acceptance.sh} ${cwtStamped}/bin/cwt "$tarball"
+              exec bash ${./devnet/acceptance.sh} ${cwtStamped}/bin/cwt \
+                ${hostExample}/bin/wallet-host-example \
+                ${mintToken}/bin/devnet-mint-token "$tarball"
             '';
           };
           onLinux = lib.optionalAttrs (system == "x86_64-linux");

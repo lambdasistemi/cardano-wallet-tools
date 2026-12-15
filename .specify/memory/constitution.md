@@ -77,6 +77,12 @@ CBOR encoding, the build DSL, fee estimation, and balancing come from
 `cardano-tx-tools`. This project supplies correct **inputs** and
 **collateral** to that machinery; it does not duplicate it.
 
+Exception (#29): the wallet's own payments (`wallet send`) are assembled
+and balanced in the `ledger` sublibrary on `cardano-ledger-api`.
+cardano-tx-tools depends on this repository for custody
+(cardano-tx-tools#159), and cabal-install rejects the package cycle a
+dependency back on `tx-build` would form.
+
 ### VI. Build-only by default; keys stay out of the core
 
 The core produces unsigned (or partially built) transactions and never
@@ -146,4 +152,4 @@ This constitution is authoritative on architectural conflict.
 Amendments land via PR. Any dependency admitted to the **core** must be
 shown to cross-compile to GHC-WASM and GHC-JS first (Principle II).
 
-**Version**: 0.1.1 | **Ratified**: 2026-06-22 | **Last amended**: 2026-06-23
+**Version**: 0.1.2 | **Ratified**: 2026-06-22 | **Last amended**: 2026-12-15

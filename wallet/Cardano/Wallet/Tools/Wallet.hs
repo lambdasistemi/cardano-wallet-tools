@@ -100,6 +100,12 @@ import Cardano.Wallet.Tools.Wallet.Command.Create
     , runCreate
     )
 import Cardano.Wallet.Tools.Wallet.Command.Seal (sealParser)
+import Cardano.Wallet.Tools.Wallet.Command.Send
+    ( SendOptions (..)
+    , runSend
+    , sendParser
+    , sendRefused
+    )
 import Cardano.Wallet.Tools.Wallet.Command.Sign
     ( SignOptions
     , runSign
@@ -186,6 +192,7 @@ data WalletCommand
     | Address AddressOptions
     | Sign SignOptions
     | Submit SubmitOptions
+    | Send SendOptions
     deriving stock (Eq, Show)
 
 -- | The whole tree: every command and every setting.
@@ -227,6 +234,10 @@ walletParser mount =
                 "submit"
                 "Send a signed bundle and print its receipt; running it again sends only the rest"
                 (Submit <$> submitParser)
+            , command
+                "send"
+                "Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere"
+                (Send <$> sendParser)
             ]
 
 {- | The statuses the tree ends with. A command line that cannot be read
@@ -254,6 +265,10 @@ exitStatuses =
     ,
         ( signRefused
         , "sign refused: no witness file was written, or the witness files that standard error names were written and could not be removed"
+        )
+    ,
+        ( sendRefused
+        , "send refused: nothing was signed, sent or written; standard error says why"
         )
     ]
         <> submitStatuses
@@ -302,6 +317,12 @@ runWallet mount backend = \case
             Left refusal -> refuse signRefused (T.unpack refusal)
     Submit options ->
         runSubmit (mountInvocation mount) backend options
+    Send options ->
+        runSend
+            (mountInvocation mount)
+            (passphraseVariables mount)
+            backend
+            options
   where
     refuse status message =
         hPutStrLn stderr (mountInvocation mount <> ": " <> message)
@@ -432,6 +453,13 @@ walletExamples invocation =
                 <> " submit bundle.json --witnesses witnesses --koios-url https://preprod.koios.rest/api/v1 --network-magic 1"
             ]
         )
+    ,
+        ( ["send"]
+        ,
+            [ invocation
+                <> " send --to 'addr_test1... 5 ada' --signing-key-vault payment.age --koios-url https://preprod.koios.rest/api/v1 --network-magic 1"
+            ]
+        )
     ]
 
 {- | The shared settings of the wallet, on their own: where a signing key
@@ -494,5 +522,6 @@ that mounts the tree may pass any backend of its own instead.
 walletChainBackend :: WalletCommand -> IO ChainBackend
 walletChainBackend = \case
     Submit options -> koiosChainBackend (submitProvider options)
+    Send options -> koiosChainBackend (sendProvider options)
     _ ->
         pure (unavailableChainBackend "this command does not use the chain")

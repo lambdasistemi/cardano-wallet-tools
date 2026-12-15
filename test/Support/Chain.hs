@@ -26,8 +26,10 @@ module Support.Chain
     , Served (..)
     , InclusionFault (..)
     , Event (..)
+    , Operation (..)
     , setup
     , newFake
+    , walletParameters
 
       -- * Scenarios
     , Scenario (..)
@@ -46,6 +48,7 @@ module Support.Chain
     , runSubmitArgs
     , runSubmitWith
     , capture
+    , captureOut
     , withNoFileWrites
     , sentIds
 
@@ -185,6 +188,9 @@ data Event
     = EvServed
     | EvTip
     | EvOutputs TxInput
+    | -- | the outputs of an address, by the bytes of the address
+      EvAddress ByteString
+    | EvParameters
     | EvInclusion [(ByteString, Bool)]
     | EvSubmit ByteString
     deriving stock (Eq, Show)
@@ -203,7 +209,19 @@ data FakeSetup = FakeSetup
     , fsSigners :: [ByteString]
     -- ^ the verification keys every submitted transaction must carry a
     -- witness of, verified over its identity; the chain refuses it otherwise
+    , fsAddressOutputs :: [(ByteString, [(L.TxIn, TxOut ConwayEra)])]
+    -- ^ the outputs the chain holds at an address, by the bytes of the
+    -- address; they are also read by input
+    , fsParameters :: Maybe ProtocolParameters
+    -- ^ the protocol parameters the chain serves; none, and it cannot say
+    , fsMistagged :: [Operation]
+    -- ^ the operations whose answers say they are for another network than
+    -- the one asked: a mounted backend that contradicts itself
     }
+
+-- | An operation whose answer a fake chain can tag with the wrong network.
+data Operation = AboutServedNetwork | AboutOutputs | AboutParameters
+    deriving stock (Eq, Show)
 
 -- | A chain with nothing on it that serves network 42 and accepts at once.
 setup :: FakeSetup
@@ -216,7 +234,56 @@ setup =
         , fsTip = 100
         , fsInclusionFault = Nothing
         , fsSigners = [verKeyBytes fixedKey]
+        , fsAddressOutputs = []
+        , fsParameters = Nothing
+        , fsMistagged = []
         }
+
+{- | Protocol parameters of the shape of a network, with the fee and
+minimum-ada values the payment specs hold the command to: the ledger's
+own copy of them is built in "Support.Payment", from the ledger's types,
+and not from this record.
+-}
+walletParameters :: ProtocolParameters
+walletParameters =
+    ProtocolParameters
+        { ppMinFeeA = 44
+        , ppMinFeeB = 155381
+        , ppMaxBlockBodySize = 90112
+        , ppMaxTxSize = 16384
+        , ppMaxBlockHeaderSize = 1100
+        , ppKeyDeposit = 2000000
+        , ppPoolDeposit = 500000000
+        , ppMaxEpoch = 18
+        , ppNOpt = 500
+        , ppPoolPledgeInfluence = Ratio 3 10
+        , ppExpansionRate = Ratio 3 1000
+        , ppTreasuryGrowthRate = Ratio 1 5
+        , ppMinPoolCost = 170000000
+        , ppCoinsPerUtxoByte = 4310
+        , ppCostModels = CostModels [1, 2] [3] [-4, 5]
+        , ppExecutionPrices =
+            ExecutionPrices (Ratio 577 10000) (Ratio 721 10000000)
+        , ppMaxTxExUnits = ExUnits 14000000 10000000000
+        , ppMaxBlockExUnits = ExUnits 62000000 20000000000
+        , ppMaxValueSize = 5000
+        , ppCollateralPercentage = 150
+        , ppMaxCollateralInputs = 3
+        , ppPoolVotingThresholds = PoolVotingThresholds two three two three two
+        , ppDrepVotingThresholds =
+            DrepVotingThresholds two three two three two three two three two three
+        , ppMinCommitteeSize = 7
+        , ppCommitteeTermLimit = 146
+        , ppGovActionValidityPeriod = 6
+        , ppGovActionDeposit = 100000000000
+        , ppDrepDeposit = 500000000
+        , ppDrepInactivityPeriod = 20
+        , ppMinFeeRefScriptCostPerByte = Ratio 15 1
+        , ppProtocolVersion = ProtocolVersion 10 0
+        }
+  where
+    two = Ratio 2 3
+    three = Ratio 3 5
 
 -- | A fake chain, as the backend it is and the log it keeps.
 data Fake = Fake
@@ -256,8 +323,13 @@ newFake FakeSetup{..} = do
     let outputs =
             Map.fromList
                 [ (txInputOf reference, serialize' (eraProtVerHigh @ConwayEra) out)
-                | (reference, out) <- fsOutputs
+                | (reference, out) <-
+                    fsOutputs <> concatMap snd fsAddressOutputs
                 ]
+        tagged operation asked
+            | operation `elem` fsMistagged =
+                Network (case asked of Network n -> n + 1)
+            | otherwise = asked
         record e = modifyIORef' ref (\w -> w{wEvents = e : wEvents w})
         base =
             chainProvider
@@ -269,7 +341,8 @@ newFake FakeSetup{..} = do
                     pure $ case fsServed of
                         Serves served
                             | Network served == asked ->
-                                Right (OperationAnswer asked AtTip asked ())
+                                Right
+                                    (OperationAnswer (tagged AboutServedNetwork asked) AtTip asked ())
                             | otherwise ->
                                 Left
                                     ( RefuseWrongNetwork
@@ -304,9 +377,46 @@ newFake FakeSetup{..} = do
                                     Nothing
                                 )
                             )
+                    QueryAddress (Address bytes) -> do
+                        record (EvAddress bytes)
+                        pure
+                            ( Right
+                                ( OperationAnswer
+                                    (tagged AboutOutputs (outputsNetwork request))
+                                    AtTip
+                                    [ OutputEntry
+                                        (txInputOf reference)
+                                        (Output (serialize' (eraProtVerHigh @ConwayEra) out))
+                                    | (address, held) <- fsAddressOutputs
+                                    , address == bytes
+                                    , (reference, out) <- held
+                                    ]
+                                    Nothing
+                                )
+                            )
                     _ ->
                         pure
-                            (Left (RefuseUnavailable (UnavailableRefusal "only input queries")))
+                            ( Left
+                                ( RefuseUnavailable
+                                    (UnavailableRefusal "only input and address queries")
+                                )
+                            )
+                , providerProtocolParameters = \request -> do
+                    record EvParameters
+                    pure $ case fsParameters of
+                        Just parameters ->
+                            Right
+                                ( OperationAnswer
+                                    (tagged AboutParameters (protocolParametersNetwork request))
+                                    AtTip
+                                    parameters
+                                    Nothing
+                                )
+                        Nothing ->
+                            Left
+                                ( RefuseUnavailable
+                                    (UnavailableRefusal "the fake chain serves no parameters")
+                                )
                 , providerInclusion = \request -> do
                     let ids = [i | TxId i <- toList (inclusionTxIds request)]
                     sent <- wSent <$> readIORef ref
@@ -585,6 +695,25 @@ capture act = do
     out <- takeMVar outVar
     err <- takeMVar errVar
     pure (result, out, err)
+
+{- | Run an action with its standard output going into a pipe, and read it
+back; standard error is left where it is.
+-}
+captureOut :: IO a -> IO (a, String)
+captureOut act = do
+    hFlush stdout
+    savedOut <- hDuplicate stdout
+    (outR, outW) <- createPipe
+    outVar <- newEmptyMVar
+    _ <- forkIO (hGetContents' outR >>= putMVar outVar)
+    hDuplicateTo outW stdout
+    result <-
+        act
+            `finally` (hFlush stdout >> hDuplicateTo savedOut stdout)
+    hClose outW
+    hClose savedOut
+    out <- takeMVar outVar
+    pure (result, out)
 
 {- | Run an action with the size of the files it may write limited to
 nothing, so that writing any file fails as a full disk would, and the

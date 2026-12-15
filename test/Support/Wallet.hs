@@ -57,6 +57,7 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
 import Data.List (isPrefixOf, isSuffixOf, sort)
 import Data.List.NonEmpty (NonEmpty)
+import Data.Text qualified as T
 import OptEnvConf (Parser)
 import OptEnvConf.Args qualified as Args
 import OptEnvConf.Capability (allCapabilities)
@@ -69,6 +70,7 @@ import OptEnvConf.Doc
 import OptEnvConf.EnvMap qualified as EnvMap
 import OptEnvConf.Error (ParseError)
 import OptEnvConf.Run (runParserOn)
+import Support.Payment (payee, renderAddress)
 import Support.Vault (ageDecrypt, readPassphraseFixture)
 import System.Directory (findExecutable, listDirectory)
 import System.Environment (getEnvironment)
@@ -219,6 +221,7 @@ corpusOn unsignedHex =
     , line ["address", "--help"]
     , line ["sign", "--help"]
     , line ["submit", "--help"]
+    , line ["send", "--help"]
     , -- a command line that cannot be read
       line ["sael"]
     , line ["bundle", "chek"]
@@ -232,6 +235,17 @@ corpusOn unsignedHex =
     , line ["create", "--bogus"]
     , line ["submit"]
     , line ["submit", "b.json", "--witnesses", "w", "--network-magic", "42"]
+    , line ["send"]
+    , line ["send", "--to", "r"]
+    , line
+        [ "send"
+        , "--to"
+        , "r"
+        , "--bundle"
+        , "b.json"
+        , "--signing-key"
+        , golden "payment.skey"
+        ]
     , passphrase
         [ "seal"
         , "--signing-key"
@@ -313,6 +327,8 @@ corpusOn unsignedHex =
         , "--network-magic"
         , "42"
         ]
+    , line (sendOn "not-an-address 5 ada")
+    , line (sendOn (T.unpack (renderAddress payee) <> " 5 ada"))
     , -- what is asked is done
       passphrase
         [ "address"
@@ -364,6 +380,18 @@ corpusOn unsignedHex =
         }
     ]
   where
+    sendOn recipient =
+        [ "send"
+        , "--to"
+        , recipient
+        , "--signing-key"
+        , golden "payment.skey"
+        , "--koios-url"
+        , "http://127.0.0.1:1/api/v1"
+        , "--network-magic"
+        , "42"
+        , "--yes"
+        ]
     line args = Line (const args) "" Nothing (const (pure ""))
     passphrase args = passphrase' (const args)
     passphrase' args =
