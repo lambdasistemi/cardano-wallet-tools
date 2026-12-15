@@ -60,7 +60,11 @@ OWNER (commit owner + persistent auditor), two slices.
     transaction id is printed.
 - **chain-reads-through-the-backend**: wallet outputs (by address) and
   protocol parameters come from the `ChainBackend` provider the host
-  supplies; no other chain client.
+  supplies; no other chain client. When the provider gives an empty
+  cost-model list for a language (a network with no cost model for it,
+  such as a Conway-born devnet without PlutusV2), the ledger values leave
+  that language out of the cost-model map; they never build a zero-length
+  model (desk decision, 2026-12-15).
 - **network-agreement-for-send**: the settings' magic, the provider's
   served magic and every recipient address's network kind agree before
   anything is built; a difference is refused naming all of them; a
