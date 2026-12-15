@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.2.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.1.0...v0.2.0) (2026-12-15)
+
+
+### Features
+
+* age vault signer — cwt vault seal + cwt sign --signing-key-vault ([c83ac54](https://github.com/lambdasistemi/cardano-wallet-tools/commit/c83ac54deed7e6aa384f552c8c239f0a5d71db45))
+* attach cwt binaries for Linux and macOS to each release ([f0b2039](https://github.com/lambdasistemi/cardano-wallet-tools/commit/f0b2039da212c7191d37e5f48f0e9c038904a5a0))
+* bootstrap wallet-core selection scaffold ([62a4008](https://github.com/lambdasistemi/cardano-wallet-tools/commit/62a4008858bd9998b8cb387a6af39365231e838d)), closes [#1](https://github.com/lambdasistemi/cardano-wallet-tools/issues/1)
+* CLI scaffold — cwt binary, optparse-applicative, CBOR hex pipeline ([#12](https://github.com/lambdasistemi/cardano-wallet-tools/issues/12)) ([1f5e0fe](https://github.com/lambdasistemi/cardano-wallet-tools/commit/1f5e0feae91e521812e62999d2aa3c3b4ecb2aed)), closes [#10](https://github.com/lambdasistemi/cardano-wallet-tools/issues/10)
+* create, address and sign BUNDLE, the offline wallet verbs ([#27](https://github.com/lambdasistemi/cardano-wallet-tools/issues/27)) ([0cf0b30](https://github.com/lambdasistemi/cardano-wallet-tools/commit/0cf0b307275b2906ff34639a48aa2af8b7491ec3))
+* cwt sign — TextEnvelope ed25519 key → attach witness ([#13](https://github.com/lambdasistemi/cardano-wallet-tools/issues/13)) ([ddeebe2](https://github.com/lambdasistemi/cardano-wallet-tools/commit/ddeebe2433fa897d6d0495dd2d6ff1c4ef185a89)), closes [#11](https://github.com/lambdasistemi/cardano-wallet-tools/issues/11)
+* ledger layer — bundle v1, offline checks, submit planner ([#24](https://github.com/lambdasistemi/cardano-wallet-tools/issues/24)) ([807a610](https://github.com/lambdasistemi/cardano-wallet-tools/commit/807a6103b59863cb0ddb3ec36b76131a7942ee8c))
+* one wallet command tree, cwt on it, mountable unchanged ([cd71fbe](https://github.com/lambdasistemi/cardano-wallet-tools/commit/cd71fbe78ba68b4eb13982683f100d908d647abb))
+* pay ada and tokens from the wallet with wallet send ([#29](https://github.com/lambdasistemi/cardano-wallet-tools/issues/29)) ([9a9d456](https://github.com/lambdasistemi/cardano-wallet-tools/commit/9a9d456ed093f373edcdb7034ed2fbfb5ae8cc3c))
+* select payment inputs by every asset, with minimum ada, change and fee ([#29](https://github.com/lambdasistemi/cardano-wallet-tools/issues/29)) ([57361d8](https://github.com/lambdasistemi/cardano-wallet-tools/commit/57361d8c80c8b99387987bb5eafef69e6e3e0443))
+* submit a signed bundle with recovery, and the devnet acceptance ([#27](https://github.com/lambdasistemi/cardano-wallet-tools/issues/27)) ([cefbdee](https://github.com/lambdasistemi/cardano-wallet-tools/commit/cefbdee95060331f459866bbde04aa591d87f60e))
+* the wallet command tree as a public library, mounted by cwt ([#27](https://github.com/lambdasistemi/cardano-wallet-tools/issues/27)) ([3f4dede](https://github.com/lambdasistemi/cardano-wallet-tools/commit/3f4dede79731d3b3d1f691cb05f2d3ea15f4c241))
+* vault v1 — cardano-cli key payload, exclusive 0600 create, passphrase from tty or fd ([#22](https://github.com/lambdasistemi/cardano-wallet-tools/issues/22)) ([d48385b](https://github.com/lambdasistemi/cardano-wallet-tools/commit/d48385b7bd7a1d395dff9f8cb07232633ddec5ff)), closes [#19](https://github.com/lambdasistemi/cardano-wallet-tools/issues/19)
+* wallet send, a payment of ada and tokens ([#29](https://github.com/lambdasistemi/cardano-wallet-tools/issues/29)) ([e832003](https://github.com/lambdasistemi/cardano-wallet-tools/commit/e8320035144ce46394e04e6329d6306b2f4ff6cd))
+
+
+### Bug Fixes
+
+* check the macOS program at the path the Homebrew bundle makes ([480aeb4](https://github.com/lambdasistemi/cardano-wallet-tools/commit/480aeb4b3cb556b294728527bd25d171e831fd4a))
+* keep the cabal file formatted and run CI on the release version sync ([c2729b3](https://github.com/lambdasistemi/cardano-wallet-tools/commit/c2729b326c7b02706050225b86385350e2ded4ad))
+* release 0.2.0 with installable cwt ([811aa2a](https://github.com/lambdasistemi/cardano-wallet-tools/commit/811aa2a33048732162813b247b43afbd86d972f2))
+
+## Changelog
+
 ## Unreleased
 
 ### Features
