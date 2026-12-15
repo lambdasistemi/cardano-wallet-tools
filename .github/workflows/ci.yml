@@ -80,6 +80,17 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - name: Check formatting
         run: nix --quiet develop -c just format-check
+      - name: Version sync keeps the cabal file formatted
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          cp cardano-wallet-tools.cabal "$scratch/"
+          echo '{ ".": "0.2.0" }' > "$scratch/manifest.json"
+          nix --quiet develop -c bash -c "
+            set -euo pipefail
+            .github/scripts/sync-cabal-version.sh $scratch/manifest.json $scratch/cardano-wallet-tools.cabal
+            cabal-fmt -c $scratch/cardano-wallet-tools.cabal
+          "
 
   hlint:
     name: CI hlint

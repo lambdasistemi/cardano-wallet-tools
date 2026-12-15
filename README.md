@@ -49,6 +49,19 @@ writes a bundle for a key held elsewhere. `nix run .#devnet-acceptance` signs
 and submits a bundle written by Singular on its development network, and pays
 from a throwaway wallet with `cwt send`.
 
+## Install
+
+`cwt` is installed from a release, without building from source. See
+[`docs/install.md`](docs/install.md) for the files of each release.
+
+```bash
+# macOS (Apple Silicon)
+brew install lambdasistemi/tap/cwt
+
+# Linux (x86_64): AppImage, DEB and RPM are on the release page
+curl -L -O https://github.com/lambdasistemi/cardano-wallet-tools/releases/download/v<version>/cwt-<version>-x86_64-linux.AppImage
+```
+
 ## Development
 
 Everything runs inside the Nix dev shell:

@@ -1,0 +1,177 @@
+name: Darwin Release
+
+# Builds the macOS tarball and the Homebrew formula of the program, installs them through Homebrew on a machine without
+# Nix, and only then publishes them. A pull request builds and tests and publishes nothing. A publication is a dispatch
+# with the tag of the release: the release planner makes it when release-please creates a release or a person pushes a
+# pre-release tag. A release updates the formula cwt of the tap; a pre-release updates cwt-dev and never cwt, and its
+# formula names the assets of the pre-release of that tag.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/darwin-release.yml"
+      - ".github/scripts/**"
+      - "flake.nix"
+      - "flake.lock"
+      - "nix/**"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish, v<X.Y.Z> or v<X.Y.Z>-rc.<N>"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: darwin-release-${{ github.event.pull_request.number || inputs.tag }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and smoke
+    runs-on: macos-15
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      tag: ${{ steps.mode.outputs.tag }}
+      banner: ${{ steps.mode.outputs.banner }}
+      formula: ${{ steps.mode.outputs.formula }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            extra-substituters = https://cache.iog.io https://paolino.cachix.org
+            extra-trusted-public-keys = hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ= paolino.cachix.org-1:ecmgO3CXdgSWA2cHlm4srknd/cLFMLmK3i3NrzeDFaE=
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: The checks refuse what they must
+        run: |
+          .github/scripts/release-mode --self-test
+          .github/scripts/check-program --self-test
+          # the pre-release bundle takes its tag as data and refuses any other shape
+          for tag in 'v0.1.0-rc.1"' 'v0.1.0' ''; do
+            if CWT_RELEASE_TAG="$tag" nix eval --impure --raw .#packages.aarch64-darwin.darwin-pre-release-artifacts.passthru.releaseUrl > /dev/null 2>&1; then
+              echo "the pre-release bundle accepted the tag [$tag]" >&2
+              exit 1
+            fi
+          done
+          CWT_RELEASE_TAG=v0.1.0-rc.1 nix eval --impure --raw .#packages.aarch64-darwin.darwin-pre-release-artifacts.passthru.releaseUrl
+      - name: Decide the mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ inputs.tag }}
+        run: .github/scripts/release-mode
+      - name: Build the tarball, the formula and the checksums
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+          TAG: ${{ steps.mode.outputs.tag }}
+          FORMULA: ${{ steps.mode.outputs.formula }}
+        run: |
+          case "$MODE" in
+            release) nix build --quiet --out-link "$RUNNER_TEMP/bundle" .#darwin-release-artifacts ;;
+            pre-release)
+              # The formula of a pre-release names the assets of the pre-release of its own tag, which the build reads as data.
+              CWT_RELEASE_TAG="$TAG" nix build --quiet --impure --out-link "$RUNNER_TEMP/bundle" .#darwin-pre-release-artifacts
+              ;;
+            *) nix build --quiet --out-link "$RUNNER_TEMP/bundle" .#darwin-dev-homebrew-artifacts ;;
+          esac
+          mkdir bundle
+          cp -L "$RUNNER_TEMP"/bundle/cwt-*-aarch64-darwin.tar.gz "$RUNNER_TEMP"/bundle/cwt-*-aarch64-darwin.SHA256SUMS "$RUNNER_TEMP/bundle/$FORMULA.rb" bundle/
+          ls -l bundle
+      - name: The pre-release bundle builds
+        if: github.event_name == 'pull_request'
+        env:
+          PACKAGE_VERSION: ${{ steps.mode.outputs.package_version }}
+        run: CWT_RELEASE_TAG="v$PACKAGE_VERSION-rc.0" nix build --quiet --impure --no-link .#darwin-pre-release-artifacts
+      - name: The checksums verify the tarball
+        run: cd bundle && shasum -a 256 --check ./cwt-*-aarch64-darwin.SHA256SUMS
+      - name: Run the program of the tarball
+        env:
+          BANNER: ${{ steps.mode.outputs.banner }}
+        run: |
+          mkdir unpacked
+          tar -xzf bundle/cwt-*-aarch64-darwin.tar.gz -C unpacked
+          .github/scripts/check-program unpacked/bin/cwt "$BANNER"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: darwin-artifacts
+          path: bundle/*
+          if-no-files-found: error
+          retention-days: 14
+
+  # A runner of GitHub has no Nix: Homebrew installs the formula that is to be published, with its address changed to the
+  # tarball that is to be published, and the program runs. Nothing is public before this has passed.
+  install:
+    name: Install through Homebrew without Nix
+    needs: build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: darwin-artifacts
+          path: bundle
+      - name: Install and run
+        env:
+          FORMULA: ${{ needs.build.outputs.formula }}
+          BANNER: ${{ needs.build.outputs.banner }}
+        run: |
+          TARBALL="$(ls "$PWD"/bundle/cwt-*-aarch64-darwin.tar.gz)" FILE="$PWD/bundle/$FORMULA.rb" .github/scripts/brew-install-test
+
+  publish:
+    name: Publish
+    needs: [build, install]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      MODE: ${{ needs.build.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: darwin-artifacts
+          path: bundle
+      - name: Mint a token for the tap
+        id: tap-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: lambdasistemi
+          repositories: homebrew-tap
+      - name: Attach the tarball and its checksums to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: .github/scripts/publish-assets bundle/cwt-*-aarch64-darwin.tar.gz bundle/cwt-*-aarch64-darwin.SHA256SUMS
+      - name: Update the formula in the tap
+        env:
+          FORMULA: bundle/${{ needs.build.outputs.formula }}.rb
+          TAP_TOKEN: ${{ steps.tap-token.outputs.token }}
+        run: .github/scripts/update-tap
+
+  # What was published, installed from the tap as a user does.
+  tap-install:
+    name: Install from the tap
+    needs: [build, publish]
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install and run
+        env:
+          FORMULA: ${{ needs.build.outputs.formula }}
+          BANNER: ${{ needs.build.outputs.banner }}
+        run: .github/scripts/brew-install-test

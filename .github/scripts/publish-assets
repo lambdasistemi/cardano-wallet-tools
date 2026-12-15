@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Attaches the files given to the GitHub release of TAG. A release that release-please made exists already; a pre-release
+# is made here, marked as one, and on the tag that exists: no tag is made or moved.
+#
+# The environment holds TAG, MODE (release or pre-release), GH_TOKEN and GH_REPO.
+set -euo pipefail
+
+tag="${TAG:?the tag is needed}"
+mode="${MODE:?the mode is needed}"
+[ "$#" -gt 0 ] || { echo "publish-assets: no file to attach" >&2; exit 1; }
+
+flags=()
+[ "$mode" != pre-release ] || flags=(--prerelease)
+
+gh release view "$tag" > /dev/null 2>&1 \
+  || gh release create "$tag" --verify-tag --title "cwt $tag" --notes "cwt $tag" ${flags[@]+"${flags[@]}"} \
+  || gh release view "$tag" > /dev/null
+gh release upload "$tag" --clobber "$@"

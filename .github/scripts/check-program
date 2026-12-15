@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# The program says what it is and each command answers its help. Every invocation must exit 0 and print what is
+# expected: a program that prints the right words and fails is not accepted.
+#
+#   check-program PROGRAM BANNER [NAME]   run the checks on the program at PROGRAM; BANNER is `cwt <version>-commit-<rev>`.
+#     A program names itself by the name it is started with, which is not cwt when an AppImage unpacks itself (AppRun):
+#     NAME is what it says then.
+#   check-program --self-test      prove the checks refuse what they must
+set -euo pipefail
+
+if [ "${1:-}" = --self-test ]; then
+  scratch="$(mktemp -d)"
+  trap 'rm -rf "$scratch"' EXIT
+  banner="cwt 1.2.3-commit-abcdef0"
+  # A program that behaves: it prints the banner for the version, the version row for the help, and the options of each
+  # command.
+  cat > "$scratch/good" << 'PROGRAM'
+#!/bin/sh
+case "$*" in
+  --version) echo "cwt 1.2.3-commit-abcdef0 " ;;
+  --help) echo "  Output version information: 1.2.3-commit-abcdef0" ;;
+  "seal --help") echo "--signing-key FILE" ;;
+  "bundle check --help") echo "Run the offline checks" ;;
+  "sign --help") echo "--signing-key-vault FILE" ;;
+  "submit --help") echo "--koios-url URL" ;;
+  "send --help") echo "--to RECIPIENT" ;;
+esac
+PROGRAM
+  # The same program, which says the right words and then fails.
+  sed 's/^esac$/esac\nexit 2/' "$scratch/good" > "$scratch/fails"
+  # The same program, which is silent about the version.
+  sed 's/  --version) .*$//' "$scratch/good" > "$scratch/silent"
+  # The same program, which says another commit.
+  sed 's/--version) echo "cwt 1.2.3-commit-abcdef0 "/--version) echo "cwt 1.2.3-commit-0000000 "/' "$scratch/good" > "$scratch/other"
+  chmod +x "$scratch/good" "$scratch/fails" "$scratch/silent" "$scratch/other"
+  bash "$0" "$scratch/good" "$banner" > /dev/null
+  # the same program started under another name says it: accepted when told so, refused when not
+  sed 's/--version) echo "cwt /--version) echo "AppRun /' "$scratch/good" > "$scratch/renamed"
+  chmod +x "$scratch/renamed"
+  bash "$0" "$scratch/renamed" "$banner" AppRun > /dev/null
+  if bash "$0" "$scratch/renamed" "$banner" > /dev/null 2>&1; then
+    echo "check-program accepted a program that names itself otherwise than it should" >&2
+    exit 1
+  fi
+  for broken in fails silent other; do
+    if bash "$0" "$scratch/$broken" "$banner" > /dev/null 2>&1; then
+      echo "check-program accepted a program that $broken" >&2
+      exit 1
+    fi
+  done
+  echo "check-program: a program that fails, is silent or names another commit is refused"
+  exit 0
+fi
+
+program="${1:?the program is needed}"
+banner="${2:?the banner is needed}"
+name="${3:-${banner%% *}}"
+said="$name ${banner#* }"
+
+# run EXPECTED ARGUMENT...: the program with the arguments exits 0 and its output holds EXPECTED
+run() {
+  expected="$1"
+  shift
+  status=0
+  output="$("$program" "$@" 2>&1)" || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "check-program: $program $* exited $status" >&2
+    printf '%s\n' "$output" | head -n 3 >&2
+    exit 1
+  fi
+  if ! grep -qF -- "$expected" <<< "$output"; then
+    echo "check-program: $program $* printed no [$expected]" >&2
+    exit 1
+  fi
+  echo "check-program: $program $*: ok"
+}
+
+# the words of the line: the program pads it with a space
+output="$("$program" --version)"
+set -f
+# shellcheck disable=SC2086
+set -- $output
+set +f
+[ "$*" = "$said" ] || { echo "check-program: --version printed [$*], not [$said]" >&2; exit 1; }
+echo "check-program: $program --version: ok"
+# the help states the version and commit the banner names, without the program's name
+run "${banner#* }" --help
+run --signing-key seal --help
+run "offline checks" bundle check --help
+run --signing-key-vault sign --help
+run --koios-url submit --help
+run --to send --help

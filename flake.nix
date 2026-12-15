@@ -37,6 +37,18 @@
       flake = false;
     };
     mkdocs.url = "github:paolino/dev-assets?dir=mkdocs";
+    # The packaging of the release artifacts: the Linux bundlers, and the shared
+    # builders of the artifact set and of the Homebrew bundle.
+    bundlers = {
+      url = "github:NixOS/bundlers";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    dev-assets = {
+      url =
+        "github:paolino/dev-assets/03598aca12f569acb7c21556806b16887272634b";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.bundlers.follows = "bundlers";
+    };
     # Test-only: the programs of Singular (its development network and the
     # bundles it writes) that the devnet acceptance app runs `cwt` against.
     # The libraries and `cwt` do not depend on it.
@@ -45,7 +57,7 @@
   };
 
   outputs = inputs@{ self, nixpkgs, lintNixpkgs, flake-parts, haskellNix
-    , hackageNix, iohkNix, CHaP, mkdocs, singular, ... }:
+    , hackageNix, iohkNix, CHaP, mkdocs, singular, bundlers, dev-assets, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       perSystem = { system, ... }:
@@ -169,6 +181,39 @@
                 ${mintToken}/bin/devnet-mint-token "$tarball"
             '';
           };
+          # The release artifacts. The release ones are named by the version of
+          # the manifest; the development ones carry the revision too, so that
+          # two builds of one version are not mistaken for each other.
+          shortRevision = builtins.substring 0 7 revision;
+          devVersion = "${release}-${shortRevision}";
+          linuxRelease = artifactVersion:
+            import ./nix/linux-release.nix {
+              inherit pkgs bundlers dev-assets system artifactVersion;
+              version = release;
+              package = cwtStamped;
+            };
+          linuxArtifactSmoke = import ./nix/linux-artifact-smoke.nix {
+            inherit pkgs revision;
+            version = release;
+          };
+          darwinRelease = args:
+            import ./nix/darwin-release.nix ({
+              inherit pkgs dev-assets revision;
+              version = release;
+              cwt = cwtStamped;
+            } // args);
+          # The tag a pre-release is published under, read as data from the
+          # environment of an impure build and accepted only in full shape: its
+          # formula names the assets of that release.
+          preReleaseTag = let
+            tag = builtins.getEnv "CWT_RELEASE_TAG";
+            number = "(0|[1-9][0-9]*)";
+          in if builtins.match "v${number}\\.${number}\\.${number}-rc\\.${number}" tag
+          != null then
+            tag
+          else
+            throw "build darwin-pre-release-artifacts with --impure and CWT_RELEASE_TAG set to a tag v<X.Y.Z>-rc.<N>";
+          onDarwin = lib.optionalAttrs (system == "aarch64-darwin");
           onLinux = lib.optionalAttrs (system == "x86_64-linux");
         in {
           packages = {
@@ -176,7 +221,18 @@
             unit-tests = unitTests;
             cwt = cwtStamped;
             wallet-host-example = hostExample;
-          } // onLinux { devnet-acceptance = devnetAcceptance; };
+          } // onLinux {
+            devnet-acceptance = devnetAcceptance;
+            linux-release-artifacts = linuxRelease release;
+            linux-dev-release-artifacts = linuxRelease devVersion;
+          } // onDarwin {
+            darwin-release-artifacts = darwinRelease { };
+            darwin-dev-homebrew-artifacts = darwinRelease { development = true; };
+            darwin-pre-release-artifacts = darwinRelease {
+              development = true;
+              releaseTag = preReleaseTag;
+            };
+          };
           checks = {
             unit = pkg.checks.spec;
             cwt-version = pkgs.runCommand "cwt-version" { } ''
@@ -217,6 +273,10 @@
             devnet-acceptance = {
               type = "app";
               program = "${devnetAcceptance}/bin/devnet-acceptance";
+            };
+            linux-artifact-smoke = {
+              type = "app";
+              program = "${linuxArtifactSmoke}/bin/linux-artifact-smoke";
             };
           };
           devShells.default = project.shell;

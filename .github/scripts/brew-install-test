@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# The program installed the way the documentation tells a macOS user to install it, on a machine without Nix, with the
+# settings Homebrew has by default: `brew install lambdasistemi/tap/<formula>`. Its own test passes, and the program
+# answers the version and the help of each command.
+#
+# The environment holds
+#   FORMULA  the formula to install, cwt or cwt-dev
+#   BANNER   what `cwt --version` must print
+# and, to try a formula before it is published,
+#   TARBALL  the tarball just built, which the formula is made to name instead of its release
+#   FILE     the generated formula file
+# Without them the formula is the one the tap holds.
+set -euo pipefail
+
+formula="${FORMULA:?the formula is needed}"
+banner="${BANNER:?the banner is needed}"
+tap=lambdasistemi/tap
+
+! command -v nix > /dev/null || { echo "this machine has Nix" >&2; exit 1; }
+[ ! -e /nix ] || { echo "this machine has /nix" >&2; exit 1; }
+
+if [ -n "${TARBALL:-}" ]; then
+  # Nothing is published yet: the formula of the tap is replaced, in this machine's copy, by the generated one with the
+  # address of the tarball changed to the file.
+  brew tap "$tap"
+  directory="$(brew --repo "$tap")/Formula"
+  mkdir -p "$directory"
+  awk -v url="  url \"file://$TARBALL\"" '/^[[:space:]]*url "/ { print url; next } { print }' "${FILE:?the formula file is needed}" > "$directory/$formula.rb"
+fi
+
+# A fully qualified name taps the repository and trusts that formula only.
+brew install "$tap/$formula"
+brew test "$tap/$formula"
+
+"$(dirname "$0")/check-program" cwt "$banner"
+
+# What the program loads is the system's or the libraries Homebrew installed beside it, never the Nix store.
+folder="$(brew --prefix "$formula")"
+for file in "$folder/bin/cwt" "$folder"/libexec/lib/*; do
+  [ -e "$file" ] || continue
+  otool -L "$file"
+  if otool -L "$file" | grep -F /nix/ > /dev/null; then
+    echo "$file loads from the Nix store" >&2
+    exit 1
+  fi
+done
+echo "$formula installed and answers: $banner"
