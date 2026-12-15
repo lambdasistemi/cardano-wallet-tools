@@ -15,7 +15,6 @@ module Cardano.Wallet.Tools.Cli.Fido2Spec (spec) where
 import Cardano.Wallet.Tools.Cli.Fido2
 import Cardano.Wallet.Tools.Cli.Vault
     ( SigningKeySource
-    , signingKeySourceParser
     )
 import Cardano.Wallet.Tools.Sign
     ( Signer (..)
@@ -27,6 +26,8 @@ import Cardano.Wallet.Tools.Vault.Plugin
     ( PluginUi (..)
     , refusingPluginUi
     )
+import Cardano.Wallet.Tools.Wallet.Command.Fido2
+import Cardano.Wallet.Tools.Wallet.Settings (signingKeySourceParser)
 import Control.Applicative ((<|>))
 import Control.Concurrent (forkIO, threadDelay)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
@@ -42,6 +43,11 @@ import Data.List.NonEmpty qualified as NE
 import Data.Maybe (fromMaybe)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import OptEnvConf (Parser)
+import OptEnvConf.Args qualified as Args
+import OptEnvConf.Capability (allCapabilities)
+import OptEnvConf.EnvMap qualified as EnvMap
+import OptEnvConf.Run (runParserOn)
 import Support.FakePlugin
 import Support.Fido2
 import Support.Vault
@@ -107,11 +113,13 @@ seedHex = B16.encode (seedKey 0x91)
 createOptionsFor
     :: FilePath -> FilePath -> NonEmpty Keypair -> IO VaultCreateOptions
 createOptionsFor key out keys =
-    either fail pure $
-        parseArgs vaultCreateParser $
-            ["--fido2", "--signing-key", key, "--out", out]
+    either fail pure
+        =<< parseArgs
+            vaultCreateParser
+            ( ["--fido2", "--signing-key", key, "--out", out]
                 <> concat
                     [["--recipient", T.unpack (keypairRecipient k)] | k <- NE.toList keys]
+            )
 
 rekeyOptionsFor
     :: FilePath
@@ -120,11 +128,13 @@ rekeyOptionsFor
     -> NonEmpty Keypair
     -> IO VaultRekeyOptions
 rekeyOptionsFor vault identity out keys =
-    either fail pure $
-        parseArgs vaultRekeyParser $
-            ["--vault", vault, "--fido2-identity", identity, "--out", out]
+    either fail pure
+        =<< parseArgs
+            vaultRekeyParser
+            ( ["--vault", vault, "--fido2-identity", identity, "--out", out]
                 <> concat
                     [["--recipient", T.unpack (keypairRecipient k)] | k <- NE.toList keys]
+            )
 
 -- | A vault of the seed key, made by the create handler, and its path.
 createdVault :: FilePath -> NonEmpty Keypair -> IO FilePath
@@ -141,6 +151,20 @@ identityFileFor dir keys = do
     BS.writeFile path (identityFileOf keys)
     pure path
 
+parseArgs :: Parser a -> [String] -> IO (Either String a)
+parseArgs parser args =
+    either (Left . show) Right
+        <$> runParserOn
+            allCapabilities
+            Nothing
+            parser
+            (Args.parseArgs args)
+            (EnvMap.parse [])
+            Nothing
+
+shouldSatisfyIO :: (Show a) => IO a -> (a -> Bool) -> Expectation
+shouldSatisfyIO action check = action >>= (`shouldSatisfy` check)
+
 parsing :: Spec
 parsing = describe "flags" $ do
     it "takes the recipients, the key and the file of create" $
@@ -156,7 +180,7 @@ parsing = describe "flags" $ do
             , "--out"
             , "v.age"
             ]
-            `shouldBe` Right
+            `shouldReturn` Right
                 VaultCreateOptions
                     { createRecipients = "age1fido2-hmac1aaa" :| ["age1fido2-hmac1bbb"]
                     , createSigningKey = "k.skey"
@@ -166,20 +190,20 @@ parsing = describe "flags" $ do
     it "refuses create with no recipient, and takes it with one" $ do
         let rest = ["--fido2", "--signing-key", "k.skey", "--out", "v.age"]
         parseArgs vaultCreateParser (rest <> ["--recipient", "r"])
-            `shouldSatisfy` isRight'
-        parseArgs vaultCreateParser rest `shouldSatisfy` isLeft'
+            `shouldSatisfyIO` isRight'
+        parseArgs vaultCreateParser rest `shouldSatisfyIO` isLeft'
 
     it "refuses create without --fido2, the key or the file" $ do
         parseArgs
             vaultCreateParser
             ["--fido2", "--recipient", "r", "--signing-key", "k", "--out", "o"]
-            `shouldSatisfy` isRight'
+            `shouldSatisfyIO` isRight'
         forM_
             [ ["--recipient", "r", "--signing-key", "k", "--out", "o"]
             , ["--fido2", "--recipient", "r", "--out", "o"]
             , ["--fido2", "--recipient", "r", "--signing-key", "k"]
             ]
-            $ \args -> parseArgs vaultCreateParser args `shouldSatisfy` isLeft'
+            $ \args -> parseArgs vaultCreateParser args `shouldSatisfyIO` isLeft'
 
     it
         "takes the vault, the identity, the recipients and the file of rekey"
@@ -194,7 +218,7 @@ parsing = describe "flags" $ do
             , "--out"
             , "new.age"
             ]
-            `shouldBe` Right
+            `shouldReturn` Right
                 VaultRekeyOptions
                     { rekeyVault = "old.age"
                     , rekeyIdentity = "id.txt"
@@ -214,20 +238,20 @@ parsing = describe "flags" $ do
             , "--out"
             , "n"
             ]
-            `shouldSatisfy` isRight'
+            `shouldSatisfyIO` isRight'
         forM_
             [ ["--vault", "o", "--fido2-identity", "i", "--out", "n"]
             , ["--vault", "o", "--recipient", "r", "--out", "n"]
             , ["--fido2-identity", "i", "--recipient", "r", "--out", "n"]
             , ["--vault", "o", "--fido2-identity", "i", "--recipient", "r"]
             ]
-            $ \args -> parseArgs vaultRekeyParser args `shouldSatisfy` isLeft'
+            $ \args -> parseArgs vaultRekeyParser args `shouldSatisfyIO` isLeft'
 
     it "takes a FIDO2 vault and its identity as a key source for sign" $
         parseArgs
             fido2KeySourceParser
             ["--fido2-vault", "v.age", "--fido2-identity", "id.txt"]
-            `shouldBe` Right
+            `shouldReturn` Right
                 Fido2KeySource
                     { fido2VaultPath = "v.age"
                     , fido2IdentityPath = "id.txt"
@@ -237,21 +261,21 @@ parsing = describe "flags" $ do
         parseArgs
             fido2KeySourceParser
             ["--fido2-vault", "v.age", "--fido2-identity", "i"]
-            `shouldSatisfy` isRight'
+            `shouldSatisfyIO` isRight'
         parseArgs fido2KeySourceParser ["--fido2-vault", "v.age"]
-            `shouldSatisfy` isLeft'
+            `shouldSatisfyIO` isLeft'
 
     it "sits beside the other signing key sources: each is told apart" $ do
         let either' =
                 (Left <$> signingKeySourceParser) <|> (Right <$> fido2KeySourceParser)
         parseArgs either' ["--signing-key", "k.skey"]
-            `shouldSatisfy` isLeftSource
+            `shouldSatisfyIO` isLeftSource
         parseArgs either' ["--fido2-vault", "v", "--fido2-identity", "i"]
-            `shouldSatisfy` isRightSource
+            `shouldSatisfyIO` isRightSource
         parseArgs
             either'
             ["--signing-key", "k", "--fido2-vault", "v", "--fido2-identity", "i"]
-            `shouldSatisfy` isLeft'
+            `shouldSatisfyIO` isLeft'
   where
     isLeft' = either (const True) (const False)
     isRight' = either (const False) (const True)
@@ -982,7 +1006,7 @@ goldenWitness = do
                 identity <- identityFileFor dir (pair :| [])
                 (code, stdout, stderr) <-
                     runCwt'
-                        [ "sign"
+                        [ "sign-tx"
                         , "--fido2-vault"
                         , out
                         , "--fido2-identity"

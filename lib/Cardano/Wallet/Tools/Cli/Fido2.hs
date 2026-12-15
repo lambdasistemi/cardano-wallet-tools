@@ -1,12 +1,12 @@
 {- |
 Module      : Cardano.Wallet.Tools.Cli.Fido2
-Description : The FIDO2 vault commands of cwt: option parsers and handlers
+Description : The FIDO2 vault commands of cwt: handlers
 Copyright   : (c) Paolo Veronelli, 2026
 License     : Apache-2.0
 
 The command-line surface of the FIDO2 vault: @cwt vault create --fido2@,
 @cwt vault rekey@, and the key source @--fido2-vault --fido2-identity@
-of @cwt sign@. The plugin asks the person for a PIN or a touch through
+of @cwt sign-tx@. The plugin asks the person for a PIN or a touch through
 the terminal: messages go to standard error, a secret is read from
 @\/dev\/tty@ with the echo off, and nothing of a secret, a file key or a
 signing key is printed.
@@ -22,17 +22,14 @@ module Cardano.Wallet.Tools.Cli.Fido2
 
       -- * Creating
     , VaultCreateOptions (..)
-    , vaultCreateParser
     , runVaultCreate
 
       -- * Rekeying
     , VaultRekeyOptions (..)
-    , vaultRekeyParser
     , runVaultRekey
 
       -- * Signing
     , Fido2KeySource (..)
-    , fido2KeySourceParser
     , loadSignerFromFido2
     ) where
 
@@ -65,12 +62,11 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
 import Data.Char (isControl)
-import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Text.Encoding.Error (lenientDecode)
-import Options.Applicative
 import System.IO
     ( BufferMode (NoBuffering)
     , Handle
@@ -113,84 +109,12 @@ data VaultRekeyOptions = VaultRekeyOptions
     }
     deriving stock (Eq, Show)
 
--- | Where @cwt sign@ takes a FIDO2 vault and its identity from.
+-- | Where @cwt sign-tx@ takes a FIDO2 vault and its identity from.
 data Fido2KeySource = Fido2KeySource
     { fido2VaultPath :: FilePath
     , fido2IdentityPath :: FilePath
     }
     deriving stock (Eq, Show)
-
--- * Parsers
-
--- | @--fido2 --recipient R… --signing-key FILE --out FILE@.
-vaultCreateParser :: Parser VaultCreateOptions
-vaultCreateParser =
-    VaultCreateOptions
-        <$ flag'
-            ()
-            ( long "fido2"
-                <> help "Seal to FIDO2 authenticators through the fido2-hmac age plugin"
-            )
-        <*> recipients
-        <*> strOption
-            ( long "signing-key"
-                <> metavar "FILE"
-                <> help "Plaintext signing key to seal"
-            )
-        <*> outOption
-
--- | @--vault FILE --fido2-identity FILE --recipient R… --out FILE@.
-vaultRekeyParser :: Parser VaultRekeyOptions
-vaultRekeyParser =
-    VaultRekeyOptions
-        <$> strOption
-            ( long "vault"
-                <> metavar "FILE"
-                <> help "FIDO2 vault to read; it is not changed"
-            )
-        <*> identityOption
-        <*> recipients
-        <*> outOption
-
--- | @--fido2-vault FILE --fido2-identity FILE@.
-fido2KeySourceParser :: Parser Fido2KeySource
-fido2KeySourceParser =
-    Fido2KeySource
-        <$> strOption
-            ( long "fido2-vault"
-                <> metavar "FILE"
-                <> help "Path to a FIDO2 signing key vault"
-            )
-        <*> identityOption
-
--- | One or more @--recipient@.
-recipients :: Parser (NonEmpty Text)
-recipients = (:|) <$> recipient <*> many recipient
-  where
-    recipient =
-        T.pack
-            <$> strOption
-                ( long "recipient"
-                    <> metavar "RECIPIENT"
-                    <> help
-                        "A fido2-hmac recipient (age1fido2-hmac1…); repeat for several"
-                )
-
-identityOption :: Parser FilePath
-identityOption =
-    strOption
-        ( long "fido2-identity"
-            <> metavar "FILE"
-            <> help "An age identity file holding a fido2-hmac identity of the vault"
-        )
-
-outOption :: Parser FilePath
-outOption =
-    strOption
-        ( long "out"
-            <> metavar "FILE"
-            <> help "Vault file to create; it must not exist"
-        )
 
 -- * Handlers
 

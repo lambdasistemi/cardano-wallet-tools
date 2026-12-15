@@ -5,6 +5,14 @@ index-state:
 packages:
   .
 
+-- The chain provider and submitter the wallet submits through: the
+-- Koios backend of haskell-lockness, which has no sessions.
+source-repository-package
+  type: git
+  location: https://github.com/lambdasistemi/haskell-lockness
+  tag: e53b1be890f8d980b26065ea82b6a697a9ee9dc5
+  --sha256: 11b5ki5zg2qc7mhyv8av5vsglsl3wb8psppw7almqgl7b9wp7dgl
+
 repository cardano-haskell-packages
   url: https://chap.intersectmbo.org/
   secure: True

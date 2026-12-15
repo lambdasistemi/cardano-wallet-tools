@@ -30,5 +30,7 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Install: install.md
   - Design: design.md
   - Bundle format: bundle.md
+  - Wallet commands: wallet.md

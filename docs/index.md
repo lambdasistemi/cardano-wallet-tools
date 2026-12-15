@@ -3,6 +3,7 @@
 Operator wallet-UTxO toolkit and a PureScript CIP-30 browser wallet,
 built over one pure Haskell core.
 
+- **[Install](install.md)** — `cwt` from a release page or `brew install`.
 - **[Design](design.md)** — architecture, trust model, and the
   collateral-selection algorithm.
 - **Constitution** — the authoritative architectural decisions live in

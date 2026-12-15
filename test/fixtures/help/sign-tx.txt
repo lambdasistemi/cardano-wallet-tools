@@ -1,0 +1,38 @@
+Usage: cwt sign-tx [--fido2-vault FILE --fido2-identity FILE | --signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE]
+
+Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  FIDO2 signing key vault
+  option: --fido2-vault FILE
+
+  Age identity file for the fido2-hmac plugin
+  option: --fido2-identity FILE
+
+  Age vault holding the signing key
+  option: --signing-key-vault FILE
+  env: CWT_SIGNING_KEY_VAULT FILE
+  config:
+    signing-key-vault: # or null
+      <string>
+
+  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  option: --passphrase-fd N
+
+  Identity to sign with, in a vault holding several
+  option: --vault-identity LABEL
+  env: CWT_VAULT_IDENTITY LABEL
+  config:
+    vault-identity: # or null
+      <string>
+
+  Plaintext cardano-cli signing key (a key not kept in a vault)
+  option: --signing-key FILE
+  env: CWT_SIGNING_KEY FILE
+  config:
+    signing-key: # or null
+      <string>
+

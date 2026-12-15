@@ -1,6 +1,6 @@
 cabal-version:      3.4
 name:               cardano-wallet-tools
-version:            0.1.0.0
+version:            0.2.0.0
 synopsis:           Wallet-side UTxO, coin, and collateral selection
 description:
   Pure, WASM-portable wallet-side selection for Cardano: coin selection
@@ -20,10 +20,17 @@ extra-doc-files:
   README.md
 
 extra-source-files:
+  .release-please-manifest.json
+  docs/wallet.md
+  mkdocs.yml
   test/fixtures/bundle/*.json
   test/fixtures/bundle/*.md
+  test/fixtures/bundle/*.skey
   test/fixtures/bundle/golden/*.hex
   test/fixtures/bundle/golden/*.skey
+  test/fixtures/devnet/*.json
+  test/fixtures/devnet/*.md
+  test/fixtures/help/*.txt
   test/fixtures/vault/*.md
   test/fixtures/vault/*.skey
   test/fixtures/vault/*.vkey
@@ -41,6 +48,14 @@ extra-source-files:
 
 flag werror
   description: Enable -Werror (used by nix builds and CI).
+  manual:      True
+  default:     False
+
+flag devnet-tools
+  description:
+    Build the test setup of the devnet acceptance (a token minted to a
+    throwaway wallet); it is not part of the product and is never installed.
+
   manual:      True
   default:     False
 
@@ -85,7 +100,7 @@ library
     , aeson
     , age
     , attoparsec
-    , base                  >=4.18 && <5
+    , base               >=4.18 && <5
     , base16-bytestring
     , bech32
     , bytestring
@@ -93,7 +108,6 @@ library
     , crypton
     , filepath
     , memory
-    , optparse-applicative
     , process
     , text
     , transformers
@@ -104,15 +118,19 @@ library ledger
   visibility:      public
   hs-source-dirs:  ledger
   exposed-modules:
+    Cardano.Wallet.Tools.Ledger.Address
     Cardano.Wallet.Tools.Ledger.Bundle
     Cardano.Wallet.Tools.Ledger.Cli.Bundle
     Cardano.Wallet.Tools.Ledger.Envelope
+    Cardano.Wallet.Tools.Ledger.Payment
+    Cardano.Wallet.Tools.Ledger.Recipient
+    Cardano.Wallet.Tools.Ledger.SignBundle
     Cardano.Wallet.Tools.Ledger.Submit
     Cardano.Wallet.Tools.Ledger.Witness
 
   build-depends:
     , aeson
-    , base                   >=4.18 && <5
+    , base                       >=4.18 && <5
     , base16-bytestring
     , bech32
     , bytestring
@@ -121,27 +139,107 @@ library ledger
     , cardano-ledger-binary
     , cardano-ledger-conway
     , cardano-ledger-core
+    , cardano-ledger-mary
+    , cardano-strict-containers
     , cardano-wallet-tools
     , containers
     , microlens
-    , optparse-applicative
     , text
+
+library wallet
+  import:          warnings, language
+  visibility:      public
+  hs-source-dirs:  wallet
+  exposed-modules:
+    Cardano.Wallet.Tools.Wallet
+    Cardano.Wallet.Tools.Wallet.Backend
+    Cardano.Wallet.Tools.Wallet.Chain
+    Cardano.Wallet.Tools.Wallet.Command.Address
+    Cardano.Wallet.Tools.Wallet.Command.BundleCheck
+    Cardano.Wallet.Tools.Wallet.Command.Create
+    Cardano.Wallet.Tools.Wallet.Command.Fido2
+    Cardano.Wallet.Tools.Wallet.Command.Seal
+    Cardano.Wallet.Tools.Wallet.Command.Send
+    Cardano.Wallet.Tools.Wallet.Command.Sign
+    Cardano.Wallet.Tools.Wallet.Command.Submit
+    Cardano.Wallet.Tools.Wallet.Docs
+    Cardano.Wallet.Tools.Wallet.Identity
+    Cardano.Wallet.Tools.Wallet.Passphrase
+    Cardano.Wallet.Tools.Wallet.Receipt
+    Cardano.Wallet.Tools.Wallet.Settings
+    Cardano.Wallet.Tools.Wallet.Signer
+    Cardano.Wallet.Tools.Wallet.Witnesses
+
+  other-modules:   Paths_cardano_wallet_tools
+  autogen-modules: Paths_cardano_wallet_tools
+  build-depends:
+    , aeson
+    , age
+    , autodocodec
+    , base                         >=4.18  && <5
+    , base16-bytestring
+    , bytestring
+    , cardano-crypto-class
+    , cardano-ledger-api
+    , cardano-ledger-binary
+    , cardano-ledger-conway
+    , cardano-ledger-core
+    , cardano-wallet-tools
+    , cardano-wallet-tools:ledger
+    , containers
+    , directory
+    , filepath
+    , haskell-lockness
+    , haskell-lockness:koios
+    , microlens
+    , opt-env-conf                 ^>=0.13
+    , path
+    , path-io
+    , safe-coloured-text
+    , text
+    , transformers
+    , unix
+
+executable wallet-host-example
+  import:         warnings, language
+  hs-source-dirs: wallet-host-example
+  main-is:        Main.hs
+  build-depends:
+    , base
+    , cardano-wallet-tools:wallet
+    , opt-env-conf
 
 executable cwt
   import:         warnings, language
   hs-source-dirs: app
   main-is:        Main.hs
-  other-modules:
-    Cli.Key
-    Cli.Pipe
+  build-depends:
+    , base
+    , cardano-wallet-tools:wallet
+    , opt-env-conf
+
+executable devnet-mint-token
+  import:         warnings, language
+  hs-source-dirs: devnet
+  main-is:        MintToken.hs
+
+  if !flag(devnet-tools)
+    buildable: False
 
   build-depends:
     , base
     , base16-bytestring
     , bytestring
-    , cardano-wallet-tools
+    , cardano-crypto-class
+    , cardano-ledger-api
+    , cardano-ledger-conway
+    , cardano-ledger-core
+    , cardano-ledger-mary
+    , cardano-ledger-shelley
+    , cardano-strict-containers
     , cardano-wallet-tools:ledger
-    , optparse-applicative
+    , containers
+    , microlens
     , text
 
 -- Test double: speaks the age plugin protocol for the specs. The
@@ -169,6 +267,7 @@ test-suite spec
     Cardano.Wallet.Tools.Ledger.BundleSpec
     Cardano.Wallet.Tools.Ledger.Cli.BundleSpec
     Cardano.Wallet.Tools.Ledger.EnvelopeSpec
+    Cardano.Wallet.Tools.Ledger.PaymentSpec
     Cardano.Wallet.Tools.Ledger.SubmitSpec
     Cardano.Wallet.Tools.Ledger.WitnessSpec
     Cardano.Wallet.Tools.Selection.CollateralSpec
@@ -186,15 +285,53 @@ test-suite spec
     Cardano.Wallet.Tools.Vault.PluginSpec
     Cardano.Wallet.Tools.Vault.ScryptSpec
     Cardano.Wallet.Tools.Vault.TxSignIdentitySpec
+    Cardano.Wallet.Tools.Wallet.BundleProfileSpec
+    Cardano.Wallet.Tools.Wallet.ChainBackendSpec
+    Cardano.Wallet.Tools.Wallet.ChainParametersSpec
+    Cardano.Wallet.Tools.Wallet.CorpusSpec
+    Cardano.Wallet.Tools.Wallet.CreateAddressSpec
+    Cardano.Wallet.Tools.Wallet.DevelopmentPassphraseSpec
+    Cardano.Wallet.Tools.Wallet.DocsSpec
+    Cardano.Wallet.Tools.Wallet.HelpSpec
+    Cardano.Wallet.Tools.Wallet.MountSpec
+    Cardano.Wallet.Tools.Wallet.NamesSpec
+    Cardano.Wallet.Tools.Wallet.NetworkSettingSpec
+    Cardano.Wallet.Tools.Wallet.SendBundleSpec
+    Cardano.Wallet.Tools.Wallet.SendConfirmationSpec
+    Cardano.Wallet.Tools.Wallet.SendNetworkSpec
+    Cardano.Wallet.Tools.Wallet.SendPaymentSpec
+    Cardano.Wallet.Tools.Wallet.SendRecipientSpec
+    Cardano.Wallet.Tools.Wallet.SendRefusalsSpec
+    Cardano.Wallet.Tools.Wallet.SettingsSpec
+    Cardano.Wallet.Tools.Wallet.SignBundleSpec
+    Cardano.Wallet.Tools.Wallet.SignerChoiceSpec
+    Cardano.Wallet.Tools.Wallet.SubmitBoundarySpec
+    Cardano.Wallet.Tools.Wallet.SubmitBytesSpec
+    Cardano.Wallet.Tools.Wallet.SubmitChecksSpec
+    Cardano.Wallet.Tools.Wallet.SubmitNetworkSpec
+    Cardano.Wallet.Tools.Wallet.SubmitReceiptSpec
+    Cardano.Wallet.Tools.Wallet.SubmitRecoverySpec
+    Cardano.Wallet.Tools.Wallet.TerminalControlSpec
+    Cardano.Wallet.Tools.Wallet.UsageErrorSpec
+    Cardano.Wallet.Tools.Wallet.WitnessFilesSpec
+    Support.Chain
     Support.FakePlugin
     Support.Fido2
     Support.Ledger
     Support.LedgerScenario
+    Support.Loopback
+    Support.Offline
+    Support.Payment
+    Support.Selection
+    Support.Send
+    Support.Terminal
     Support.Vault
+    Support.Wallet
 
   build-tool-depends:
     , cardano-wallet-tools:cwt
     , cardano-wallet-tools:cwt-fake-fido2-plugin
+    , cardano-wallet-tools:wallet-host-example
     , hspec-discover:hspec-discover
 
   build-depends:
@@ -214,16 +351,22 @@ test-suite spec
     , cardano-strict-containers
     , cardano-wallet-tools
     , cardano-wallet-tools:ledger
+    , cardano-wallet-tools:wallet
+    , cborg
     , containers
     , crypton
     , directory
     , filepath
+    , haskell-lockness
+    , haskell-lockness:koios
     , hspec
     , memory
     , microlens
-    , optparse-applicative
+    , network
+    , opt-env-conf
     , process
     , QuickCheck
+    , scientific
     , text
     , transformers
     , unix

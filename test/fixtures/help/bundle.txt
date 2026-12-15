@@ -1,0 +1,11 @@
+Usage: cwt bundle COMMAND
+
+Inspect bundles of unsigned transactions
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+Available commands:
+  check   Run the offline checks of a bundle v1 file: no network, no key
+

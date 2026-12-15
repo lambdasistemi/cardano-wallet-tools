@@ -1,0 +1,15 @@
+Usage: cwt bundle check FILE
+
+Run the offline checks of a bundle v1 file: no network, no key
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Path to a bundle v1 JSON file
+  argument: FILE
+  env: CWT_BUNDLE FILE
+  config:
+    bundle: # or null
+      <string>
+

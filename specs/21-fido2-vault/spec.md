@@ -9,7 +9,7 @@ Class: changes behaviour (new vault kind, new commands, a protocol client).
   runs `cwt vault create --fido2 --recipient <age1fido2-hmac1…> [...]
   --signing-key <payment.skey> --out <vault>` and gets a vault file that
   only those authenticators can open.
-- **fido2-sign** — The operator runs `cwt sign --fido2-vault <vault>
+- **fido2-sign** — The operator runs `cwt sign-tx --fido2-vault <vault>
   --fido2-identity <identity file>` with a tx on stdin; the authenticator
   is asked (PIN, touch) through the terminal, and the signed tx is on
   stdout, byte-identical to signing with the plaintext key.
@@ -86,7 +86,7 @@ none contains a secret, a file key or key bytes.
    (operator, hardware).
 
 Lines 1–3 are proved by hosted CI; lines 4–5 by the operator running
-`handoffs/hardware-run.md`, output pasted in the PR.
+`hardware-run.md`, output pasted in the PR.
 
 ## Non-goals
 

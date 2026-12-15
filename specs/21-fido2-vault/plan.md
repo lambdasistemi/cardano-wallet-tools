@@ -12,7 +12,7 @@ stanzas it returns. The FIDO2 vault kind sits on that client beside
 `Vault.Scrypt`, reusing `Vault.Payload` (payload, `signerFromKey`) and
 `Vault.File` (exclusive 0600 create). The CLI for the new kind lives in
 its own module, so `Cli.Vault` and every module from #19 keep their
-exported API unchanged; `app/Main.hs` only gains dispatch entries.
+exported API unchanged. The shared wallet library owns parsing and dispatch.
 
 ## Constraints
 

@@ -1,17 +1,16 @@
 {- |
 Module      : Cardano.Wallet.Tools.Ledger.Cli.Bundle
-Description : The @cwt bundle check@ command: option parser and runner
+Description : The @bundle check@ command: what it asks for, and its runner
 Copyright   : (c) Paolo Veronelli, 2026
 License     : Apache-2.0
 
-@cwt bundle check FILE@ reads one bundle v1 file and runs the offline
+@bundle check FILE@ reads one bundle v1 file and runs the offline
 checks, with no network. The runner returns the summary when every
 check passes, and otherwise one line per failed check; @cwt@ maps the
 second to a non-zero exit.
 -}
 module Cardano.Wallet.Tools.Ledger.Cli.Bundle
     ( BundleCheckOptions (..)
-    , bundleCheckParser
     , runBundleCheck
     ) where
 
@@ -22,12 +21,6 @@ import Cardano.Wallet.Tools.Ledger.Bundle
     , renderBundleRefusal
     )
 import Data.ByteString qualified as BS
-import Options.Applicative
-    ( Parser
-    , help
-    , metavar
-    , strArgument
-    )
 import System.IO.Error (ioeGetErrorString, tryIOError)
 
 -- | What @cwt bundle check@ was asked to do.
@@ -36,15 +29,6 @@ newtype BundleCheckOptions = BundleCheckOptions
     -- ^ the bundle file to check
     }
     deriving stock (Eq, Show)
-
--- | The positional @FILE@ argument.
-bundleCheckParser :: Parser BundleCheckOptions
-bundleCheckParser =
-    BundleCheckOptions
-        <$> strArgument
-            ( metavar "FILE"
-                <> help "Path to a bundle v1 JSON file"
-            )
 
 {- | Read the file and run the offline checks: the summary when they all
 pass, otherwise one line per failed check, or the reason the file could

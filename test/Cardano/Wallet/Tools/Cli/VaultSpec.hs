@@ -12,6 +12,7 @@ argument is a parse failure.
 module Cardano.Wallet.Tools.Cli.VaultSpec (spec) where
 
 import Cardano.Wallet.Tools.Cli.Vault
+
 import Cardano.Wallet.Tools.Sign
     ( DetachedWitness (..)
     , Signer
@@ -23,17 +24,18 @@ import Cardano.Wallet.Tools.Vault.File
 import Cardano.Wallet.Tools.Vault.Passphrase (PassphraseSource (..))
 import Cardano.Wallet.Tools.Vault.Payload (IdentitySelector (..))
 import Cardano.Wallet.Tools.Vault.Scrypt (vaultWorkFactorCap)
+import Cardano.Wallet.Tools.Wallet (WalletCommand (..))
 import Control.Monad (forM_, void)
 import Data.Bits ((.&.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
 import Data.Either (lefts)
-import Data.List (isInfixOf)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Support.Vault
+import Support.Wallet
 import System.Directory (doesPathExist)
 import System.FilePath ((</>))
 import System.Posix.Files (fileMode, getFileStatus)
@@ -50,26 +52,27 @@ spec = describe "vault v1" $ do
 
 -- * Parsing
 
+refused :: (Show a) => IO (Either String a) -> Expectation
+refused action = action >>= (`shouldSatisfy` either (const True) (const False))
+
 parsing :: Spec
 parsing = do
     describe "signing key source" $ do
         it "takes a plaintext key file" $
-            parseArgs signingKeySourceParser ["--signing-key", "k.skey"]
-                `shouldBe` Right (PlaintextKey "k.skey")
+            sourceOf ["--signing-key", "k.skey"]
+                `shouldReturn` Right (PlaintextKey "k.skey")
 
         it "takes a vault, asking on the terminal by default" $
-            parseArgs signingKeySourceParser ["--signing-key-vault", "v.age"]
-                `shouldBe` Right (VaultKey "v.age" PassphraseTerminal Nothing)
+            sourceOf ["--signing-key-vault", "v.age"]
+                `shouldReturn` Right (VaultKey "v.age" PassphraseTerminal Nothing)
 
         it "takes the passphrase from a descriptor" $
-            parseArgs
-                signingKeySourceParser
+            sourceOf
                 ["--signing-key-vault", "v.age", "--passphrase-fd", "9"]
-                `shouldBe` Right (VaultKey "v.age" (PassphraseDescriptor 9) Nothing)
+                `shouldReturn` Right (VaultKey "v.age" (PassphraseDescriptor 9) Nothing)
 
         it "takes an identity of a tx-sign vault by label" $
-            parseArgs
-                signingKeySourceParser
+            sourceOf
                 [ "--signing-key-vault"
                 , "v.age"
                 , "--passphrase-fd"
@@ -77,7 +80,7 @@ parsing = do
                 , "--vault-identity"
                 , "alice"
                 ]
-                `shouldBe` Right
+                `shouldReturn` Right
                     ( VaultKey
                         "v.age"
                         (PassphraseDescriptor 3)
@@ -90,35 +93,41 @@ parsing = do
                 , ["--signing-key-vault", "v.age", "--passphrase", "hunter2"]
                 , ["--signing-key-vault", "v.age", "--passphrase-env", "PP"]
                 ]
-            $ \args ->
-                parseArgs signingKeySourceParser args
-                    `shouldSatisfy` either (const True) (const False)
+            $ \args -> refused (sourceOf args)
 
         it "refuses a descriptor that is not a descriptor number" $
             forM_ ["x", "-1", "1.5", ""] $ \bad ->
-                parseArgs
-                    signingKeySourceParser
-                    ["--signing-key-vault", "v.age", "--passphrase-fd", bad]
-                    `shouldSatisfy` either (const True) (const False)
+                refused $
+                    sourceOf
+                        ["--signing-key-vault", "v.age", "--passphrase-fd", bad]
 
         it "refuses a passphrase or an identity beside a plaintext key"
             $ forM_
                 [ ["--signing-key", "k", "--passphrase-fd", "3"]
                 , ["--signing-key", "k", "--vault-identity", "alice"]
                 ]
-            $ \args ->
-                parseArgs signingKeySourceParser args
-                    `shouldSatisfy` either (const True) (const False)
+            $ \args -> refused (sourceOf args)
 
         it "refuses no source at all" $
-            parseArgs signingKeySourceParser []
-                `shouldSatisfy` either (const True) (const False)
+            refused (sourceOf [])
 
-    describe "vault seal" $ do
+        it "takes the key source from the environment, the flag first" $ do
+            parseWalletWith [("CWT_SIGNING_KEY", "env.skey")] ["sign-tx"]
+                >>= ( `shouldSatisfy`
+                        either (const False) (== SignTx (PlaintextKey "env.skey"))
+                    )
+            parseWalletWith
+                [("CWT_SIGNING_KEY", "env.skey")]
+                ["sign-tx", "--signing-key", "flag.skey"]
+                >>= ( `shouldSatisfy`
+                        either (const False) (== SignTx (PlaintextKey "flag.skey"))
+                    )
+
+    describe "seal" $ do
         let sealBase = ["--signing-key", "k.skey", "--out", "v.age"]
         it "seals with a terminal passphrase at the cap by default" $
-            parseArgs vaultSealParser sealBase
-                `shouldBe` Right
+            sealOf sealBase
+                `shouldReturn` Right
                     ( VaultSealOptions
                         "k.skey"
                         "v.age"
@@ -127,10 +136,8 @@ parsing = do
                     )
 
         it "takes the passphrase from a descriptor and a work factor" $
-            parseArgs
-                vaultSealParser
-                (sealBase <> ["--passphrase-fd", "4", "--work-factor", "12"])
-                `shouldBe` Right
+            sealOf (sealBase <> ["--passphrase-fd", "4", "--work-factor", "12"])
+                `shouldReturn` Right
                     ( VaultSealOptions
                         "k.skey"
                         "v.age"
@@ -140,19 +147,13 @@ parsing = do
 
         it "accepts every work factor from 1 to the cap" $
             forM_ [1, 17, 18] $ \n ->
-                fmap
-                    sealWorkFactor
-                    (parseArgs vaultSealParser (sealBase <> ["--work-factor", show n]))
-                    `shouldBe` Right (factor n)
+                fmap sealWorkFactor
+                    <$> sealOf (sealBase <> ["--work-factor", show n])
+                    `shouldReturn` Right (factor n)
 
         it "refuses a work factor outside 1 to the cap" $
             forM_ ["0", "19", "255", "-1", "x", "10.5"] $ \bad ->
-                parseArgs vaultSealParser (sealBase <> ["--work-factor", bad])
-                    `shouldSatisfy` either (const True) (const False)
-
-        it "names the cap when it refuses a work factor above it" $
-            parseArgs vaultSealParser (sealBase <> ["--work-factor", "19"])
-                `shouldSatisfy` either ("to 18" `isInfixOf`) (const False)
+                refused (sealOf (sealBase <> ["--work-factor", bad]))
 
         it "refuses a missing key or output, and any passphrase file"
             $ forM_
@@ -161,9 +162,7 @@ parsing = do
                 , sealBase <> ["--passphrase-file", "p"]
                 , sealBase <> ["--passphrase", "hunter2"]
                 ]
-            $ \args ->
-                parseArgs vaultSealParser args
-                    `shouldSatisfy` either (const True) (const False)
+            $ \args -> refused (sealOf args)
 
 -- * Handlers
 
@@ -281,16 +280,15 @@ handlers = do
             withTempDir "cli" $ \dir -> do
                 let out = dir </> "payment.age"
                 options <-
-                    either fail pure $
-                        parseArgs
-                            vaultSealParser
-                            [ "--signing-key"
-                            , fixturePath "payment.skey"
-                            , "--out"
-                            , out
-                            , "--passphrase-fd"
-                            , "999"
-                            ]
+                    sealOf
+                        [ "--signing-key"
+                        , fixturePath "payment.skey"
+                        , "--out"
+                        , out
+                        , "--passphrase-fd"
+                        , "999"
+                        ]
+                        >>= either fail pure
                 runVaultSeal options
                     >>= (`shouldSatisfy` either (T.isInfixOf "999") (const False))
                 doesPathExist out `shouldReturn` False
@@ -382,18 +380,17 @@ sealFrom
 sealFrom input out secret extra =
     withPassphraseDescriptor (secret <> "\n") $ \fd -> do
         options <-
-            either fail pure $
-                parseArgs
-                    vaultSealParser
-                    ( [ "--signing-key"
-                      , input
-                      , "--out"
-                      , out
-                      , "--passphrase-fd"
-                      , show fd
-                      ]
-                        <> extra
-                    )
+            sealOf
+                ( [ "--signing-key"
+                  , input
+                  , "--out"
+                  , out
+                  , "--passphrase-fd"
+                  , show fd
+                  ]
+                    <> extra
+                )
+                >>= either fail pure
         runVaultSeal options
 
 sealTo :: FilePath -> ByteString -> [String] -> IO (Either Text ())

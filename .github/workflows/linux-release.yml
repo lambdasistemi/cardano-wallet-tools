@@ -1,0 +1,126 @@
+name: Linux Release
+
+# Builds the AppImage, the DEB and the RPM of the program, proves each on a machine without Nix, and publishes them.
+# A pull request builds and tests and publishes nothing. A publication is a dispatch with the tag of the release: the
+# release planner makes it when release-please creates a release or a person pushes a pre-release tag.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/linux-release.yml"
+      - ".github/scripts/**"
+      - "flake.nix"
+      - "flake.lock"
+      - "nix/**"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish, v<X.Y.Z> or v<X.Y.Z>-rc.<N>"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-release-${{ github.event.pull_request.number || inputs.tag }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and smoke
+    runs-on: nixos
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      tag: ${{ steps.mode.outputs.tag }}
+      artifact_version: ${{ steps.mode.outputs.artifact_version }}
+      banner: ${{ steps.mode.outputs.banner }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: The checks refuse what they must
+        run: |
+          .github/scripts/release-mode --self-test
+          .github/scripts/check-program --self-test
+      - name: Decide the mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ inputs.tag }}
+        run: .github/scripts/release-mode
+      - name: Build the artifacts
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          output=linux-release-artifacts
+          [ "$MODE" = release ] || output=linux-dev-release-artifacts
+          nix build --quiet --out-link "$RUNNER_TEMP/artifacts" ".#$output"
+      - name: Unpack each artifact and run the program
+        env:
+          ARTIFACT_VERSION: ${{ steps.mode.outputs.artifact_version }}
+        run: >-
+          nix run --quiet .#linux-artifact-smoke --
+          --artifacts-dir "$RUNNER_TEMP/artifacts"
+          --artifact-version "$ARTIFACT_VERSION"
+      - name: Collect the artifacts
+        run: |
+          mkdir artifacts
+          cp -L "$RUNNER_TEMP"/artifacts/* artifacts/
+          ls -l artifacts
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-artifacts
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14
+
+  # A runner of GitHub has no Nix: the DEB is installed on Ubuntu, the RPM on Fedora and the AppImage run, each in a
+  # container with no /nix, and every one answers the version and the help of each command.
+  install:
+    name: Install without Nix
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: The runner has no Nix
+        run: "! command -v nix && ! test -e /nix"
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-artifacts
+          path: artifacts
+      - name: The checksums verify the downloaded bytes
+        run: cd artifacts && sha256sum --check --strict ./*.SHA256SUMS
+      - name: Install and run each artifact
+        env:
+          ARTIFACTS: artifacts
+          VERSION: ${{ needs.build.outputs.artifact_version }}
+          BANNER: ${{ needs.build.outputs.banner }}
+        run: .github/scripts/linux-install-test
+
+  publish:
+    name: Publish
+    needs: [build, install]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.build.outputs.tag }}
+      MODE: ${{ needs.build.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-artifacts
+          path: artifacts
+      - name: Attach the artifacts to the release
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: .github/scripts/publish-assets artifacts/*

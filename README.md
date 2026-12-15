@@ -38,16 +38,43 @@ honest shortfall reporting.
 
 See [`docs/design.md`](docs/design.md) and the project
 [constitution](.specify/memory/constitution.md). The
-[bundle v1](docs/bundle.md) file, its checks (`cwt bundle check`) and the
-submit planner are in the `cardano-wallet-tools:ledger` sublibrary.
+[bundle v1](docs/bundle.md) file, its checks and the submit planner are in the
+`cardano-wallet-tools:ledger` sublibrary; the wallet commands (`cwt bundle
+check`, `create`, `address`, `sign`, `submit`, `send`; see [wallet commands](docs/wallet.md))
+and their runners are in `cardano-wallet-tools:wallet`. `cwt submit` and
+`cwt send` read and submit through the Koios backend of haskell-lockness; a
+host passes its own chain backend to the runner. `cwt send` pays ada and native
+tokens from a vault or key file, after showing what leaves the wallet, or
+writes a bundle for a key held elsewhere. `nix run .#devnet-acceptance` signs
+and submits a bundle written by Singular on its development network, and pays
+from a throwaway wallet with `cwt send`.
+
+## Install
+
+`cwt` is installed from a release, without building from source. See
+[`docs/install.md`](docs/install.md) for the files of each release.
+
+```bash
+# macOS (Apple Silicon)
+brew install lambdasistemi/tap/cwt
+
+# Linux (x86_64): AppImage, DEB and RPM are on the release page
+curl -L -O https://github.com/lambdasistemi/cardano-wallet-tools/releases/download/v<version>/cwt-<version>-x86_64-linux.AppImage
+```
 
 ## FIDO2 vault
 
 A signing key can be sealed to one or more FIDO2 authenticators instead of
 a passphrase. The vault is a standard age file whose recipients are
 `age1fido2-hmac1…` keys, wrapped by the `age-plugin-fido2-hmac` plugin:
-the nix-built `cwt` brings the plugin, any other build needs it on the
-`PATH`. The PIN and the touch are asked through the terminal.
+the Nix app and `nix build .#cwt` include the plugin. For standalone
+release binaries, install the plugin on `PATH`.
+
+Run `age-plugin-fido2-hmac -g` for each authenticator. Choose **yes** to
+require a PIN for decryption and **no** for a separate identity. Use the
+printed `age1fido2-hmac1…` recipient and run
+`age-plugin-fido2-hmac -m > identity.txt` to write the plugin's generic
+identity. Enter the PIN at the terminal and touch the key when prompted.
 
 ```bash
 # seal a key to two authenticators (repeat --recipient for each)
@@ -55,8 +82,8 @@ cwt vault create --fido2 \
   --recipient age1fido2-hmac1… --recipient age1fido2-hmac1… \
   --signing-key payment.skey --out payment.vault
 
-# sign with whichever one is at hand; identity.txt holds its identity
-cwt sign --fido2-vault payment.vault --fido2-identity identity.txt \
+# sign with whichever one is at hand; use the generic identity
+cwt sign-tx --fido2-vault payment.vault --fido2-identity identity.txt \
   < tx.cbor.hex > signed.cbor.hex
 
 # lost one? open with a surviving identity, seal to the new set

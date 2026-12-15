@@ -1,3 +1,5 @@
+{-# LANGUAGE TypeApplications #-}
+
 {- |
 Module      : Cardano.Wallet.Tools.Ledger.Bundle
 Description : The bundle of unsigned transactions: types, codec, offline checks
@@ -29,15 +31,19 @@ module Cardano.Wallet.Tools.Ledger.Bundle
       -- * Identity and deadline of a body
     , bodyIdentity
     , bodyDeadline
+    , bundleBytesHash
 
       -- * Offline checks
     , BundleRefusal (..)
     , bundleRefusals
     , checkBundle
     , renderBundleRefusal
+    , signerKeyHashes
+    , signersOnOtherNetwork
     ) where
 
-import Cardano.Crypto.Hash (hashToBytes)
+import Cardano.Crypto.Hash (hashToBytes, hashWith)
+import Cardano.Crypto.Hash.Blake2b (Blake2b_256)
 import Cardano.Ledger.Address (Addr (..), decodeAddrEither)
 import Cardano.Ledger.Api.Tx (bodyTxL, txIdTx)
 import Cardano.Ledger.Api.Tx.Body
@@ -45,7 +51,11 @@ import Cardano.Ledger.Api.Tx.Body
     , reqSignerHashesTxBodyL
     , vldtTxBodyL
     )
-import Cardano.Ledger.BaseTypes (SlotNo (..), StrictMaybe (..))
+import Cardano.Ledger.BaseTypes
+    ( Network
+    , SlotNo (..)
+    , StrictMaybe (..)
+    )
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Core (TopTx, Tx, extractHash)
 import Cardano.Ledger.Credential (Credential (..))
@@ -496,3 +506,21 @@ effectsOf fields = case fieldOf "effects" fields of
                 Left (BundleField "effects" "carries a line break")
             | otherwise -> Right t
         _ -> Left (BundleField "effects" "is not text")
+
+{- | The blake2b-256 hash of the bytes of a bundle file, exactly as the file
+holds them: a receipt names the bundle it is of by this.
+-}
+bundleBytesHash :: ByteString -> ByteString
+bundleBytesHash = hashToBytes . hashWith @Blake2b_256 id
+
+{- | The signer addresses of a bundle whose header names another network
+than the one given: a bundle for one network that lists an address of
+another is not one a submitter should send.
+-}
+signersOnOtherNetwork :: Network -> Bundle -> [Text]
+signersOnOtherNetwork network bundle =
+    [ spelling
+    | spelling <- toList (bundleSigners bundle)
+    , Right (Addr found _ _) <- [addressOfText "signers" spelling]
+    , found /= network
+    ]

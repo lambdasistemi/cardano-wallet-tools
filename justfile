@@ -63,3 +63,39 @@ serve-docs:
 # Deploy the documentation
 deploy-docs:
     mkdocs gh-deploy --force
+
+# Regenerate the committed help snapshots from the built cwt: review the
+# diff, it is the change of what a person reads
+help-snapshots:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cabal build -O0 cwt >/dev/null
+    cwt=$(cabal list-bin -O0 cwt)
+    mkdir -p test/fixtures/help
+    "$cwt" --version > test/fixtures/help/version.txt
+    "$cwt" --help > test/fixtures/help/overview.txt
+    "$cwt" seal --help > test/fixtures/help/seal.txt
+    "$cwt" vault --help > test/fixtures/help/vault.txt
+    "$cwt" vault create --help > test/fixtures/help/vault-create.txt
+    "$cwt" vault rekey --help > test/fixtures/help/vault-rekey.txt
+    "$cwt" sign-tx --help > test/fixtures/help/sign-tx.txt
+    "$cwt" bundle --help > test/fixtures/help/bundle.txt
+    "$cwt" bundle check --help > test/fixtures/help/bundle-check.txt
+    "$cwt" create --help > test/fixtures/help/create.txt
+    "$cwt" address --help > test/fixtures/help/address.txt
+    "$cwt" sign --help > test/fixtures/help/sign.txt
+    "$cwt" submit --help > test/fixtures/help/submit.txt
+    "$cwt" send --help > test/fixtures/help/send.txt
+    version=$("$cwt" --version | awk '{print $2}')
+    sed -i "s/$version/@VERSION@/g" test/fixtures/help/{overview,version}.txt
+
+# Regenerate the wallet documentation page from the tree
+wallet-docs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    printf '%s\n' \
+      'import qualified Data.Text.IO as T' \
+      'import Cardano.Wallet.Tools.Wallet.Docs' \
+      'T.putStr (walletDocs "cwt")' \
+      ':q' \
+      | cabal repl -v0 -O0 cardano-wallet-tools:wallet > docs/wallet.md

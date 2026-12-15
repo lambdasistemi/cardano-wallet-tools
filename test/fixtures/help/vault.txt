@@ -1,0 +1,12 @@
+Usage: cwt vault COMMAND
+
+Manage FIDO2 signing key vaults
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+Available commands:
+  create   Seal a signing key to FIDO2 authenticators       
+  rekey    Write a new vault for a new set of authenticators
+

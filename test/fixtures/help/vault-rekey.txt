@@ -1,0 +1,24 @@
+Usage: cwt vault rekey --vault FILE --fido2-identity FILE --recipient RECIPIENT [--recipient RECIPIENT] --out FILE
+
+Write a new vault for a new set of authenticators
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  FIDO2 vault to read without changing it
+  option: --vault FILE
+
+  Age identity file for the fido2-hmac plugin
+  option: --fido2-identity FILE
+
+  An age1fido2-hmac1… recipient (repeat for several)
+  option: --recipient RECIPIENT
+
+  An age1fido2-hmac1… recipient (repeat for several)
+  option: --recipient RECIPIENT
+
+  Vault file to create; it must not exist
+  option: --out FILE
+  example: payment.age
+

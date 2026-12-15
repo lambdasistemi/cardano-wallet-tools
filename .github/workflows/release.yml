@@ -1,16 +1,25 @@
 name: Release
 
+# The planner. On main, release-please keeps the release pull request and, when that is merged, creates the release and
+# its tag, with a token of the organisation's CI app so that its pull request runs the checks. No other workflow listens
+# to a release tag, so the release it creates is handed to the artifact workflows here, by dispatch with the tag, and
+# published once. A pre-release tag, v<X.Y.Z>-rc.<N>, is pushed by a person and is handed over the same way.
+
 on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ["v*-rc.*"]
 
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 jobs:
   release-please:
+    name: Release planner
+    if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
@@ -27,3 +36,32 @@ jobs:
         id: release
         with:
           token: ${{ steps.app-token.outputs.token }}
+
+  release-artifacts:
+    name: Release artifacts
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build and publish the artifacts of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          gh workflow run linux-release.yml --ref "$TAG" -f tag="$TAG"
+          gh workflow run darwin-release.yml --ref "$TAG" -f tag="$TAG"
+
+  pre-release-artifacts:
+    name: Pre-release artifacts
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build and publish the artifacts of the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh workflow run linux-release.yml --ref "$TAG" -f tag="$TAG"
+          gh workflow run darwin-release.yml --ref "$TAG" -f tag="$TAG"

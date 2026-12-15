@@ -37,10 +37,27 @@
       flake = false;
     };
     mkdocs.url = "github:paolino/dev-assets?dir=mkdocs";
+    # The packaging of the release artifacts: the Linux bundlers, and the shared
+    # builders of the artifact set and of the Homebrew bundle.
+    bundlers = {
+      url = "github:NixOS/bundlers";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    dev-assets = {
+      url =
+        "github:paolino/dev-assets/03598aca12f569acb7c21556806b16887272634b";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.bundlers.follows = "bundlers";
+    };
+    # Test-only: the programs of Singular (its development network and the
+    # bundles it writes) that the devnet acceptance app runs `cwt` against.
+    # The libraries and `cwt` do not depend on it.
+    singular.url =
+      "github:lambdasistemi/singular/6193aa6537b46020e7b2c192c559d6c6566b15fa";
   };
 
   outputs = inputs@{ self, nixpkgs, lintNixpkgs, flake-parts, haskellNix
-    , hackageNix, iohkNix, CHaP, mkdocs, ... }:
+    , hackageNix, iohkNix, CHaP, mkdocs, singular, bundlers, dev-assets, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       perSystem = { system, ... }:
@@ -77,6 +94,12 @@
             name = "cardano-wallet-tools";
             src = ./.;
             compiler-nix-name = "ghc9123";
+            # The test setup of the devnet acceptance is planned and built by
+            # these builds only; the package itself leaves it off.
+            cabalProjectLocal = ''
+              package cardano-wallet-tools
+                flags: +devnet-tools
+            '';
             shell = {
               withHoogle = false;
               tools = {
@@ -117,7 +140,7 @@
           # dependency, after the user's own PATH.
           cwtWithPlugin = pkgs.symlinkJoin {
             name = "cwt";
-            paths = [ cwt ];
+            paths = [ cwtStamped ];
             nativeBuildInputs = [ pkgs.makeWrapper ];
             postBuild = ''
               wrapProgram $out/bin/cwt \
@@ -156,24 +179,136 @@
             test ! -e packaged -a ! -e bare
             touch $out
           '';
-          # Stock age, the fake plugin and cwt are test inputs: the FIDO2
-          # examples decrypt vaults with age, link the fake plugin under a
-          # plugin name of their own, and run cwt. They fail, never skip,
-          # when one is missing from PATH.
+          hostExample = components.exes.wallet-host-example;
+          # test setup of the devnet acceptance, not a product program
+          mintToken = components.exes.devnet-mint-token;
+          # The release the manifest states, and the revision the flake
+          # stands at: what `cwt --version` must say.
+          release =
+            (builtins.fromJSON
+              (builtins.readFile ./.release-please-manifest.json)).".";
+          revision = self.rev or self.dirtyRev or "unknown";
+          # cwt with the commit it was built from stamped into it; the
+          # build the tests run is the unstamped one
+          stamp = import ./nix/stamp-commit.nix { inherit pkgs; };
+          cwtStamped = stamp {
+            exe = cwt;
+            program = "cwt";
+            commit = revision;
+          };
+          # Stock age is a test input: the interop examples decrypt vaults
+          # with it and fail when it is missing from PATH. cwt is another:
+          # the command-line specs run the executable the package builds.
           unitTestsApp = pkgs.writeShellApplication {
             name = "unit-tests";
-            runtimeInputs = [ pkgs.age fakeFido2Plugin cwt ];
+            runtimeInputs = [ pkgs.age fakeFido2Plugin cwt hostExample ];
             text = ''exec ${unitTests}/bin/spec "$@"'';
           };
+          # The devnet acceptance of `cwt submit` and `cwt send`: Singular's
+          # relocatable bundle (its development network and the bundles it
+          # writes), the stamped cwt, the example host and the test setup
+          # that mints a token, run by one script. Linux only, as the bundle is.
+          devnetAcceptance = pkgs.writeShellApplication {
+            name = "devnet-acceptance";
+            runtimeInputs = [
+              pkgs.coreutils
+              pkgs.curl
+              pkgs.findutils
+              pkgs.gawk
+              pkgs.gnugrep
+              pkgs.gnutar
+              pkgs.gzip
+              pkgs.jq
+              pkgs.util-linux
+            ];
+            text = ''
+              tarball=$(find ${
+                singular.packages.${system}.release-bundle
+              } -name '*.tar.gz' | head -n 1)
+              exec bash ${./devnet/acceptance.sh} ${cwtStamped}/bin/cwt \
+                ${hostExample}/bin/wallet-host-example \
+                ${mintToken}/bin/devnet-mint-token "$tarball"
+            '';
+          };
+          # The release artifacts. The release ones are named by the version of
+          # the manifest; the development ones carry the revision too, so that
+          # two builds of one version are not mistaken for each other.
+          shortRevision = builtins.substring 0 7 revision;
+          devVersion = "${release}-${shortRevision}";
+          linuxRelease = artifactVersion:
+            import ./nix/linux-release.nix {
+              inherit pkgs bundlers dev-assets system artifactVersion;
+              version = release;
+              package = cwtStamped;
+            };
+          linuxArtifactSmoke = import ./nix/linux-artifact-smoke.nix {
+            inherit pkgs revision;
+            version = release;
+          };
+          darwinRelease = args:
+            import ./nix/darwin-release.nix ({
+              inherit pkgs dev-assets revision;
+              version = release;
+              cwt = cwtStamped;
+            } // args);
+          # The tag a pre-release is published under, read as data from the
+          # environment of an impure build and accepted only in full shape: its
+          # formula names the assets of that release.
+          preReleaseTag = let
+            tag = builtins.getEnv "CWT_RELEASE_TAG";
+            number = "(0|[1-9][0-9]*)";
+          in if builtins.match "v${number}\\.${number}\\.${number}-rc\\.${number}" tag
+          != null then
+            tag
+          else
+            throw "build darwin-pre-release-artifacts with --impure and CWT_RELEASE_TAG set to a tag v<X.Y.Z>-rc.<N>";
+          onDarwin = lib.optionalAttrs (system == "aarch64-darwin");
+          onLinux = lib.optionalAttrs (system == "x86_64-linux");
         in {
           packages = {
             default = components.library;
             unit-tests = unitTests;
             cwt = cwtWithPlugin;
+            wallet-host-example = hostExample;
+          } // onLinux {
+            devnet-acceptance = devnetAcceptance;
+            linux-release-artifacts = linuxRelease release;
+            linux-dev-release-artifacts = linuxRelease devVersion;
+          } // onDarwin {
+            darwin-release-artifacts = darwinRelease { };
+            darwin-dev-homebrew-artifacts = darwinRelease { development = true; };
+            darwin-pre-release-artifacts = darwinRelease {
+              development = true;
+              releaseTag = preReleaseTag;
+            };
           };
           checks = {
             unit = pkg.checks.spec;
             plugin-runtime = pluginRuntimeCheck;
+            cwt-version = pkgs.runCommand "cwt-version" { } ''
+              expected="cwt ${release}-commit-${revision}"
+              # a failed invocation is a failed check, whatever it printed
+              version=$(${cwtStamped}/bin/cwt --version) || {
+                echo "cwt --version exited with a failure"
+                exit 1
+              }
+              help=$(${cwtStamped}/bin/cwt --help) || {
+                echo "cwt --help exited with a failure"
+                exit 1
+              }
+              # the words of the line: the library pads it with a space
+              set -- $version
+              [ "$*" = "$expected" ] || {
+                echo "--version: expected $expected, got $*"
+                exit 1
+              }
+              set -- $(printf '%s\n' "$help" | grep "Output version information")
+              [ "$*" = "Output version information: ${release}-commit-${revision}" ] || {
+                echo "--help version row: got $*"
+                exit 1
+              }
+              touch $out
+            '';
           };
           apps = {
             unit-tests = {
@@ -183,6 +318,15 @@
             cwt = {
               type = "app";
               program = "${cwtWithPlugin}/bin/cwt";
+            };
+          } // onLinux {
+            devnet-acceptance = {
+              type = "app";
+              program = "${devnetAcceptance}/bin/devnet-acceptance";
+            };
+            linux-artifact-smoke = {
+              type = "app";
+              program = "${linuxArtifactSmoke}/bin/linux-artifact-smoke";
             };
           };
           devShells.default = project.shell;

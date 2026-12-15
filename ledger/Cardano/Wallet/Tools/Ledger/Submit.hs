@@ -1,3 +1,5 @@
+{-# LANGUAGE TypeApplications #-}
+
 {- |
 Module      : Cardano.Wallet.Tools.Ledger.Submit
 Description : The pure planner that decides how a signed bundle is submitted
@@ -26,6 +28,11 @@ module Cardano.Wallet.Tools.Ledger.Submit
     , neededKeys
     , matchWitnesses
     , planSubmission
+
+      -- * Reading the chain for a plan
+    , bundleResolution
+    , decodeOutput
+    , txInParts
     ) where
 
 import Cardano.Crypto.DSIGN
@@ -38,16 +45,18 @@ import Cardano.Crypto.DSIGN
     )
 import Cardano.Crypto.Hash (hashToBytes)
 import Cardano.Ledger.Address (Addr (..))
-import Cardano.Ledger.Api.Tx (bodyTxL)
+import Cardano.Ledger.Api.Tx (bodyTxL, txIdTx)
 import Cardano.Ledger.Api.Tx.Body
     ( collateralInputsTxBodyL
     , inputsTxBodyL
+    , outputsTxBodyL
     , reqSignerHashesTxBodyL
     )
 import Cardano.Ledger.Api.Tx.Out (TxOut, addrTxOutL)
-import Cardano.Ledger.BaseTypes (SlotNo)
+import Cardano.Ledger.BaseTypes (SlotNo, TxIx (..))
+import Cardano.Ledger.Binary (decodeFull')
 import Cardano.Ledger.Conway (ConwayEra)
-import Cardano.Ledger.Core (TopTx, Tx, extractHash)
+import Cardano.Ledger.Core (TopTx, Tx, eraProtVerHigh, extractHash)
 import Cardano.Ledger.Credential (Credential (KeyHashObj))
 import Cardano.Ledger.Keys (VKey (..), hashKey, unKeyHash)
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
@@ -366,3 +375,63 @@ witnessVerifies witness identity =
 renderTxIn :: TxIn -> String
 renderTxIn (TxIn (TxId h) index) =
     hexText (hashToBytes (extractHash h)) <> "#" <> show index
+
+{- | Where each input of the transactions still to send comes from, given
+the transactions in the bundle's order and whether each is to be sent: an
+output an earlier transaction of the bundle produces is taken from that
+transaction, every other input is one the chain must answer. A
+transaction the chain already holds needs nothing resolved.
+-}
+bundleResolution
+    :: [(Tx TopTx ConwayEra, Bool)]
+    -> (Map TxIn (TxOut ConwayEra), Set TxIn)
+bundleResolution = go Map.empty
+  where
+    go _ [] = (Map.empty, Set.empty)
+    go produced ((tx, sending) : rest) =
+        let spent =
+                Set.toList
+                    ( tx ^. bodyTxL . inputsTxBodyL
+                        <> tx ^. bodyTxL . collateralInputsTxBodyL
+                    )
+            fromBundle =
+                Map.fromList
+                    [ (input, out)
+                    | sending
+                    , input <- spent
+                    , Just out <- [Map.lookup input produced]
+                    ]
+            fromChain =
+                Set.fromList
+                    [ input
+                    | sending
+                    , input <- spent
+                    , not (Map.member input produced)
+                    ]
+            (laterBundle, laterChain) =
+                go (Map.union produced (outputsOf tx)) rest
+        in  ( Map.union fromBundle laterBundle
+            , Set.union fromChain laterChain
+            )
+    outputsOf tx =
+        Map.fromList
+            [ (TxIn (txIdTx tx) (TxIx ix), out)
+            | (ix, out) <-
+                zip [0 ..] (toList (tx ^. bodyTxL . outputsTxBodyL))
+            ]
+
+{- | The output a provider returned for an input: the ledger's encoding of
+an output, or why the bytes are not one.
+-}
+decodeOutput :: ByteString -> Either String (TxOut ConwayEra)
+decodeOutput bytes =
+    first
+        show
+        (decodeFull' (eraProtVerHigh @ConwayEra) bytes)
+
+{- | An input as a provider names it: the bytes of the transaction id and
+the index.
+-}
+txInParts :: TxIn -> (ByteString, Word64)
+txInParts (TxIn (TxId h) (TxIx ix)) =
+    (hashToBytes (extractHash h), fromIntegral ix)

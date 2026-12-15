@@ -1,0 +1,24 @@
+Usage: cwt vault create --fido2 --recipient RECIPIENT [--recipient RECIPIENT] --signing-key FILE --out FILE
+
+Seal a signing key to FIDO2 authenticators
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Encrypt for FIDO2 authenticators
+  switch: --fido2
+
+  An age1fido2-hmac1… recipient (repeat for several)
+  option: --recipient RECIPIENT
+
+  An age1fido2-hmac1… recipient (repeat for several)
+  option: --recipient RECIPIENT
+
+  Plaintext signing key to seal
+  option: --signing-key FILE
+
+  Vault file to create; it must not exist
+  option: --out FILE
+  example: payment.age
+
