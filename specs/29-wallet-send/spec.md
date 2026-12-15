@@ -65,11 +65,13 @@ OWNER (commit owner + persistent auditor), two slices.
   served magic and every recipient address's network kind agree before
   anything is built; a difference is refused naming all of them; a
   provider that cannot establish its network means nothing is sent.
-- **summary-before-signing**: before the passphrase is read or a bundle
+- **summary-before-signing**: before anything is signed or a bundle
   written, stderr shows each recipient's actual ada and tokens (raised
   amounts next to requested), the fee, the change and the total leaving
   the wallet; it asks to confirm unless skipped; with no terminal and no
-  skip, it refuses.
+  skip, it refuses. On the vault path the vault is opened first (its
+  passphrase read once) to learn the wallet's address; a declined
+  confirmation signs nothing.
 - **vault-path-signs-and-submits**: with the vault, `send` signs and
   submits through the existing `sign` and `submit` paths and prints the
   transaction id; submit outcomes keep submit's statuses.
