@@ -8,21 +8,26 @@ jobs:
   sync:
     if: startsWith(github.head_ref, 'release-please--')
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
+      # A push made with GITHUB_TOKEN starts no workflows, so the sync
+      # commit would leave the release pull request without checks. The
+      # organisation CI app token makes the push run CI.
+      - uses: actions/create-github-app-token@v1
+        id: app-token
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: lambdasistemi
+          repositories: cardano-wallet-tools
+          permission-contents: write
+
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.head_ref }}
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Sync cabal version from manifest
-        run: |
-          set -euo pipefail
-          SEMVER=$(jq -r '."."' .release-please-manifest.json)
-          PVP="${SEMVER}.0"
-          sed -i "s/^version:.*/version:         ${PVP}/" cardano-wallet-tools.cabal
-          echo "Set version: ${PVP}"
+        run: .github/scripts/sync-cabal-version.sh
 
       - name: Commit if changed
         run: |
