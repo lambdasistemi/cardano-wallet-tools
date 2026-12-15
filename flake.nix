@@ -37,10 +37,15 @@
       flake = false;
     };
     mkdocs.url = "github:paolino/dev-assets?dir=mkdocs";
+    # Test-only: the programs of Singular (its development network and the
+    # bundles it writes) that the devnet acceptance app runs `cwt` against.
+    # The libraries and `cwt` do not depend on it.
+    singular.url =
+      "github:lambdasistemi/singular/6193aa6537b46020e7b2c192c559d6c6566b15fa";
   };
 
   outputs = inputs@{ self, nixpkgs, lintNixpkgs, flake-parts, haskellNix
-    , hackageNix, iohkNix, CHaP, mkdocs, ... }:
+    , hackageNix, iohkNix, CHaP, mkdocs, singular, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       perSystem = { system, ... }:
@@ -130,13 +135,37 @@
             runtimeInputs = [ pkgs.age cwt hostExample ];
             text = ''exec ${unitTests}/bin/spec "$@"'';
           };
+          # The devnet acceptance of `cwt submit`: Singular's relocatable
+          # bundle (its development network and the bundles it writes) and
+          # the stamped cwt, run by one script. Linux only, as the bundle is.
+          devnetAcceptance = pkgs.writeShellApplication {
+            name = "devnet-acceptance";
+            runtimeInputs = [
+              pkgs.coreutils
+              pkgs.curl
+              pkgs.findutils
+              pkgs.gawk
+              pkgs.gnugrep
+              pkgs.gnutar
+              pkgs.gzip
+              pkgs.jq
+              pkgs.util-linux
+            ];
+            text = ''
+              tarball=$(find ${
+                singular.packages.${system}.release-bundle
+              } -name '*.tar.gz' | head -n 1)
+              exec bash ${./devnet/acceptance.sh} ${cwtStamped}/bin/cwt "$tarball"
+            '';
+          };
+          onLinux = lib.optionalAttrs (system == "x86_64-linux");
         in {
           packages = {
             default = components.library;
             unit-tests = unitTests;
             cwt = cwtStamped;
             wallet-host-example = hostExample;
-          };
+          } // onLinux { devnet-acceptance = devnetAcceptance; };
           checks = {
             unit = pkg.checks.spec;
             cwt-version = pkgs.runCommand "cwt-version" { } ''
@@ -172,6 +201,11 @@
             cwt = {
               type = "app";
               program = "${cwtStamped}/bin/cwt";
+            };
+          } // onLinux {
+            devnet-acceptance = {
+              type = "app";
+              program = "${devnetAcceptance}/bin/devnet-acceptance";
             };
           };
           devShells.default = project.shell;

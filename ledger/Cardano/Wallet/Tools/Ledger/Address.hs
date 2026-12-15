@@ -14,6 +14,7 @@ module Cardano.Wallet.Tools.Ledger.Address
     , keyHashOfVerificationKey
     , addressText
     , mainnetMagic
+    , networkOfMagic
     ) where
 
 import Cardano.Crypto.DSIGN
@@ -37,6 +38,12 @@ import Data.Word (Word32)
 mainnetMagic :: Word32
 mainnetMagic = 764824073
 
+-- | The network a magic names: main for the mainnet magic, test for every other.
+networkOfMagic :: Word32 -> Network
+networkOfMagic magic
+    | magic == mainnetMagic = Mainnet
+    | otherwise = Testnet
+
 {- | The enterprise address of a verification key of 32 bytes on the
 network of the magic, or nothing when the bytes are no key.
 -}
@@ -45,7 +52,7 @@ enterpriseAddress magic vkeyBytes = do
     key <- rawDeserialiseVerKeyDSIGN @Ed25519DSIGN vkeyBytes
     pure . addressText $
         Addr
-            (if magic == mainnetMagic then Mainnet else Testnet)
+            (networkOfMagic magic)
             (KeyHashObj (hashKey (VKey key)))
             StakeRefNull
 

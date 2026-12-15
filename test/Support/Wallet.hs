@@ -218,6 +218,7 @@ corpusOn unsignedHex =
     , line ["create", "--help"]
     , line ["address", "--help"]
     , line ["sign", "--help"]
+    , line ["submit", "--help"]
     , -- a command line that cannot be read
       line ["sael"]
     , line ["bundle", "chek"]
@@ -229,6 +230,8 @@ corpusOn unsignedHex =
     , line ["address"]
     , line ["sign"]
     , line ["create", "--bogus"]
+    , line ["submit"]
+    , line ["submit", "b.json", "--witnesses", "w", "--network-magic", "42"]
     , passphrase
         [ "seal"
         , "--signing-key"
@@ -299,6 +302,16 @@ corpusOn unsignedHex =
         , "1"
         , "--passphrase-fd"
         , "3"
+        ]
+    , line
+        [ "submit"
+        , "no-such-bundle.json"
+        , "--witnesses"
+        , "no-such-witnesses"
+        , "--koios-url"
+        , "http://127.0.0.1:1/api/v1"
+        , "--network-magic"
+        , "42"
         ]
     , -- what is asked is done
       passphrase

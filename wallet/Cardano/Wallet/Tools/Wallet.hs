@@ -25,8 +25,24 @@ listed in 'exitStatuses', which is never the status of a command line
 that could not be read.
 -}
 module Cardano.Wallet.Tools.Wallet
-    ( -- * Mounting
-      WalletMount (..)
+    ( -- * The chain
+      ChainBackend (..)
+    , ProviderSettings (..)
+    , unavailableChainBackend
+    , koiosChainBackend
+    , walletChainBackend
+
+      -- * Submitting a bundle
+    , SubmitTerms (..)
+    , submitBundle
+    , Receipt (..)
+    , Entry (..)
+    , Outcome (..)
+    , How (..)
+    , Point (..)
+
+      -- * Mounting
+    , WalletMount (..)
     , defaultWalletMount
     , walletSummary
     , walletVersion
@@ -64,6 +80,12 @@ import Cardano.Wallet.Tools.Sign
     , signTxBody
     , transactionBodyBytes
     )
+import Cardano.Wallet.Tools.Wallet.Backend
+    ( ChainBackend (..)
+    , ProviderSettings (..)
+    , koiosChainBackend
+    , unavailableChainBackend
+    )
 import Cardano.Wallet.Tools.Wallet.Command.Address
     ( AddressOptions
     , addressParser
@@ -83,7 +105,22 @@ import Cardano.Wallet.Tools.Wallet.Command.Sign
     , runSign
     , signParser
     )
+import Cardano.Wallet.Tools.Wallet.Command.Submit
+    ( SubmitOptions (..)
+    , SubmitTerms (..)
+    , runSubmit
+    , submitBundle
+    , submitParser
+    , submitStatuses
+    )
 import Cardano.Wallet.Tools.Wallet.Identity (builtVersion)
+import Cardano.Wallet.Tools.Wallet.Receipt
+    ( Entry (..)
+    , How (..)
+    , Outcome (..)
+    , Point (..)
+    , Receipt (..)
+    )
 import Cardano.Wallet.Tools.Wallet.Settings
     ( networkMagicSetting
     , signingKeySourceParser
@@ -148,6 +185,7 @@ data WalletCommand
     | Create CreateOptions
     | Address AddressOptions
     | Sign SignOptions
+    | Submit SubmitOptions
     deriving stock (Eq, Show)
 
 -- | The whole tree: every command and every setting.
@@ -185,6 +223,10 @@ walletParser mount =
                 "sign"
                 "Sign the transactions of a bundle offline into detached witness files"
                 (Sign <$> signParser)
+            , command
+                "submit"
+                "Send a signed bundle and print its receipt; running it again sends only the rest"
+                (Submit <$> submitParser)
             ]
 
 {- | The statuses the tree ends with. A command line that cannot be read
@@ -214,6 +256,7 @@ exitStatuses =
         , "sign refused: no witness file was written, or the witness files that standard error names were written and could not be removed"
         )
     ]
+        <> submitStatuses
 
 sealRefused, signTxRefused, bundleCheckRefused :: Int
 sealRefused = 20
@@ -228,8 +271,9 @@ signRefused = 25
 {- | Perform a command and say how it ended. It never exits the program:
 the host decides what an exit status does.
 -}
-runWallet :: WalletMount -> WalletCommand -> IO ExitCode
-runWallet mount = \case
+runWallet
+    :: WalletMount -> ChainBackend -> WalletCommand -> IO ExitCode
+runWallet mount backend = \case
     Seal options ->
         runVaultSeal options >>= \case
             Right () -> pure ExitSuccess
@@ -256,6 +300,8 @@ runWallet mount = \case
         runSign (mountInvocation mount) (passphraseVariables mount) options >>= \case
             Right paths -> mapM_ putStrLn paths >> pure ExitSuccess
             Left refusal -> refuse signRefused (T.unpack refusal)
+    Submit options ->
+        runSubmit (mountInvocation mount) backend options
   where
     refuse status message =
         hPutStrLn stderr (mountInvocation mount <> ": " <> message)
@@ -379,6 +425,13 @@ walletExamples invocation =
                 <> " sign bundle.json --signing-key-vault alice.age --out witnesses"
             ]
         )
+    ,
+        ( ["submit"]
+        ,
+            [ invocation
+                <> " submit bundle.json --witnesses witnesses --koios-url https://preprod.koios.rest/api/v1 --network-magic 1"
+            ]
+        )
     ]
 
 {- | The shared settings of the wallet, on their own: where a signing key
@@ -432,3 +485,14 @@ walletNotes =
         , "If another program replaces a witness file while `sign` is rolling back after a failure, the replacement may be removed: the file is checked to be the one this command wrote just before it is removed, and not at the instant of removal."
         )
     ]
+
+{- | The backend a program ships for a command: the Koios backend of
+haskell-lockness for the provider settings of @submit@, and an
+unavailable one for every command that does not touch the chain. A host
+that mounts the tree may pass any backend of its own instead.
+-}
+walletChainBackend :: WalletCommand -> IO ChainBackend
+walletChainBackend = \case
+    Submit options -> koiosChainBackend (submitProvider options)
+    _ ->
+        pure (unavailableChainBackend "this command does not use the chain")

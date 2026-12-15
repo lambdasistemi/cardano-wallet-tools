@@ -32,6 +32,12 @@ module Cardano.Wallet.Tools.Wallet.Settings
       -- * Bundles
     , bundleFile
     , witnessDirectory
+
+      -- * The chain
+    , providerSettingsParser
+    , witnessPaths
+    , receiptFile
+    , confirmTimeoutSetting
     ) where
 
 import Autodocodec (HasCodec (..), JSONCodec, bimapCodec)
@@ -39,6 +45,7 @@ import Cardano.Wallet.Tools.Cli.Vault (SigningKeySource (..))
 import Cardano.Wallet.Tools.Vault.Passphrase (PassphraseSource (..))
 import Cardano.Wallet.Tools.Vault.Payload (IdentitySelector (..))
 import Cardano.Wallet.Tools.Vault.Scrypt (vaultWorkFactorCap)
+import Cardano.Wallet.Tools.Wallet.Backend (ProviderSettings (..))
 import Cardano.Wallet.Tools.Wallet.Passphrase
     ( PassphraseChoice (..)
     )
@@ -352,4 +359,118 @@ witnessDirectory =
             , help
                 "Directory for the witness files (default: the directory of the bundle)"
             , example "witnesses"
+            ]
+
+{- | Where the chain is read and submitted to: the Koios API, a file with a
+bearer token for it, a directory of pinned network time, and the network
+the settings select. Each is a flag, a variable and a key of the wallet
+configuration file; the content of the token file is read by the backend
+and never printed.
+-}
+providerSettingsParser :: Parser ProviderSettings
+providerSettingsParser =
+    ProviderSettings
+        <$> setting
+            [ option
+            , long "koios-url"
+            , reader str
+            , metavar "URL"
+            , env "KOIOS_URL"
+            , conf "koios-url"
+            , help "Base URL of the Koios API used to read the chain and to submit"
+            , example "https://preprod.koios.rest/api/v1"
+            ]
+        <*> optional
+            ( setting
+                [ option
+                , long "koios-token-file"
+                , reader str
+                , metavar "FILE"
+                , env "KOIOS_TOKEN_FILE"
+                , conf "koios-token-file"
+                , help
+                    "File holding a Koios bearer token; its contents are never printed"
+                ]
+            )
+        <*> optional
+            ( setting
+                [ option
+                , long "network-time"
+                , reader str
+                , metavar "DIR"
+                , env "NETWORK_TIME"
+                , conf "network-time"
+                , help
+                    "Directory of pinned network time, for the reads that convert slots and times; submit does not read it"
+                ]
+            )
+        <*> networkMagicSetting
+
+{- | @--witnesses PATH@, once for each: a witness file, or a directory
+whose @.witness@ files are the witnesses.
+-}
+witnessPaths :: Parser [FilePath]
+witnessPaths =
+    many
+        ( setting
+            [ option
+            , long "witnesses"
+            , reader str
+            , metavar "PATH"
+            , help
+                "A witness file written by sign, or a directory of them; give it once for each"
+            , example "witnesses"
+            ]
+        )
+
+{- | @--receipt FILE@: where the receipt is also written. A flag only: where
+a file is created is said by the command.
+-}
+receiptFile :: Parser (Maybe FilePath)
+receiptFile =
+    optional $
+        setting
+            [ option
+            , long "receipt"
+            , reader str
+            , metavar "FILE"
+            , help
+                "Also write the JSON receipt to FILE, created before anything is sent; it must not exist. When everything was sent and the copy cannot be completed, submit ends with status 26: the whole receipt is still on standard output and standard error names the file"
+            , example "receipt.json"
+            ]
+
+{- | A wait in seconds: from 1 to a day. The only way to make one is
+'mkConfirmSeconds', and the reader of a flag or a variable and the codec
+of the configuration file both go through it.
+-}
+newtype ConfirmSeconds = ConfirmSeconds {confirmSeconds :: Int}
+    deriving stock (Eq, Show)
+
+-- | The wait of a whole number, or why it is none.
+mkConfirmSeconds :: Integer -> Either String ConfirmSeconds
+mkConfirmSeconds n =
+    ConfirmSeconds . fromInteger
+        <$> within "a number of seconds" (1, 86400) n
+
+-- | A wait as the configuration file spells it: a number.
+instance HasCodec ConfirmSeconds where
+    codec =
+        wholeCodec mkConfirmSeconds (toInteger . confirmSeconds)
+
+{- | @--confirm-timeout SECONDS@: how long a transaction that was accepted
+may wait to be seen on the chain before the run stops.
+-}
+confirmTimeoutSetting :: Parser Int
+confirmTimeoutSetting =
+    confirmSeconds
+        <$> setting
+            [ option
+            , long "confirm-timeout"
+            , reader (wholeReader "a number of seconds" mkConfirmSeconds)
+            , metavar "SECONDS"
+            , env "CONFIRM_TIMEOUT"
+            , conf "confirm-timeout"
+            , valueWithShown (show . confirmSeconds) (ConfirmSeconds 600)
+            , help
+                "How long an accepted transaction may wait to be seen on the chain, in seconds"
             ]

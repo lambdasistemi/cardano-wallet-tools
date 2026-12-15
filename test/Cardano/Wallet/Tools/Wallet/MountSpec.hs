@@ -74,6 +74,7 @@ spec =
                     results `shouldSatisfy` elem (["create"], ExitFailure 23)
                     results `shouldSatisfy` elem (["address"], ExitFailure 24)
                     results `shouldSatisfy` elem (["sign"], ExitFailure 25)
+                    results `shouldSatisfy` elem (["submit"], ExitFailure 10)
             describe
                 "the shared settings reach the command of the host as they reach the tree"
                 $ forM_ sharedCases

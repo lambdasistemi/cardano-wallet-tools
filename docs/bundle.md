@@ -246,6 +246,10 @@ Two differences are deliberate.
   skips the transactions the chain already holds, so that a bundle that
   was partly submitted can be submitted again without sending anything
   twice.
+  `cwt submit` is this plan run against a chain backend: it sends in the
+  bundle's order, waits for each transaction to be seen before the next, and
+  stops on an answer that does not say whether a transaction was accepted;
+  its receipt and statuses are on the [wallet commands](wallet.md) page.
 - **Who holds which key.** A `signTxs` request is answered by one wallet.
   A bundle lists every address that must sign, and the witnesses may come
   from several holders, each signing the whole ordered list; the planner

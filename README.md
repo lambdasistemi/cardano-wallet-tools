@@ -40,8 +40,11 @@ See [`docs/design.md`](docs/design.md) and the project
 [constitution](.specify/memory/constitution.md). The
 [bundle v1](docs/bundle.md) file, its checks and the submit planner are in the
 `cardano-wallet-tools:ledger` sublibrary; the wallet commands (`cwt bundle
-check`, `create`, `address`, `sign`; see [wallet commands](docs/wallet.md))
-and their runners are in `cardano-wallet-tools:wallet`.
+check`, `create`, `address`, `sign`, `submit`; see [wallet commands](docs/wallet.md))
+and their runners are in `cardano-wallet-tools:wallet`. `cwt submit` reads and
+submits through the Koios backend of haskell-lockness; a host passes its own
+chain backend to the runner. `nix run .#devnet-acceptance` signs and submits
+a bundle written by Singular on its development network.
 
 ## Development
 

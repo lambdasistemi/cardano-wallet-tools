@@ -57,8 +57,12 @@ spec =
                 length (filter (== 1) statuses) `shouldBe` 1
                 forM_ [20, 21, 22, 23, 24, 25] $ \refusal ->
                     statuses `shouldSatisfy` elem refusal
-                -- 2 and 10 to 19 are the statuses of the tools beside this one
-                statuses `shouldSatisfy` all (`notElem` (2 : [10 .. 19]))
+                -- 2 and 10 to 19 are the statuses of the tools beside this one;
+                -- submit takes Singular's where its outcome is the same
+                forM_ [10, 11, 12, 13, 15] $ \submitted ->
+                    statuses `shouldSatisfy` elem submitted
+                statuses
+                    `shouldSatisfy` all (`notElem` (2 : [14, 16, 17, 18, 19]))
   where
     refused =
         [
@@ -101,6 +105,11 @@ spec =
             , ["--network-magic", "CWT_NETWORK_MAGIC"]
             )
         , ("a missing bundle to sign", ["sign"], ["Missing argument: FILE"])
+        ,
+            ( "a missing provider to submit to"
+            , ["submit", "b.json", "--witnesses", "w", "--network-magic", "42"]
+            , ["--koios-url", "CWT_KOIOS_URL"]
+            )
         ,
             ( "a passphrase beside a plaintext key to sign with"
             , ["sign", "b.json", "--signing-key", "k", "--passphrase-fd", "3"]

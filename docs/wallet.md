@@ -24,6 +24,7 @@ Available commands:
   create    Make a new signing key in a new age vault and print its address
   address   Print the enterprise address of a signing key on a network
   sign      Sign the transactions of a bundle offline into detached witness files
+  submit    Send a signed bundle and print its receipt; running it again sends only the rest
 
 ```
 
@@ -316,6 +317,77 @@ cwt sign bundle.json --signing-key-vault alice.age --out witnesses
 
 If another program replaces a witness file while `sign` is rolling back after a failure, the replacement may be removed: the file is checked to be the one this command wrote just before it is removed, and not at the instant of removal.
 
+## `cwt submit`
+
+```text
+Usage: cwt submit FILE [--witnesses PATH] --koios-url URL [--koios-token-file FILE] [--network-time DIR] --network-magic N [--receipt FILE] [--confirm-timeout SECONDS]
+
+Send a signed bundle and print its receipt; running it again sends only the rest
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Path to a bundle v1 JSON file
+  argument: FILE
+  env: CWT_BUNDLE FILE
+  config:
+    bundle: # or null
+      <string>
+
+  A witness file written by sign, or a directory of them; give it once for each
+  option: --witnesses PATH
+  example: witnesses
+
+  Base URL of the Koios API used to read the chain and to submit
+  option: --koios-url URL
+  env: CWT_KOIOS_URL URL
+  config:
+    koios-url: # or null
+      <string>
+  example: https://preprod.koios.rest/api/v1
+
+  File holding a Koios bearer token; its contents are never printed
+  option: --koios-token-file FILE
+  env: CWT_KOIOS_TOKEN_FILE FILE
+  config:
+    koios-token-file: # or null
+      <string>
+
+  Directory of pinned network time, for the reads that convert slots and times; submit does not read it
+  option: --network-time DIR
+  env: CWT_NETWORK_TIME DIR
+  config:
+    network-time: # or null
+      <string>
+
+  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  option: --network-magic N
+  env: CWT_NETWORK_MAGIC N
+  config:
+    network-magic: # or null
+      <integer>
+
+  Also write the JSON receipt to FILE, created before anything is sent; it must not exist. When everything was sent and the copy cannot be completed, submit ends with status 26: the whole receipt is still on standard output and standard error names the file
+  option: --receipt FILE
+  example: receipt.json
+
+  How long an accepted transaction may wait to be seen on the chain, in seconds
+  option: --confirm-timeout SECONDS
+  env: CWT_CONFIRM_TIMEOUT SECONDS
+  config:
+    confirm-timeout: # or null
+      <integer>
+  default: 600
+
+```
+
+Example:
+
+```sh
+cwt submit bundle.json --witnesses witnesses --koios-url https://preprod.koios.rest/api/v1 --network-magic 1
+```
+
 ## Exit statuses
 
 | status | meaning |
@@ -328,4 +400,10 @@ If another program replaces a witness file while `sign` is rolling back after a 
 | 23 | create refused: no vault was made |
 | 24 | address refused: no address was printed |
 | 25 | sign refused: no witness file was written, or the witness files that standard error names were written and could not be removed |
+| 10 | submit refused before anything was sent: the bundle, a witness, the network or the plan is at fault |
+| 11 | submit stopped: the ledger refused a transaction, which the receipt names |
+| 12 | submit could not read the provider, or its network is not known: nothing was sent after the failure |
+| 13 | submit stopped: a transaction was accepted and not seen on the chain in time; it is not sent again in the run |
+| 15 | submit stopped partway: the outcome of a transaction is not known; run it again to resume |
+| 26 | submit sent everything and the copy of the receipt in the file of --receipt was not completed: standard output holds the whole receipt |
 

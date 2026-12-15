@@ -101,7 +101,51 @@ cases =
         (Just "--network-magic")
         "CWT_NETWORK_MAGIC"
         magics
+    , Case
+        "koios-url"
+        ["submit"]
+        submitBase
+        (Just "--koios-url")
+        "CWT_KOIOS_URL"
+        anyText
+    , Case
+        "koios-token-file"
+        ["submit"]
+        (submitBase <> ["--koios-url", "u"])
+        (Just "--koios-token-file")
+        "CWT_KOIOS_TOKEN_FILE"
+        anyText
+    , Case
+        "network-time"
+        ["submit"]
+        (submitBase <> ["--koios-url", "u"])
+        (Just "--network-time")
+        "CWT_NETWORK_TIME"
+        anyText
+    , Case
+        "confirm-timeout"
+        ["submit"]
+        (submitBase <> ["--koios-url", "u"])
+        (Just "--confirm-timeout")
+        "CWT_CONFIRM_TIMEOUT"
+        seconds
     ]
+
+-- | What `submit` needs besides the setting a case reads.
+submitBase :: [String]
+submitBase = ["b.json", "--witnesses", "w", "--network-magic", "42"]
+
+-- | Seconds on both sides of the range a wait may take.
+seconds :: Gen (Value, String)
+seconds =
+    frequency
+        [ (6, whole <$> QC.choose (-3, 90000))
+        , (1, pure (Number 1.5, "1.5"))
+        , (2, whole <$> QC.elements [0, 1, 600, 86400, 86401, 2 ^ (40 :: Int)])
+        ]
+  where
+    whole :: Integer -> (Value, String)
+    whole n = (Number (fromInteger n :: Scientific), show n)
 
 -- | Text a path or a label can be: not empty, nothing a process refuses.
 anyText :: Gen (Value, String)

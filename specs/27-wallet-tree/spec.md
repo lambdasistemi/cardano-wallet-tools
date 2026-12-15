@@ -182,19 +182,23 @@ auditor). Absorbs #26.
 - **submit-exit-statuses**: Singular's statuses where the outcome is the
   same: 0 success, 10 refused before anything was sent, 11 refused by the
   ledger, 12 provider unavailable, 13 timeout, 15 partial. Documented in
-  the generated page.
+  the generated page. Added 2026-12-15: 26, everything
+  was sent and the `--receipt` copy was not completed; the whole receipt
+  is on stdout and stderr names the file. Status 15 stays "not everything
+  was sent".
 - **singular-bundle-devnet** (acceptance 3, a hosted job): on a devnet
   from Singular's `devnet` program (at a Singular revision at or after
   6193aa6537b46020e7b2c192c559d6c6566b15fa, a test-only flake input),
   behind its Koios-shaped facade:
   1. `cwt create` makes a throwaway vault, and `devnet --fund-address`
      funds it;
-  2. Singular main writes a two-transaction bundle for that address;
+  2. Singular main writes its chained bundle for that address (three
+     transactions at Singular 6193aa6);
   3. `cwt bundle check` and `cwt sign` witness it, and `cwt submit` sends
-     it through the Koios backend, and both transactions land;
-  4. a rerun skips both;
+     it through the Koios backend, and every transaction lands;
+  4. a rerun skips all of them;
   5. a run interrupted after the first transaction resumes with the
-     second.
+     rest.
 
   A read failure through the facade is a question to the desk, never a
   workaround in this repository.

@@ -14,6 +14,7 @@ import Cardano.Wallet.Tools.Wallet
     ( defaultWalletMount
     , walletParser
     )
+import Cardano.Wallet.Tools.Wallet.Command.Submit (submitStatuses)
 import Control.Monad (forM_, when)
 import Data.Char (isDigit)
 import Data.Foldable (toList)
@@ -32,6 +33,7 @@ spec = describe
         identity
         overview
         commandPages
+        submitStatusPage
         snapshots
 
 -- | The pages that have a snapshot: name, arguments.
@@ -46,6 +48,7 @@ pages =
     , ("create", ["create", "--help"])
     , ("address", ["address", "--help"])
     , ("sign", ["sign", "--help"])
+    , ("submit", ["submit", "--help"])
     ]
 
 identity :: Spec
@@ -124,6 +127,7 @@ commandPages = describe "per-command help" $ do
             , ["create"]
             , ["address"]
             , ["sign"]
+            , ["submit"]
             ]
     it "the tree has exactly the verbs of this slice" $
         commandPaths tree `shouldMatchList` leaves
@@ -156,6 +160,29 @@ commandPages = describe "per-command help" $ do
                 page
                     `shouldSatisfy` (not . isInfixOf ("Usage: cwt " <> unwords other <> " "))
 
+{- | The status of a sent run whose receipt copy was not written is read
+from the page of @submit@: the number the tree gives it, and that the
+whole receipt is still on standard output.
+-}
+submitStatusPage :: Spec
+submitStatusPage = describe "submit help" $
+    it "states the status of a receipt copy that was not written" $ do
+        let copyStatus =
+                [ n
+                | (n, said) <- submitStatuses
+                , "--receipt" `isInfixOf` said
+                ]
+        run <- viaCwt ["submit", "--help"] ""
+        runExit run `shouldBe` ExitSuccess
+        copyStatus `shouldBe` [26]
+        forM_ copyStatus $ \n ->
+            runOut run
+                `shouldSatisfy` isInfixOf
+                    ( "status "
+                        <> show n
+                        <> ": the whole receipt is still on standard output"
+                    )
+
 snapshots :: Spec
 snapshots = describe "snapshots" $
     forM_ pages $ \(name, args) ->
@@ -168,4 +195,5 @@ snapshots = describe "snapshots" $
 
 -- | The commands the overview lists.
 commandNames :: [String]
-commandNames = ["seal", "sign-tx", "bundle", "create", "address", "sign"]
+commandNames =
+    ["seal", "sign-tx", "bundle", "create", "address", "sign", "submit"]

@@ -21,10 +21,10 @@
 
 ## Slice submit-and-devnet
 
-- [ ] chain-backend: `ChainBackend` record (haskell-lockness provider and submitter pinned at 666bf3e); `runWallet` takes it; `koiosChainBackend` from the provider settings; `cwt` and the mount example pass it
-- [ ] provider-settings: Koios URL, token file, network-time directory in the shared settings (flag, environment, config); token never printed
-- [ ] network-agreement-online: bundle, settings and provider magic compared before any send, all three named on refusal; unknown provider network refuses sending
-- [ ] wallet-submit: `submit BUNDLE --witnesses …` pairs witnesses by signature, every check before the first send, chained transactions resolved, exit statuses 0, 10, 11, 12, 13, 15
-- [ ] submit-recovery: ordered sends confirmed one by one; rerun skips included transactions; an uncertain answer stops with per-transaction confirmed / sent-unknown / not-sent; receipt with the bundle-bytes hash on stdout and `--receipt`
-- [ ] singular-bundle-devnet: a hosted job on Singular's devnet facade: `cwt create`, funded by `devnet --fund-address`, a two-transaction bundle from Singular main, `cwt bundle check`, `cwt sign`, `cwt submit` lands both; rerun skips both; interrupted run resumes with the second
-- [ ] docs-regenerated-submit: snapshots, mount corpus and `docs/wallet.md` cover `submit` and the exit table
+- [x] chain-backend: `ChainBackend` record (haskell-lockness provider and submitter pinned at 666bf3e); `runWallet` takes it; `koiosChainBackend` from the provider settings; `cwt` and the mount example pass it
+- [x] provider-settings: Koios URL, token file, network-time directory in the shared settings (flag, environment, config); token never printed
+- [x] network-agreement-online: bundle, settings and provider magic compared before any send, all three named on refusal; unknown provider network refuses sending
+- [x] wallet-submit: `submit BUNDLE --witnesses …` pairs witnesses by signature, every check before the first send, chained transactions resolved, exit statuses 0, 10, 11, 12, 13, 15, and 26 when the receipt copy was not written after everything was sent
+- [x] submit-recovery: ordered sends confirmed one by one; rerun skips included transactions; an uncertain answer stops with per-transaction confirmed / sent-unknown / not-sent; receipt with the bundle-bytes hash on stdout and `--receipt`
+- [x] singular-bundle-devnet: a hosted job on Singular's devnet facade: `cwt create`, funded by `devnet --fund-address`, the chained bundle Singular main writes (three transactions at 6193aa6), `cwt bundle check`, `cwt sign`, `cwt submit` lands all three; rerun skips all; a run interrupted after the first resumes with the rest; a wrong-key control is refused with 10 and lands nothing
+- [x] docs-regenerated-submit: snapshots, mount corpus and `docs/wallet.md` cover `submit` and the exit table

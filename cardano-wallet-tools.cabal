@@ -129,14 +129,17 @@ library wallet
   hs-source-dirs:  wallet
   exposed-modules:
     Cardano.Wallet.Tools.Wallet
+    Cardano.Wallet.Tools.Wallet.Backend
     Cardano.Wallet.Tools.Wallet.Command.Address
     Cardano.Wallet.Tools.Wallet.Command.BundleCheck
     Cardano.Wallet.Tools.Wallet.Command.Create
     Cardano.Wallet.Tools.Wallet.Command.Seal
     Cardano.Wallet.Tools.Wallet.Command.Sign
+    Cardano.Wallet.Tools.Wallet.Command.Submit
     Cardano.Wallet.Tools.Wallet.Docs
     Cardano.Wallet.Tools.Wallet.Identity
     Cardano.Wallet.Tools.Wallet.Passphrase
+    Cardano.Wallet.Tools.Wallet.Receipt
     Cardano.Wallet.Tools.Wallet.Settings
     Cardano.Wallet.Tools.Wallet.Signer
     Cardano.Wallet.Tools.Wallet.Witnesses
@@ -144,15 +147,23 @@ library wallet
   other-modules:   Paths_cardano_wallet_tools
   autogen-modules: Paths_cardano_wallet_tools
   build-depends:
+    , aeson
     , age
     , autodocodec
     , base                         >=4.18  && <5
     , base16-bytestring
     , bytestring
+    , cardano-ledger-api
+    , cardano-ledger-binary
+    , cardano-ledger-conway
+    , cardano-ledger-core
     , cardano-wallet-tools
     , cardano-wallet-tools:ledger
+    , containers
     , directory
     , filepath
+    , haskell-lockness
+    , haskell-lockness:koios
     , opt-env-conf                 ^>=0.13
     , path
     , path-io
@@ -203,6 +214,7 @@ test-suite spec
     Cardano.Wallet.Tools.Vault.ScryptSpec
     Cardano.Wallet.Tools.Vault.TxSignIdentitySpec
     Cardano.Wallet.Tools.Wallet.BundleProfileSpec
+    Cardano.Wallet.Tools.Wallet.ChainBackendSpec
     Cardano.Wallet.Tools.Wallet.CorpusSpec
     Cardano.Wallet.Tools.Wallet.CreateAddressSpec
     Cardano.Wallet.Tools.Wallet.DevelopmentPassphraseSpec
@@ -214,10 +226,18 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.SettingsSpec
     Cardano.Wallet.Tools.Wallet.SignBundleSpec
     Cardano.Wallet.Tools.Wallet.SignerChoiceSpec
+    Cardano.Wallet.Tools.Wallet.SubmitBoundarySpec
+    Cardano.Wallet.Tools.Wallet.SubmitBytesSpec
+    Cardano.Wallet.Tools.Wallet.SubmitChecksSpec
+    Cardano.Wallet.Tools.Wallet.SubmitNetworkSpec
+    Cardano.Wallet.Tools.Wallet.SubmitReceiptSpec
+    Cardano.Wallet.Tools.Wallet.SubmitRecoverySpec
     Cardano.Wallet.Tools.Wallet.UsageErrorSpec
     Cardano.Wallet.Tools.Wallet.WitnessFilesSpec
+    Support.Chain
     Support.Ledger
     Support.LedgerScenario
+    Support.Loopback
     Support.Offline
     Support.Vault
     Support.Wallet
@@ -244,13 +264,16 @@ test-suite spec
     , cardano-wallet-tools
     , cardano-wallet-tools:ledger
     , cardano-wallet-tools:wallet
+    , cborg
     , containers
     , crypton
     , directory
     , filepath
+    , haskell-lockness
     , hspec
     , memory
     , microlens
+    , network
     , opt-env-conf
     , process
     , QuickCheck

@@ -59,11 +59,16 @@ spec = describe "Cardano.Wallet.Tools.Wallet.Docs: the documentation page" $ do
             , "cwt create"
             , "cwt address"
             , "cwt sign"
+            , "cwt submit"
             ]
     it "lists the exit statuses of the tree, one row each" $ do
         let page = T.unpack (walletDocs "cwt")
         map fst exitStatuses
-            `shouldSatisfy` (\statuses -> all (`elem` statuses) [0, 1, 20, 21, 22, 23, 24, 25])
+            `shouldSatisfy` ( \statuses ->
+                                all
+                                    (`elem` statuses)
+                                    [0, 1, 10, 11, 12, 13, 15, 20, 21, 22, 23, 24, 25]
+                            )
         forM_ exitStatuses $ \(status, meaning) ->
             page
                 `shouldSatisfy` isInfixOf ("| " <> show status <> " | " <> meaning <> " |")
@@ -78,6 +83,7 @@ spec = describe "Cardano.Wallet.Tools.Wallet.Docs: the documentation page" $ do
                                   , ["create"]
                                   , ["address"]
                                   , ["sign"]
+                                  , ["submit"]
                                   ]
             forM_ (concatMap snd examples) $ \line -> do
                 line `shouldSatisfy` isPrefixOf (prefix <> " ")

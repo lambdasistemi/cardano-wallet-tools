@@ -18,6 +18,7 @@ import Cardano.Wallet.Tools.Wallet
     , WalletMount (..)
     , defaultWalletMount
     , runWallet
+    , walletChainBackend
     , walletNetwork
     , walletParser
     , walletSettings
@@ -61,7 +62,9 @@ main = do
         Ping -> putStrLn "pong" >> exitSuccess
         KeySource source -> print source >> exitSuccess
         Network magic -> print magic >> exitSuccess
-        Wallet c -> runWallet mount c >>= exitWith
+        Wallet c -> do
+            backend <- walletChainBackend c
+            runWallet mount backend c >>= exitWith
   where
     mount =
         defaultWalletMount
