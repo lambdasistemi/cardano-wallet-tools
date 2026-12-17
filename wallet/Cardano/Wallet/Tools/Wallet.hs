@@ -215,7 +215,7 @@ walletParser mount =
                 ( commands
                     [ command
                         "check"
-                        "Run the offline checks and the rules of a bundle v1 file: no network, no key"
+                        "Run the offline checks and the rules of a bundle file: no network, no key"
                         (BundleCheck <$> bundleCheckParser)
                     ]
                 )

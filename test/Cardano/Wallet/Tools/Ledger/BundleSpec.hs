@@ -133,8 +133,8 @@ theCodec = describe "the codec" $ do
     it "writes the same bytes for the same bundle" $
         encodeBundle sampleBundle `shouldBe` encodeBundle sampleBundle
     it "refuses an unknown version by name" $ do
-        let tampered = tamperJson (KeyMap.insert "version" (Number 2)) sampleBytes
-        decodeBundle tampered `shouldBe` Left (BundleUnknownVersion 2)
+        let tampered = tamperJson (KeyMap.insert "version" (Number 3)) sampleBytes
+        decodeBundle tampered `shouldBe` Left (BundleUnknownVersion 3)
         renderedBy tampered `shouldMention` "version"
     it "refuses a missing field by name" $ do
         let tampered = tamperJson (KeyMap.delete "networkMagic") sampleBytes
@@ -398,7 +398,7 @@ theOfflineChecks = describe "the offline checks" $ do
                         (Set.singleton (requiredHashOf strangerKey))
                     )
             expectations =
-                [ (BundleUnknownVersion 2, "version")
+                [ (BundleUnknownVersion 3, "version")
                 , (BundleField "networkMagic" "is missing", "field")
                 , (BundleEnvelopeWrongType "x", "envelope-type")
                 , (BundleEnvelopeUndecodable (hexOf (identityOf tx)), "envelope")
@@ -420,7 +420,7 @@ theOfflineChecks = describe "the offline checks" $ do
                 map toLower (renderBundleRefusal refusal)
                     `shouldNotSatisfy` isInfixOf "singular"
             )
-            [ BundleUnknownVersion 2
+            [ BundleUnknownVersion 3
             , BundleField "networkMagic" "is missing"
             , BundleEnvelopeWrongType "x"
             ]

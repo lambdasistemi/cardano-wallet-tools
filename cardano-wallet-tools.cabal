@@ -117,10 +117,12 @@ library ledger
   exposed-modules:
     Cardano.Wallet.Tools.Ledger.Address
     Cardano.Wallet.Tools.Ledger.Bundle
+    Cardano.Wallet.Tools.Ledger.Bundle.Types
     Cardano.Wallet.Tools.Ledger.Cli.Bundle
     Cardano.Wallet.Tools.Ledger.Envelope
     Cardano.Wallet.Tools.Ledger.Payment
     Cardano.Wallet.Tools.Ledger.Recipient
+    Cardano.Wallet.Tools.Ledger.Resolution
     Cardano.Wallet.Tools.Ledger.Rules
     Cardano.Wallet.Tools.Ledger.SignBundle
     Cardano.Wallet.Tools.Ledger.Submit
@@ -250,6 +252,7 @@ test-suite spec
   other-modules:
     Cardano.Wallet.Tools.Cli.VaultSpec
     Cardano.Wallet.Tools.Ledger.BundleSpec
+    Cardano.Wallet.Tools.Ledger.BundleV2Spec
     Cardano.Wallet.Tools.Ledger.Cli.BundleSpec
     Cardano.Wallet.Tools.Ledger.EnvelopeSpec
     Cardano.Wallet.Tools.Ledger.PaymentSpec
@@ -266,6 +269,7 @@ test-suite spec
     Cardano.Wallet.Tools.Vault.PayloadSpec
     Cardano.Wallet.Tools.Vault.ScryptSpec
     Cardano.Wallet.Tools.Vault.TxSignIdentitySpec
+    Cardano.Wallet.Tools.Wallet.BundleDocsSpec
     Cardano.Wallet.Tools.Wallet.BundleProfileSpec
     Cardano.Wallet.Tools.Wallet.ChainBackendSpec
     Cardano.Wallet.Tools.Wallet.ChainParametersSpec
@@ -273,10 +277,12 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.CreateAddressSpec
     Cardano.Wallet.Tools.Wallet.DevelopmentPassphraseSpec
     Cardano.Wallet.Tools.Wallet.DocsSpec
+    Cardano.Wallet.Tools.Wallet.EvidenceSpec
     Cardano.Wallet.Tools.Wallet.HelpSpec
     Cardano.Wallet.Tools.Wallet.MountSpec
     Cardano.Wallet.Tools.Wallet.NamesSpec
     Cardano.Wallet.Tools.Wallet.NetworkSettingSpec
+    Cardano.Wallet.Tools.Wallet.ResolutionSpec
     Cardano.Wallet.Tools.Wallet.RulesSpec
     Cardano.Wallet.Tools.Wallet.SendBundleSpec
     Cardano.Wallet.Tools.Wallet.SendConfirmationSpec
@@ -284,6 +290,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.SendPaymentSpec
     Cardano.Wallet.Tools.Wallet.SendRecipientSpec
     Cardano.Wallet.Tools.Wallet.SendRefusalsSpec
+    Cardano.Wallet.Tools.Wallet.SendV2Spec
     Cardano.Wallet.Tools.Wallet.SettingsSpec
     Cardano.Wallet.Tools.Wallet.SignBundleSpec
     Cardano.Wallet.Tools.Wallet.SignerChoiceSpec
@@ -302,6 +309,7 @@ test-suite spec
     Support.Loopback
     Support.Offline
     Support.Payment
+    Support.Resolution
     Support.Rules
     Support.Selection
     Support.Send

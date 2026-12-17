@@ -418,6 +418,13 @@ run send-bundle "$cwt" send --bundle "$work/send-bundle.json" --from "$carol" \
 txid="$(expect_sent send-bundle)"
 "$cwt" bundle check "$work/send-bundle.json" >/dev/null ||
   fail "cwt bundle check refused the bundle that send wrote"
+# the transactions that made the inputs are carried, so version 2
+[ "$(jq -r '.version' "$work/send-bundle.json")" = "2" ] ||
+  fail "send --bundle wrote version $(jq -r '.version' "$work/send-bundle.json"), not 2: $(tail -n 3 "$work/evidence/send-bundle.err")"
+producers="$(jq '.producers | length' "$work/send-bundle.json")"
+[ "$producers" -ge 1 ] || fail "the version 2 bundle that send wrote carries no producer"
+[ "$(jq '[.producers[].identity | select(test("^[0-9a-f]{64}$"))] | length' "$work/send-bundle.json")" = "$producers" ] ||
+  fail "a producer of the bundle that send wrote has no 64-digit identity"
 [ "$(jq -r '.transactions[0].identity' "$work/send-bundle.json")" = "$txid" ] ||
   fail "the bundle does not carry the transaction send printed"
 [ "$(lovelace_to "$erin" "$txid")" = "0" ] || fail "send --bundle put something on the chain"
@@ -428,6 +435,6 @@ txid="$(expect_sent send-bundle)"
   "${send_args[@]}" >"$work/evidence/send-submit.out" 2>"$work/evidence/send-submit.err" ||
   fail "cwt submit refused the bundle: $(tail -n 3 "$work/evidence/send-submit.err")"
 expect_paid send-bundle "$erin" "$txid" 7000000 "$no_token" 00 0
-say "send: the bundle for an external signer, completed by sign and submit, is on the chain"
+say "send: the version 2 bundle for an external signer, checked, signed and submitted, is on the chain"
 
 say "OK: $count transactions landed, resumed after the first, and skipped on the rerun; send paid ada and a token, refused what it could not cover, and wrote a bundle for an external signer"

@@ -48,13 +48,22 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     ( decodeTransactionEnvelope
     , hexText
     )
-import Cardano.Wallet.Tools.Ledger.Rules (RuleSet, assetFlowLines)
+import Cardano.Wallet.Tools.Ledger.Resolution
+    ( noResolution
+    , resolveBundle
+    )
+import Cardano.Wallet.Tools.Ledger.Rules
+    ( RuleSet
+    , assetFlowLines
+    , byronInputLines
+    )
 import Cardano.Wallet.Tools.Sign
     ( DetachedWitness (..)
     , Signer (..)
     , TxBodyBytes (..)
     )
 import Data.ByteString (ByteString)
+import Data.Either (fromRight)
 import Data.Foldable (toList)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
@@ -109,9 +118,13 @@ signerView rules bundle = concat (zipWith one [1 :: Int ..] transactions)
         )
             : decoded tx
                 <> flow tx
-    flow tx = case assetFlowLines rules tx of
-        Left why -> ["  asset flow cannot be shown: " <> why]
-        Right rows -> map ("  " <>) rows
+    resolution = fromRight noResolution (resolveBundle bundle)
+    flow tx =
+        ( case assetFlowLines rules resolution tx of
+            Left why -> ["  asset flow cannot be shown: " <> why]
+            Right rows -> map ("  " <>) rows
+        )
+            <> map ("  " <>) (byronInputLines resolution tx)
     decoded tx = case decodeTransactionEnvelope (bundleTxEnvelope tx) of
         Left why -> ["  cannot be decoded: " <> Text.pack why]
         Right transaction ->

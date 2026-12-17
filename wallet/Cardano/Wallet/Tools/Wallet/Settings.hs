@@ -300,7 +300,7 @@ bundleFile =
         , metavar "FILE"
         , env "BUNDLE"
         , conf "bundle"
-        , help "Path to a bundle v1 JSON file"
+        , help "Path to a bundle JSON file, version 1 or 2"
         ]
 
 {- | The passphrase of a command that may read the development variable: the

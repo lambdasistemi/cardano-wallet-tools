@@ -125,7 +125,7 @@ Available settings:
   switch: -h|--help
 
 Available commands:
-  check   Run the offline checks and the rules of a bundle v1 file: no network, no key
+  check   Run the offline checks and the rules of a bundle file: no network, no key
 
 ```
 
@@ -134,13 +134,13 @@ Available commands:
 ```text
 Usage: cwt bundle check FILE [--rules FILE]
 
-Run the offline checks and the rules of a bundle v1 file: no network, no key
+Run the offline checks and the rules of a bundle file: no network, no key
 
 Available settings:
   Show this help text
   switch: -h|--help
 
-  Path to a bundle v1 JSON file
+  Path to a bundle JSON file, version 1 or 2
   argument: FILE
   env: CWT_BUNDLE FILE
   config:
@@ -270,7 +270,7 @@ Available settings:
   Show this help text
   switch: -h|--help
 
-  Path to a bundle v1 JSON file
+  Path to a bundle JSON file, version 1 or 2
   argument: FILE
   env: CWT_BUNDLE FILE
   config:
@@ -344,7 +344,7 @@ Available settings:
   Show this help text
   switch: -h|--help
 
-  Path to a bundle v1 JSON file
+  Path to a bundle JSON file, version 1 or 2
   argument: FILE
   env: CWT_BUNDLE FILE
   config:
@@ -423,7 +423,7 @@ Available settings:
   switch: --yes
   default: False
 
-  Write a bundle v1 for sign and submit to FILE, which must not exist, and open no vault; it needs --from
+  Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read; it needs --from
   option: --bundle FILE
 
   The address of the wallet that pays, whose key hash is the signer of the bundle

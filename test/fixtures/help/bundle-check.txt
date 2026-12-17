@@ -1,12 +1,12 @@
 Usage: cwt bundle check FILE [--rules FILE]
 
-Run the offline checks and the rules of a bundle v1 file: no network, no key
+Run the offline checks and the rules of a bundle file: no network, no key
 
 Available settings:
   Show this help text
   switch: -h|--help
 
-  Path to a bundle v1 JSON file
+  Path to a bundle JSON file, version 1 or 2
   argument: FILE
   env: CWT_BUNDLE FILE
   config:

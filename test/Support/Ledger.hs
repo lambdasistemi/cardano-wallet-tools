@@ -582,6 +582,7 @@ sampleBundle =
                         (txOf (syntheticBody 1001))
                         ["pays the request's owner 2000000 lovelace"]
                    ]
+        , bundleProducers = Nothing
         }
 
 {- | A JSON document with a change applied to its top-level object, so a
@@ -615,6 +616,7 @@ bundleOf txs =
                  ] of
                 [] -> error "Support.Ledger: a bundle needs transactions"
                 t : ts -> t :| ts
+        , bundleProducers = Nothing
         }
 
 {- | The last byte of an identity flipped: a recorded identity that
