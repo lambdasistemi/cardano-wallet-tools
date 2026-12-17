@@ -66,8 +66,14 @@ Command-recovery: `cwt bundle check`, `cwt sign`, `cwt send --bundle`,
   outputs enter a signing target's graph: no witness, no validity flag, no
   auxiliary data, no input, fee, mint, certificate or other body field of the
   producer. A producer is never a signing target: it is not signed, not
-  submitted, not shown as a transaction to sign, and no shape focuses on it as
-  a transaction.
+  submitted, not shown as a transaction to sign. Producer evidence carries no
+  `rdf:type` of the transaction class, so a shape targeting the class
+  `cardano:Transaction` never focuses it. A shape targeting by predicate (for
+  example `sh:targetSubjectsOf cardano:hasOutput`) can focus it; every rule
+  result whose focus node is producer evidence is reported as such — the line
+  names the producing transaction id and says "focus is producer evidence, not
+  a signing target" — and no result is dropped or filtered (epic invariant 2).
+  (Amended 2026-12-17, project-owner answer A-001.)
 - **referenced-only** — only outputs that the signing target actually
   references (by txid and index) enter its graph; an unreferenced output of a
   carried producer, or of an earlier signing target, cannot satisfy or trigger
@@ -90,8 +96,21 @@ Command-recovery: `cwt bundle check`, `cwt sign`, `cwt send --bundle`,
   `cwt sign` exit 25, no witness); the conforming one passes and signs; v1 of
   the same transactions is refused for missing input evidence.
 - **asset-flow-inputs** — for a v2 bundle the signer view and the asset-flow
-  lines show one input row per spending input with its address and value
-  (trust `resolved`), with or without a rule set.
+  lines show the upstream asset-flow input rows: for each spending input, one
+  row per asset it holds (ada and each token), each carrying the input's
+  reference, address and quantity, trust `resolved`; no row repeated, no
+  quantity lost; with or without a rule set. (Amended 2026-12-17, A-001.)
+- **byron-referenced-output** — a referenced output (spending, collateral or
+  reference) at a Byron address cannot enter a rule graph. With a rule set
+  whose profile has `resolved-inputs` it refuses the bundle before any key is
+  opened, naming the reference and "Byron address: cannot enter the rule
+  graph". With no rule set the view keeps upstream's rows and prints, for each
+  such input, one line naming the reference, its Byron address and its
+  quantities taken from the resolution; signing proceeds. A Byron address in
+  an unreferenced position of a producer (output or collateral return) never
+  changes the outcome. No refusal comes from an upstream `error`: the wallet
+  detects Byron before emission. docs/bundle.md states both cases.
+  (Amended 2026-12-17, project-owner answer A-002.)
 - **v2-writer** — the `ledger` library encodes a v2 bundle when given
   producers, and v1 when not; decode ∘ encode is identity for both.
 - **send-writes-v2** — `cwt send --bundle` (and the mounted tree's `send`)
@@ -114,7 +133,9 @@ Command-recovery: `cwt bundle check`, `cwt sign`, `cwt send --bundle`,
   resolution protocol, the check names, the supported era, collateral-return
   handling) and states what offline resolution does not prove: chain
   inclusion, successful execution, current unspent status, network
-  membership. Help snapshots and generated wallet docs are regenerated.
+  membership. It also states that a shape targeting by predicate sees producer
+  evidence and must anchor on the transaction class to restrict itself to
+  signing targets. Help snapshots and generated wallet docs are regenerated.
 
 ## Acceptance (named; each proved by a process-level test unless stated)
 
@@ -126,8 +147,9 @@ Command-recovery: `cwt bundle check`, `cwt sign`, `cwt send --bundle`,
 | resolution-refusals-named | one fixture per check of `named-refusals`, each refused by `cwt bundle check` with exactly its check name; the three positions each covered by at least one `missing-producer` fixture |
 | original-bytes-identity | a non-canonically encoded producer with the hash of its original bytes is accepted; the same body re-encoded with the old identity is refused `producer-identity` |
 | unreferenced-output-inert | a fixture where an unreferenced output of a carried producer would satisfy a rule join if it entered the graph; the outcome shows it did not |
-| producer-not-a-target | a shape targeting transactions that would fire on a producer (its witnesses, validity flag or a body field other than referenced outputs) does not fire; the producer is not signed |
-| asset-flow-input-rows | sign view of a v2 fixture shows input rows with address and value, trust `resolved` |
+| producer-not-a-target | a shape targeting the class `cardano:Transaction` that would fire on a producer (its witnesses, validity flag or a body field other than referenced outputs) does not fire; a predicate-targeted shape whose focus is producer evidence is reported with the producing transaction id and the producer-evidence label, and the command refuses; the producer is not signed |
+| asset-flow-input-rows | sign view of a v2 fixture with a multi-asset spending input shows exactly the upstream row set: one row per asset per spending input with reference, address and quantity, trust `resolved`, none repeated |
+| byron-referenced-output | on `cwt sign` and `cwt bundle check`: with a `resolved-inputs` rule set, a referenced Byron spending output and a referenced Byron reference input each refuse naming the reference; with no rule set, the view line names reference, Byron address and quantities and signing proceeds; a Byron collateral return at an unreferenced position of a producer changes nothing |
 | v1-unchanged | all v1 fixtures and tests pass unchanged with no rule set needing inputs |
 | v2-roundtrip | encode/decode identity for v1 and v2 (property) |
 | send-writes-v2 | devnet: `cwt send --bundle` writes `version` 2 with producers; `cwt bundle check`, `cwt sign`, `cwt submit` complete it (hosted Devnet acceptance) |
