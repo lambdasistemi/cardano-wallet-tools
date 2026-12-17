@@ -37,6 +37,7 @@ import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Text qualified as T
 import Support.Ledger
 import Support.Offline
+import Support.Rules (assetFlowRows)
 import Support.Vault (publicOf, withTempDir)
 import Support.Wallet
 import System.Directory
@@ -367,16 +368,16 @@ seen = describe "the network, and what the signer sees" $ do
                                 <> show assets
                                 <> " asset"
                             )
+                forM_ (assetFlowRows (btxTx t)) $ \row ->
+                    block `shouldContain` ["  " <> row]
                 forM_ (btxEffects t) $ \effect ->
-                    text
-                        `shouldSatisfy` isInfixOf
-                            ("builder claims: " <> T.unpack effect)
+                    text `shouldSatisfy` (not . isInfixOf (T.unpack effect))
                 forM_ others $ \u ->
                     text `shouldSatisfy` (not . isInfixOf (hexOf (btxIdentity u)))
             -- the view comes before the refusal that the passphrase caused
             lines err `shouldSatisfy` viewThenRefusal
     it
-        "shows the true outputs of a bundle whose effects lie, and the effects only as the builder's claims"
+        "shows the true outputs of a bundle whose effects lie, and nothing of the lie"
         $ withTempDir "sign"
         $ \dir -> do
             let bundle = dir </> "lying.json"
@@ -399,12 +400,8 @@ seen = describe "the network, and what the signer sees" $ do
             forM_ outputs $ \(address, lovelace, _) -> do
                 err `shouldSatisfy` isInfixOf (T.unpack address)
                 err `shouldSatisfy` isInfixOf (show lovelace <> " lovelace")
-            -- the lie is shown, and only on a line that says it is a claim
-            let claimLines = filter (isInfixOf lie') (lines err)
-            claimLines `shouldSatisfy` (not . null)
-            forM_ claimLines $ \l -> l `shouldSatisfy` isInfixOf "claim"
-  where
-    lie' = "pays 1 lovelace to addr_test1qlyingaddress"
+            -- what the builder says about its transaction is not shown
+            err `shouldSatisfy` (not . isInfixOf "qlyingaddress")
 
 signer :: Spec
 signer = describe "which signer signed" $ do

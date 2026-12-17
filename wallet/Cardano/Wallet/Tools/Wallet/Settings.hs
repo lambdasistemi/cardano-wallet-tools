@@ -33,6 +33,9 @@ module Cardano.Wallet.Tools.Wallet.Settings
     , bundleFile
     , witnessDirectory
 
+      -- * Rules
+    , rulesFile
+
       -- * The chain
     , providerSettingsParser
     , witnessPaths
@@ -270,6 +273,23 @@ workFactorSetting =
 -- | The cap as a number: the upper bound and its message.
 capNumber :: Integer
 capNumber = let WorkFactor cap = vaultWorkFactorCap in fromIntegral cap
+
+{- | @--rules FILE@: the signer's rule set, read by @sign@ and
+@bundle check@. Without one no rule applies.
+-}
+rulesFile :: Parser (Maybe FilePath)
+rulesFile =
+    optional $
+        setting
+            [ option
+            , long "rules"
+            , reader str
+            , metavar "FILE"
+            , env "RULES"
+            , conf "rules"
+            , help
+                "Rule set every transaction of the bundle must satisfy (a JSON file naming SHACL shapes)"
+            ]
 
 -- | The bundle file @bundle check@ reads.
 bundleFile :: Parser FilePath

@@ -1,0 +1,24 @@
+# A rule that joins the operator's overlay: no output may go to the
+# address credential of an entity the overlay labels "order script".
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix dest: <https://example.test/rules/destination#> .
+
+dest:frozen
+    a sh:NodeShape ;
+    sh:targetSubjectsOf <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#hasOutput> ;
+    sh:sparql [
+        sh:message "Output {?value} of {$this} goes to the order script." ;
+        sh:select """
+            PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+            PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+            SELECT $this ?value WHERE {
+                $this cardano:hasOutput ?value .
+                ?value cardano:atAddress ?address .
+                ?address cardano:hasPaymentCredential ?credential .
+                ?credential cardano:hasIdentifier ?identifier .
+                ?entity a cardano:Entity ;
+                        rdfs:label "order script" ;
+                        cardano:hasIdentifier ?identifier .
+            }
+        """ ;
+    ] .

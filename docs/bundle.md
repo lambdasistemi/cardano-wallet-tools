@@ -35,7 +35,7 @@ Each entry of `transactions`:
 | `identity` | 64 hex digits: the hash of the transaction body, as the ledger computes a transaction id. |
 | `envelope` | the transaction's text envelope: `type`, `description` and `cborHex`. |
 | `deadline` | a slot number or `null`: the body's validity upper bound. |
-| `effects` | a list of texts, each one line: what the writer claims the transaction does. Carried and shown, never trusted. |
+| `effects` | a list of texts, each one line: what the writer claims the transaction does. Carried, never trusted, and not shown to a signer. |
 
 A bundle written by the library, two transactions and one signer:
 
@@ -117,9 +117,10 @@ that verifies against no body of the bundle is refused.
 ## Signing a bundle
 
 `cwt sign BUNDLE` signs every transaction of a bundle offline. In this
-order it reads and checks the bundle (the checks above), compares the
-network setting, when one is given, with the bundle's `networkMagic`,
-refuses the development passphrase variable on a public network (a valid
+order it reads the rule set, when one is configured (see [Rules](#rules)),
+reads and checks the bundle (the checks above), compares the network
+setting, when one is given, with the bundle's `networkMagic`, applies the
+rules, refuses the development passphrase variable on a public network (a valid
 `--passphrase-fd` wins over `CWT_PASSPHRASE`, so with a descriptor given the
 variable is not consulted and not refused), checks that no witness file
 exists yet, shows on standard error what each
@@ -136,18 +137,149 @@ since the file is checked to be the one this command wrote just before it
 is removed and not at the instant of removal.
 
 The view is computed from the decoded bodies: for each transaction its
-identity, its fee, and each output's address, lovelace and number of
-assets. The `effects` lines follow, each labelled as the builder's claim;
-a bundle whose effects lie still shows the true outputs. The body is signed
-as the bundle holds it, so a transaction whose body is encoded with
-indefinite-length items is signed over the hash the ledger computes for
-it, not over a re-encoding.
+identity, its fee, each output's address, lovelace and number of assets,
+and its asset flow, with the names the rule set's overlay gives. When the
+asset flow cannot be shown, one line says why. The `effects` lines of the
+bundle are not shown: they are the builder's claims, and nothing checks
+them. The body is signed as the bundle holds it, so a transaction whose
+body is encoded with indefinite-length items is signed over the hash the
+ledger computes for it, not over a re-encoding.
 
 `cwt create` makes a new key in a new vault and prints its enterprise
 address, `cwt address` prints it again for a network magic; the address
 is the header byte (`0x60` on a test network, `0x61` on mainnet), then the
 blake2b-224 hash of the verification key, as bech32 with the prefix
 `addr_test` or `addr`.
+
+## Rules
+
+A signer keeps their own list of what a transaction must never do, and
+gives it to `cwt` as a rule set. From then on `cwt sign` signs the whole
+bundle only when every transaction keeps those rules; otherwise it says
+which transaction broke which rule, asks for no passphrase, reads no key
+and writes no witness. `cwt bundle check` reports the same without a key.
+
+The rule set is named by `--rules FILE`, by `CWT_RULES` (in a mounted
+command tree, the mount's own prefix), or by the `rules` key of the
+configuration file. Without one, no rule applies.
+
+```mermaid
+flowchart TD
+    load["read the rule set"] -->|usable| checks["offline checks of the bundle"]
+    checks -->|pass| evidence["evidence the rule set requires"]
+    evidence -->|present| shapes["shapes on every transaction"]
+    shapes -->|no violation| signer["open the signer"]
+    signer -->|key in the bundle| witnesses["one witness per transaction"]
+    load -->|refused| stop["refused: no key read, no witness written"]
+    checks -->|refused| stop
+    evidence -->|refused| stop
+    shapes -->|violation| stop
+```
+
+That is the order of `cwt sign`; `cwt bundle check` stops after the
+shapes. A refusal ends `sign` with status 25 and `bundle check` with
+status 22.
+
+### The rule set file
+
+A JSON object. The paths in it are relative to the directory of the file.
+
+```json
+{
+    "version": 1,
+    "shapes": "shapes",
+    "overlay": "operator.ttl",
+    "blueprints": [
+        {
+            "script": "07070707070707070707070707070707070707070707070707070707",
+            "file": "order.cip57.json"
+        }
+    ],
+    "evidence": ["overlay", "typed-datums"]
+}
+```
+
+| key | value |
+|---|---|
+| `version` | the number `1` |
+| `shapes` | a directory; every `*.shacl.ttl` file in it is a rule file, and there must be at least one |
+| `evidence` | a list, possibly empty, of the evidence names below |
+| `overlay` | optional: a Turtle file naming what the signer watches, such as scripts by their hash |
+| `blueprints` | optional: a list of `script` (56 hex digits) and `file` (a CIP-57 blueprint) that types the datums of that script |
+
+A rule set that cannot be applied whole is refused, naming the file and
+what is wrong with it: a missing or unreadable file, an unknown or
+repeated key, version or evidence name, an empty shapes directory, a
+construct outside the supported subset of SHACL-SPARQL, an overlay with
+`owl:imports` or with an identifier that is not in the form of its type:
+lowercase hex of the right length, and for a governance action
+`<transaction id>:<index>`. Nothing is skipped.
+
+### Shapes
+
+A rule is a SHACL shape with a SPARQL constraint over the graph of the
+decoded transaction, the graph of
+[cardano-ledger-rdf](https://github.com/lambdasistemi/cardano-ledger-rdf).
+The overlay's statements are part of that graph. This one refuses any
+output under 10 ada:
+
+```turtle
+--8<-- "test/fixtures/rules/shapes/payment-minimum.shacl.ttl"
+```
+
+Each result names the transaction, the severity, the shape, the focus node
+and the shape's message:
+
+```text
+transaction <id>: violation: shape <iri>, focus <node>: <message>
+```
+
+Every violation of every transaction of the bundle is reported. A result
+of severity `sh:Warning` or `sh:Info` is shown on standard error and does
+not refuse.
+
+A version 1 bundle does not carry the outputs its inputs spend, so the
+graph holds each input only as a reference: a rule cannot judge the value
+or the address of what is spent. A transaction paying a Byron address has
+no graph and is refused.
+
+### Evidence
+
+`evidence` says what a bundle must carry for the rules to mean anything.
+
+| name | refuses when |
+|---|---|
+| `resolved-inputs` | always, for a version 1 bundle: it does not carry the outputs the inputs spend |
+| `overlay` | the rule set names no overlay file |
+| `typed-datums` | an output at a script named by a blueprint or by the overlay has a datum that the rules would not see typed (below) |
+
+With `typed-datums`, a datum at such a script is accepted only when the
+rules see it as its blueprint types it. It is refused when no blueprint of
+the script decodes it, when the output names a datum hash whose datum the
+transaction does not carry, when another output names the same datum hash
+first and is not locked by the same script, when the decoded value is not a
+constructor, and when it holds a list other than a non-empty list of keys
+and values: the graph shows rules neither. The graph also does not record
+which constructor a nested value is, or which of two constructors without
+fields a datum is, so a rule cannot tell them apart.
+
+### Limits
+
+The check is bounded: the size of each file and of a transaction graph,
+the nesting depth of a query, the number of results and the evaluation
+steps. Exhausting a limit refuses and names it.
+
+### Bundles cannot carry rules
+
+Nothing in a bundle selects, adds or changes a rule or a requirement.
+Keys such as `rules`, `shapes`, `profile`, `evidence`, `overlay` or
+`blueprints` in a bundle are unknown keys and are ignored: the bundle
+checks exactly as it would without them.
+
+### Offline
+
+Rules are applied inside `cwt`, with no network and no Java.
+
 
 ## The common profile
 
@@ -262,6 +394,7 @@ Two differences are deliberate.
 | `Cardano.Wallet.Tools.Ledger.Envelope` | the text envelopes of transactions and witnesses |
 | `Cardano.Wallet.Tools.Ledger.Bundle` | the types, the codec, the offline checks and their refusals |
 | `Cardano.Wallet.Tools.Ledger.Address` | the enterprise address of a verification key |
+| `Cardano.Wallet.Tools.Ledger.Rules` | the rule set and its application to a bundle |
 | `Cardano.Wallet.Tools.Ledger.SignBundle` | what a signer sees of a bundle, and the witnesses it signs |
 | `Cardano.Wallet.Tools.Ledger.Witness` | the ledger-typed detached witness and the assembly of a witnessed transaction |
 | `Cardano.Wallet.Tools.Ledger.Submit` | the needed keys, the pairing, the plan and its refusals |

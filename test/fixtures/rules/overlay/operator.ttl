@@ -1,0 +1,12 @@
+# The operator's overlay: the script this signer watches, by its hash.
+@prefix cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix op:      <https://example.test/operator#> .
+
+op:order-script a cardano:Entity ;
+    rdfs:label "order script" ;
+    cardano:hasIdentifier _:order_script_id .
+
+_:order_script_id a cardano:Identifier ;
+    cardano:leafType "PaymentScript" ;
+    cardano:bytesHex "07070707070707070707070707070707070707070707070707070707" .

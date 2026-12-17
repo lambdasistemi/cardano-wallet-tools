@@ -3,8 +3,9 @@ Module      : Cardano.Wallet.Tools.Wallet.Command.Sign
 Description : @sign@: one detached witness per transaction of a bundle
 License     : Apache-2.0
 
-The offline signer. The bundle is read and checked, the network and the
-passphrase variable are weighed, every witness path is checked free, and
+The offline signer. The rule set, when there is one, is read, then the
+bundle is read and checked, the rules are applied to every transaction,
+the network and the passphrase variable are weighed, every witness path is checked free, and
 what each transaction pays is shown, all before a passphrase is asked.
 Then the vault is opened, the key must be one of the bundle's signers,
 and the witnesses are written exclusively, one file per transaction,
@@ -28,6 +29,11 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     , hexText
     , witnessEnvelope
     )
+import Cardano.Wallet.Tools.Ledger.Rules
+    ( evaluateBundle
+    , renderBundleRulesRefusal
+    , renderTransactionReport
+    )
 import Cardano.Wallet.Tools.Ledger.SignBundle
     ( bundleWitnesses
     , renderSignRefusal
@@ -35,10 +41,12 @@ import Cardano.Wallet.Tools.Ledger.SignBundle
     )
 import Cardano.Wallet.Tools.Vault.Payload (signerFromKey)
 import Cardano.Wallet.Tools.Wallet.Passphrase (variableRefusal)
+import Cardano.Wallet.Tools.Wallet.RuleSet (loadRuleSet)
 import Cardano.Wallet.Tools.Wallet.Settings
     ( SignerSource
     , bundleFile
     , networkMagicSetting
+    , rulesFile
     , signerSourceParser
     , witnessDirectory
     )
@@ -82,6 +90,8 @@ data SignOptions = SignOptions
     -- ^ the key, in a vault or a file
     , signNetworkMagic :: Maybe Word32
     -- ^ the network the command is told it is on, when it is told
+    , signRules :: Maybe FilePath
+    -- ^ the rule set the transactions must satisfy
     }
     deriving stock (Eq, Show)
 
@@ -93,6 +103,7 @@ signParser =
         <*> witnessDirectory
         <*> signerSourceParser
         <*> optional networkMagicSetting
+        <*> rulesFile
 
 {- | Sign the bundle and write the witnesses; the paths written, in the
 order of the transactions, or the refusal. Standard error carries the
@@ -101,6 +112,7 @@ signer's view and the signer that was used; the label starts its lines.
 runSign
     :: String -> [String] -> SignOptions -> IO (Either Text [FilePath])
 runSign label variables options = runExceptT $ do
+    rules <- traverse (ExceptT . loadRuleSet) (signRules options)
     bytes <-
         ExceptT . fmap (first (const unreadable)) $
             tryIOError (BS.readFile (signBundlePath options))
@@ -108,8 +120,7 @@ runSign label variables options = runExceptT $ do
         except (first (T.pack . renderBundleRefusal) (decodeBundle bytes))
     case bundleRefusals bundle of
         [] -> pure ()
-        refusals ->
-            throwE (T.pack (unlinesWithoutEnd (map renderBundleRefusal refusals)))
+        refusals -> throwE (refusalLines (map renderBundleRefusal refusals))
     let magic = bundleNetworkMagic bundle
     forM_ (signNetworkMagic options) $ \given ->
         when (given /= magic) . throwE $
@@ -117,6 +128,14 @@ runSign label variables options = runExceptT $ do
                 <> T.pack (show given)
                 <> " and the bundle is built for network magic "
                 <> T.pack (show magic)
+                <> foldMap (const "; rules not evaluated") rules
+    reports <- case rules of
+        Nothing -> pure []
+        Just set ->
+            except $
+                first
+                    (refusalLines . map T.unpack . renderBundleRulesRefusal)
+                    (evaluateBundle set bundle)
     resolved <-
         ExceptT
             . either
@@ -135,7 +154,9 @@ runSign label variables options = runExceptT $ do
         taken <- lift (pathTaken path)
         when taken . throwE $
             "the witness file already exists: " <> T.pack path
-    liftIO (mapM_ (TIO.hPutStrLn stderr) (signerView bundle))
+    liftIO . mapM_ (TIO.hPutStrLn stderr) $
+        signerView rules bundle
+            <> concatMap renderTransactionReport reports
     (key, used) <- ExceptT (openSigner resolved)
     liftIO
         (hPutStrLn stderr (label <> ": signing with " <> describeSigner used))
@@ -148,7 +169,7 @@ runSign label variables options = runExceptT $ do
             [pure (encodeTextEnvelope (witnessEnvelope w)) | (_, w) <- witnesses]
   where
     unreadable = "cannot read the bundle file: " <> T.pack (signBundlePath options)
-    unlinesWithoutEnd = foldr1 (\a b -> a <> "\n" <> label <> ": " <> b)
+    refusalLines = T.pack . foldr1 (\a b -> a <> "\n" <> label <> ": " <> b)
 
 -- | Whether anything is at the path, a symbolic link included.
 pathTaken :: FilePath -> IO Bool

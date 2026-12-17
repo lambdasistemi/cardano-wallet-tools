@@ -1,0 +1,32 @@
+# A warning and an information result on every transaction that pays
+# a fee: shown to the signer, never a refusal.
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix note: <https://example.test/rules/notice#> .
+
+note:warning
+    a sh:NodeShape ;
+    sh:targetSubjectsOf <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#hasFee> ;
+    sh:severity sh:Warning ;
+    sh:sparql [
+        sh:message "warning notice: fee {?fee} is worth a look." ;
+        sh:select """
+            PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+            SELECT $this ?fee WHERE {
+                $this cardano:hasFee ?fee .
+            }
+        """ ;
+    ] .
+
+note:info
+    a sh:NodeShape ;
+    sh:targetSubjectsOf <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#hasFee> ;
+    sh:severity sh:Info ;
+    sh:sparql [
+        sh:message "information notice: fee {?fee} was paid." ;
+        sh:select """
+            PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+            SELECT $this ?fee WHERE {
+                $this cardano:hasFee ?fee .
+            }
+        """ ;
+    ] .

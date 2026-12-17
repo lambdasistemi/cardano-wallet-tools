@@ -1,0 +1,20 @@
+{
+  "preamble": { "title": "order-list", "plutusVersion": "v3" },
+  "validators": [
+    {
+      "title": "order.spend",
+      "datum": { "title": "order", "schema": { "$ref": "#/definitions/Order" } }
+    }
+  ],
+  "definitions": {
+    "Order": {
+      "title": "Order",
+      "dataType": "constructor",
+      "index": 0,
+      "fields": [
+        { "title": "amount", "dataType": "integer" },
+        { "title": "parties", "dataType": "list", "items": { "dataType": "integer" } }
+      ]
+    }
+  }
+}

@@ -7,8 +7,8 @@ License     : Apache-2.0
 The two halves of signing a bundle that need the ledger and no file. The
 signer's view is computed from the decoded bodies, never from what the
 bundle says: each transaction's identity, its fee and each output's
-address, lovelace and number of assets, then the effects the builder
-claims, labelled as claims. The witnesses are one raw pair of key and
+address, lovelace and number of assets, then the rows of its asset-flow
+view. What the builder says about its transactions is not shown. The witnesses are one raw pair of key and
 signature per transaction, signed over the body hash of the transaction
 as the ledger decodes it; a key that is not among the bundle's signers
 signs nothing that is returned.
@@ -48,6 +48,7 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     ( decodeTransactionEnvelope
     , hexText
     )
+import Cardano.Wallet.Tools.Ledger.Rules (RuleSet, assetFlowLines)
 import Cardano.Wallet.Tools.Sign
     ( DetachedWitness (..)
     , Signer (..)
@@ -89,10 +90,12 @@ renderSignRefusal = \case
 
 {- | The lines a signer reads before asking for the passphrase, on
 standard error: for each transaction in order, its identity, its fee and
-each output as the decoded body pays it, then the claims of the builder.
+each output as the decoded body pays it, then its asset-flow rows, named
+by the rule set's overlay when there is one. When the rows cannot be
+rendered, one line says why.
 -}
-signerView :: Bundle -> [Text]
-signerView bundle = concat (zipWith one [1 :: Int ..] transactions)
+signerView :: Maybe RuleSet -> Bundle -> [Text]
+signerView rules bundle = concat (zipWith one [1 :: Int ..] transactions)
   where
     transactions = toList (bundleTransactions bundle)
     total = length transactions
@@ -105,9 +108,10 @@ signerView bundle = concat (zipWith one [1 :: Int ..] transactions)
             <> Text.pack (hexText (bundleTxIdentity tx))
         )
             : decoded tx
-                <> [ "  builder claims: " <> claim
-                   | claim <- bundleTxEffects tx
-                   ]
+                <> flow tx
+    flow tx = case assetFlowLines rules tx of
+        Left why -> ["  asset flow cannot be shown: " <> why]
+        Right rows -> map ("  " <>) rows
     decoded tx = case decodeTransactionEnvelope (bundleTxEnvelope tx) of
         Left why -> ["  cannot be decoded: " <> Text.pack why]
         Right transaction ->

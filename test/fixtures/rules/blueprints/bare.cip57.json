@@ -1,0 +1,9 @@
+{
+  "preamble": { "title": "bare", "plutusVersion": "v3" },
+  "validators": [
+    {
+      "title": "bare.spend",
+      "datum": { "title": "bare", "schema": { "dataType": "integer" } }
+    }
+  ]
+}

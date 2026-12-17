@@ -13,6 +13,16 @@ source-repository-package
   tag: e53b1be890f8d980b26065ea82b6a697a9ee9dc5
   --sha256: 11b5ki5zg2qc7mhyv8av5vsglsl3wb8psppw7almqgl7b9wp7dgl
 
+-- The transaction graph and the rule checker `sign` and `bundle check`
+-- apply to a bundle. Only these two subdirectories: the main library of
+-- that repository stays out of reach of the solver.
+source-repository-package
+  type: git
+  location: https://github.com/lambdasistemi/cardano-ledger-rdf
+  tag: 1067e6cc8cf844572e9712b0d7a2b0b6c707f732
+  --sha256: 14mk2vr509hryb3y44j40l2wxlycffd7llwh0n7y21v71x2xm0jg
+  subdir: tx-rdf-core tx-rdf-rules
+
 repository cardano-haskell-packages
   url: https://chap.intersectmbo.org/
   secure: True

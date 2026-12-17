@@ -7,5 +7,5 @@ Available settings:
   switch: -h|--help
 
 Available commands:
-  check   Run the offline checks of a bundle v1 file: no network, no key
+  check   Run the offline checks and the rules of a bundle v1 file: no network, no key
 

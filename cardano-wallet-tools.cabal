@@ -31,6 +31,13 @@ extra-source-files:
   test/fixtures/devnet/*.json
   test/fixtures/devnet/*.md
   test/fixtures/help/*.txt
+  test/fixtures/rules/*.md
+  test/fixtures/rules/blueprints/*.json
+  test/fixtures/rules/destination/*.ttl
+  test/fixtures/rules/notices/*.ttl
+  test/fixtures/rules/overlay/*.ttl
+  test/fixtures/rules/shapes/*.ttl
+  test/fixtures/rules/unsupported/*.ttl
   test/fixtures/vault/*.md
   test/fixtures/vault/*.skey
   test/fixtures/vault/*.vkey
@@ -114,6 +121,7 @@ library ledger
     Cardano.Wallet.Tools.Ledger.Envelope
     Cardano.Wallet.Tools.Ledger.Payment
     Cardano.Wallet.Tools.Ledger.Recipient
+    Cardano.Wallet.Tools.Ledger.Rules
     Cardano.Wallet.Tools.Ledger.SignBundle
     Cardano.Wallet.Tools.Ledger.Submit
     Cardano.Wallet.Tools.Ledger.Witness
@@ -135,6 +143,8 @@ library ledger
     , containers
     , microlens
     , text
+    , tx-rdf-core
+    , tx-rdf-rules
 
 library wallet
   import:          warnings, language
@@ -155,6 +165,7 @@ library wallet
     Cardano.Wallet.Tools.Wallet.Identity
     Cardano.Wallet.Tools.Wallet.Passphrase
     Cardano.Wallet.Tools.Wallet.Receipt
+    Cardano.Wallet.Tools.Wallet.RuleSet
     Cardano.Wallet.Tools.Wallet.Settings
     Cardano.Wallet.Tools.Wallet.Signer
     Cardano.Wallet.Tools.Wallet.Witnesses
@@ -266,6 +277,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.MountSpec
     Cardano.Wallet.Tools.Wallet.NamesSpec
     Cardano.Wallet.Tools.Wallet.NetworkSettingSpec
+    Cardano.Wallet.Tools.Wallet.RulesSpec
     Cardano.Wallet.Tools.Wallet.SendBundleSpec
     Cardano.Wallet.Tools.Wallet.SendConfirmationSpec
     Cardano.Wallet.Tools.Wallet.SendNetworkSpec
@@ -290,6 +302,7 @@ test-suite spec
     Support.Loopback
     Support.Offline
     Support.Payment
+    Support.Rules
     Support.Selection
     Support.Send
     Support.Terminal
@@ -330,10 +343,13 @@ test-suite spec
     , microlens
     , network
     , opt-env-conf
+    , plutus-core
     , process
     , QuickCheck
     , scientific
     , text
     , transformers
+    , tx-rdf-core
+    , tx-rdf-rules
     , unix
     , vector
