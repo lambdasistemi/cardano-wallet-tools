@@ -1,0 +1,31 @@
+# A rule over the resolved value of the inputs: no spending input may
+# resolve to an output holding 100 ada or more. The value is read through the
+# producer join, from the transaction that made the output, so a bundle
+# that does not carry that transaction can neither satisfy nor trigger it.
+# The focus is the signing transaction (it is anchored on the class), never
+# producer evidence.
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix ceiling: <https://example.test/rules/input-ceiling#> .
+
+ceiling:input-ceiling
+    a sh:NodeShape ;
+    sh:targetSubjectsOf <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#hasInput> ;
+    sh:severity sh:Violation ;
+    sh:sparql [
+        sh:message "Input ceiling: a spending input resolves to an output holding {?lovelace} lovelace, 100 ada or more." ;
+        sh:select """
+            PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+            SELECT $this ?lovelace WHERE {
+                $this a cardano:Transaction ;
+                      cardano:hasInput ?input .
+                ?input cardano:fromTxOutRef ?ref .
+                ?ref cardano:hasTxId ?producerId ;
+                     cardano:hasIndex ?index .
+                ?producer cardano:hasTxId ?producerId ;
+                          cardano:hasOutput ?spent .
+                ?spent cardano:hasIndex ?index ;
+                       cardano:lovelace ?lovelace .
+                FILTER (?lovelace >= 100000000)
+            }
+        """ ;
+    ] .

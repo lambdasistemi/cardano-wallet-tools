@@ -194,7 +194,7 @@ whenTheFileIsNotABundle = describe "when the file is not a bundle" $ do
     it "exits non-zero naming the version of a bundle it does not read" $ do
         let other =
                 tamperJson
-                    (KeyMap.insert "version" (Number 2))
+                    (KeyMap.insert "version" (Number 3))
                     (encodeBundle sampleBundle)
         run <- checkingBytes other
         failed run `shouldBe` True

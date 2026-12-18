@@ -14,7 +14,7 @@ Available settings:
   switch: --yes
   default: False
 
-  Write a bundle v1 for sign and submit to FILE, which must not exist, and open no vault; it needs --from
+  Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read; it needs --from
   option: --bundle FILE
 
   The address of the wallet that pays, whose key hash is the signer of the bundle

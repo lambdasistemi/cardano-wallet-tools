@@ -20,6 +20,7 @@ others of the record are not read.
 module Cardano.Wallet.Tools.Wallet.Chain
     ( servedNetwork
     , walletOutputs
+    , producersOf
     , protocolParameters
     , parametersOf
     ) where
@@ -44,8 +45,17 @@ import Cardano.Ledger.Coin
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Hashes (unsafeMakeSafeHash)
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
+import Cardano.Wallet.Tools.Ledger.Bundle
+    ( Producer (..)
+    , producerOfMaterial
+    )
+import Cardano.Wallet.Tools.Ledger.Envelope (hexText)
 import Cardano.Wallet.Tools.Ledger.Submit (decodeOutput)
 import Cardano.Wallet.Tools.Wallet.Backend (trySync)
+import Data.ByteString qualified as BS
+import Data.Containers.ListUtils (nubOrd)
+import Data.Foldable (toList)
+import Data.List.NonEmpty (nonEmpty)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
@@ -127,6 +137,63 @@ walletOutputs provider settings wallet =
             else
                 Left
                     "the provider returned an output that is not at the wallet's address"
+
+{- | The transactions that produced the given outputs, by the identities
+of their bodies: each read once from the chain and put together as a
+producer of a bundle. A transaction the chain does not serve, or serves
+as something that is not a transaction of the era, or as another
+transaction than the one asked for, is a reason in words naming it.
+-}
+producersOf
+    :: Provider -> Word32 -> [BS.ByteString] -> IO (Either Text [Producer])
+producersOf provider settings ids = case nonEmpty (nubOrd ids) of
+    Nothing -> pure (Right [])
+    Just wanted ->
+        trySync
+            ( providerTransactions
+                provider
+                ( L.TransactionsRequest
+                    (L.Network (fromIntegral settings))
+                    (fmap L.TxId wanted)
+                )
+            )
+            >>= \case
+                Left e -> pure (Left (T.pack (show e)))
+                Right (Left refusal) -> pure (Left (T.pack (show refusal)))
+                Right (Right answer) ->
+                    pure
+                        ( forNetwork settings answer
+                            >>= traverse (uncurry one)
+                                . zip (toList wanted)
+                                . toList
+                        )
+  where
+    one identity = \case
+        L.TransactionNotFound ->
+            Left
+                ( "the chain does not hold the transaction "
+                    <> T.pack (hexText identity)
+                )
+        L.TransactionFound
+            ( L.TxMaterial
+                    (L.TransactionBody body)
+                    (L.WitnessSet witnesses)
+                    auxiliary
+                    valid
+                ) -> do
+                producer <-
+                    producerOfMaterial
+                        body
+                        witnesses
+                        valid
+                        (fmap (\(L.AuxiliaryData a) -> a) auxiliary)
+                if producerIdentity producer == identity
+                    then Right producer
+                    else
+                        Left
+                            ( "the chain served another transaction than "
+                                <> T.pack (hexText identity)
+                            )
 
 -- | The protocol parameters the provider serves, as the ledger takes them.
 protocolParameters

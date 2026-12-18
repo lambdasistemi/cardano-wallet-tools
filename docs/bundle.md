@@ -1,4 +1,4 @@
-# Bundle v1
+# Bundle
 
 A bundle is the file a transaction-building tool hands an offline
 signer: the unsigned transactions of one operation in submission order,
@@ -21,12 +21,13 @@ One JSON object. Unknown keys are ignored; the keys below are read.
 
 | key | value |
 |---|---|
-| `version` | the number `1`. Any other value is refused by name. |
+| `version` | the number `1`, or `2` for a bundle that carries `producers`. Any other value is refused by name. |
 | `command` | text: the name of the command that wrote the bundle. |
 | `networkMagic` | number: the network the transactions are built for. |
 | `stateToken` | text or `null`, and may be absent. Opaque: set by the caller, carried verbatim, never interpreted. |
 | `signers` | a non-empty list of bech32 addresses that must sign. |
 | `transactions` | a non-empty list, in submission order. |
+| `producers` | version 2 only, and required there: a list, possibly empty, of the transactions that produced outputs the signing transactions spend or reference (below). A version 1 file ignores the key. |
 
 Each entry of `transactions`:
 
@@ -45,6 +46,103 @@ A bundle written by the library, two transactions and one signer:
 
 The second transaction may spend an output of the first: an input that
 no earlier transaction of the bundle produces has to be on the chain.
+
+## Version 2: the transactions that produced the inputs
+
+A version 1 bundle names what its transactions spend only by reference, so
+a rule cannot judge the address or the value of an input. A version 2
+bundle adds the key `producers`: the complete transactions that made the
+outputs the signing transactions spend, use as collateral or reference.
+They are evidence only. A producer is never signed, never submitted and
+never shown as a transaction to sign.
+
+Each entry of `producers`:
+
+| key | value |
+|---|---|
+| `identity` | 64 hex digits: the hash of the producer's body bytes, exactly as they are carried. |
+| `envelope` | the producer's text envelope: `type`, `description` and `cborHex`. |
+
+Conway transactions only: a producer is a complete Conway transaction in
+a text envelope of type `Tx ConwayEra`, `Witnessed Tx ConwayEra` or
+`Unwitnessed Tx ConwayEra`. A producer of another era is refused as
+`producer-envelope`.
+
+`cwt send --bundle` writes version 2, carrying the transactions it reads
+from the chain's transactions read, in the form the block holds them. When
+it cannot read every one, or the result does not pass the checks below, it
+writes version 1 and says why in one line on standard error.
+
+### How a reference resolves
+
+The references to resolve are the ones the decoded bodies of the signing
+transactions name, in three positions, each kept apart: spending inputs,
+collateral inputs and reference inputs. Nothing the bundle says about its
+own inputs is read. Every reference resolves against exactly one source:
+
+- an earlier signing transaction of the bundle, or
+- exactly one carried producer.
+
+The producer is found by the hash of the body bytes as carried, so a body
+that is not canonically encoded and whose identity is the hash of those
+bytes is accepted. The same body under another identity is refused as
+`producer-identity`. A bundle in which the resolution fails is refused
+before any signer is opened, by `cwt bundle check`, `cwt sign` and
+`cwt submit` alike, whether or not a rule set is configured.
+
+A collateral-return output is not an output a reference can resolve to:
+the reference one past the last output of a producer that carries a
+collateral return is refused as `collateral-return`, whatever the source.
+
+### What reaches the rules
+
+From a producer, only the outputs a signing transaction references enter
+its graph, each with the transaction's identity: no witness, validity
+flag, auxiliary data, input, fee, mint or certificate. An output nothing
+references takes no part, and cannot satisfy or trigger a rule. The
+evidence carries no `rdf:type` of the transaction class, so a query that
+requires `?x a cardano:Transaction` finds the signing transaction alone.
+The rule loader reads no `sh:targetClass`, so a shape selects its focus
+nodes by a predicate, and a shape that selects by a predicate the evidence
+also carries, such as `cardano:hasOutput`, does see it. Such a result, and
+any result whose focus is a node only the evidence introduces (its
+transaction, its output, the datum of an output), is reported with the
+text `focus is producer evidence, not a signing target` and the producing
+transaction, and is refused or shown like any other; nothing is dropped.
+To restrict a shape to the signing transaction, anchor the query on the
+class, as the self-swap shape does: `$this a cardano:Transaction`.
+
+An output the transaction graph cannot hold (one paid to a Byron address)
+matters only when something references it. A Byron address in a position
+of a producer that nothing references, an output or the collateral return,
+never changes the outcome. A referenced output at a Byron address (a
+spending, collateral or reference input) cannot enter the rule graph:
+
+- with a rule set, the bundle is refused before any key is opened, by
+  `cwt bundle check` and by `cwt sign`, with a line that names the
+  reference and says `Byron address: cannot enter the rule graph`;
+- with no rule set, the signer's view keeps the rows it can show and adds one
+  line for each such input, naming the reference, the Byron address (`byron:` and its bytes in hex, as the view spells the address of an
+  output) and what the output holds, from the resolution, and signing goes
+  on, as it does for a version 1 bundle. The line is there also when the
+  transaction itself pays a Byron address and its asset flow cannot be
+  shown; with a rule set, both refusals are reported.
+
+### What resolving offline does not prove
+
+Resolution shows that the bundle is consistent with itself: every
+reference points at an output of a transaction the bundle carries, by
+the hash of its body. It makes no network call, and it does not prove:
+
+- chain inclusion: that a producer is, or ever was, in a block;
+- successful execution: that a producer's scripts passed, or that it was
+  valid at all (a producer the chain marks invalid made none of its
+  outputs);
+- current unspent status: that an output is still unspent;
+- network membership: that the producers belong to the network of
+  `networkMagic`.
+
+The submitting side, which sees the chain, is where those are found out.
 
 ## Envelopes
 
@@ -76,6 +174,22 @@ no key:
 | `distinct-identities` | no identity is recorded for two transactions. |
 | `signers` | every required signer of every body is the payment key hash of an address in `signers`. |
 
+A version 2 bundle is checked further, and every failed check is reported:
+
+| check | what is proved |
+|---|---|
+| `producer-envelope` | each producer's envelope is a text envelope of a complete Conway transaction. |
+| `producer-identity` | each producer's recorded `identity` is the hash of its body's original bytes. |
+| `duplicate-producer` | no producer is carried twice. |
+| `conflicting-producer` | no two producers record one identity with different bytes, and no producer has the identity of a signing transaction. |
+| `missing-producer` | every reference is to an earlier signing transaction or to a carried producer. |
+| `forward-dependency` | no reference is to a signing transaction at the same position or a later one. |
+| `output-index` | every reference names an output its transaction has. |
+| `collateral-return` | no reference names the collateral-return output of a producer. |
+| `extraneous-producer` | every carried producer is the source of some reference. |
+
+The checks of the version 2 table come after the five above, in the order of the table, and for each check in the order of the bundle. A fault the codec finds (`field`, `version`, `envelope-type`) stops the reading before these checks run, so a second fault in the same file may be hidden until the first is mended.
+
 Whether the `signers` list is complete cannot be checked offline: a
 required signer is covered when some listed address carries its key
 hash, and a key that a transaction needs only because it owns an input
@@ -91,8 +205,8 @@ is found by the submitting side, which sees the chain.
 | the file is not a bundle | non-zero | one line on standard error naming the first thing wrong with it |
 
 Each failure line starts with the name of its check and a colon: the
-five names above, and `version`, `field` and `envelope-type` for a file
-that is not a readable version 1 bundle. A bundle that fails several
+five names above and the nine of version 2, and `version`, `field` and
+`envelope-type` for a file that is not a readable bundle. A bundle that fails several
 checks at once gets several lines, in the order of the table above; for
 example
 
@@ -138,7 +252,12 @@ is removed and not at the instant of removal.
 
 The view is computed from the decoded bodies: for each transaction its
 identity, its fee, each output's address, lovelace and number of assets,
-and its asset flow, with the names the rule set's overlay gives. When the
+and its asset flow, with the names the rule set's overlay gives. For a
+version 2 bundle the asset flow includes the inputs: one row for each
+asset an input holds, ada and each token, carrying the input's reference,
+address and quantity, with trust `resolved`, whether or not a rule set is
+configured. An input whose output cannot be shown (one paid to a Byron
+address) is named in one line, and the rows of the others stay. When the
 asset flow cannot be shown, one line says why. The `effects` lines of the
 bundle are not shown: they are the builder's claims, and nothing checks
 them. The body is signed as the bundle holds it, so a transaction whose
@@ -240,7 +359,9 @@ not refuse.
 
 A version 1 bundle does not carry the outputs its inputs spend, so the
 graph holds each input only as a reference: a rule cannot judge the value
-or the address of what is spent. A transaction paying a Byron address has
+or the address of what is spent. A version 2 bundle gives the graph the
+output of every reference and the transaction that made it, so a rule can
+join an input to the address it came from. A transaction paying a Byron address has
 no graph and is refused.
 
 ### Evidence
@@ -249,7 +370,7 @@ no graph and is refused.
 
 | name | refuses when |
 |---|---|
-| `resolved-inputs` | always, for a version 1 bundle: it does not carry the outputs the inputs spend |
+| `resolved-inputs` | the bundle is version 1: it does not carry the outputs the inputs spend. A version 2 bundle that resolves satisfies it. |
 | `overlay` | the rule set names no overlay file |
 | `typed-datums` | an output at a script named by a blueprint or by the overlay has a datum that the rules would not see typed (below) |
 
@@ -261,7 +382,7 @@ first and is not locked by the same script, when the decoded value is not a
 constructor, and when it holds a list other than a non-empty list of keys
 and values: the graph shows rules neither. The graph also does not record
 which constructor a nested value is, or which of two constructors without
-fields a datum is, so a rule cannot tell them apart.
+fields a datum is, so a rule cannot tell them apart. In a version 2 bundle the outputs the references resolve to are judged the same way, from their inline datum alone: a datum only a producer's witness set carries is not part of what its body commits to, and is not used.
 
 ### Limits
 
@@ -328,7 +449,10 @@ transaction and the tip slot into an ordered plan, or into a refusal.
 
 - **Checks first.** The planner runs the offline checks on the transactions
   still to send before anything else and refuses a bundle that fails
-  one, with the first failed check.
+  one, with the first failed check. For a version 2
+  bundle the references of the whole bundle are resolved as it was checked,
+  so that a transaction that is already on the chain still serves as the
+  source of a reference of one still to send; the producers are not sent.
 - **Needed keys.** For each transaction: its required signers and the
   payment key hashes of the outputs its inputs and collateral inputs
   spend. A script credential adds nothing. An input that no earlier

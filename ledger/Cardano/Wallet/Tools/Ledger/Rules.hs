@@ -40,28 +40,53 @@ module Cardano.Wallet.Tools.Ledger.Rules
 
       -- * What the signer sees
     , assetFlowLines
+    , byronInputLines
     ) where
 
 import Cardano.Crypto.Hash.Class (hashFromTextAsHex, hashToBytes)
-import Cardano.Ledger.Address (Addr (..))
+import Cardano.Ledger.Address (Addr (..), serialiseAddr)
 import Cardano.Ledger.Api.Scripts.Data
     ( Data
     , Datum (..)
     , binaryDataToData
     )
-import Cardano.Ledger.Api.Tx (Tx, bodyTxL, txIdTx, witsTxL)
+import Cardano.Ledger.Api.Tx
+    ( Tx
+    , auxDataTxL
+    , bodyTxL
+    , mkBasicTx
+    , txIdTx
+    , witsTxL
+    )
 import Cardano.Ledger.Api.Tx.Body
     ( collateralReturnTxBodyL
+    , mkBasicTxBody
     , outputsTxBodyL
     )
-import Cardano.Ledger.Api.Tx.Out (TxOut, addrTxOutL, datumTxOutL)
-import Cardano.Ledger.Api.Tx.Wits (TxDats (..), datsTxWitsL)
-import Cardano.Ledger.BaseTypes (StrictMaybe (..))
+import Cardano.Ledger.Api.Tx.Out
+    ( TxOut
+    , addrTxOutL
+    , datumTxOutL
+    , valueTxOutL
+    )
+import Cardano.Ledger.Api.Tx.Wits
+    ( TxDats (..)
+    , datsTxWitsL
+    , mkBasicTxWits
+    )
+import Cardano.Ledger.BaseTypes (StrictMaybe (..), TxIx (..))
+import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Core (TxLevel (TopTx))
 import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.Hashes (ScriptHash (..), extractHash)
-import Cardano.Ledger.TxIn (TxId (..))
+import Cardano.Ledger.Mary.Value
+    ( AssetName (..)
+    , MaryValue (..)
+    , PolicyID (..)
+    , flattenMultiAsset
+    )
+import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Cardano.Tx.Blueprint
     ( Blueprint (..)
     , BlueprintPreamble (..)
@@ -69,12 +94,18 @@ import Cardano.Tx.Blueprint
     , parseBlueprintJSON
     )
 import Cardano.Tx.Graph.Emit
-    ( EmitFormat (..)
+    ( BnodeName (..)
+    , BodySection (..)
+    , EmitFormat (..)
     , EmittedGraph (..)
+    , Predicate (..)
+    , Subject (..)
+    , SubjectBlock (..)
     , emit
     , renderEmitError
     , serialize
     )
+import Cardano.Tx.Graph.Emit qualified as Emit
 import Cardano.Tx.Graph.Emit.Blueprint
     ( BlueprintDecodeResult (..)
     , decodeDatumForScriptHash
@@ -106,10 +137,19 @@ import Cardano.Tx.View.AssetFlow (parseTxIdHex)
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , BundleTransaction (..)
+    , renderBundleRefusal
     )
 import Cardano.Wallet.Tools.Ledger.Envelope
     ( decodeTransactionEnvelope
     , hexText
+    )
+import Cardano.Wallet.Tools.Ledger.Resolution
+    ( EvidenceSource (..)
+    , Resolution
+    , evidenceSources
+    , resolveBundle
+    , resolvedOutputs
+    , transactionHash
     )
 import Control.Monad (forM, forM_, unless, when)
 import Data.Aeson (Object, Value (..), eitherDecodeStrict, encode)
@@ -125,6 +165,7 @@ import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as BSL
+import Data.ByteString.Short qualified as SBS
 import Data.Char
     ( GeneralCategory (Format)
     , generalCategory
@@ -135,13 +176,15 @@ import Data.Foldable (toList)
 import Data.List (nub, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (listToMaybe)
+import Data.Maybe (isNothing, listToMaybe)
+import Data.Sequence.Strict qualified as StrictSeq
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
-import Lens.Micro ((^.))
+import Data.Word (Word64)
+import Lens.Micro ((&), (.~), (^.))
 
 type ConwayTx = Tx TopTx ConwayEra
 
@@ -615,13 +658,20 @@ renderBundleRulesRefusal = \case
 
 {- | Apply the rule set to every transaction of the bundle: the evidence
 first, then the rules. The reports, when nothing refuses, hold only
-warnings and information.
+warnings and information. The references of a version 2 bundle are
+resolved here, from the bundle alone; a bundle whose references do not
+resolve is refused with the lines of the resolution, and a version 1
+bundle carries no inputs to resolve.
 -}
 evaluateBundle
     :: RuleSet
     -> Bundle
     -> Either BundleRulesRefusal [TransactionReport]
 evaluateBundle rules bundle = do
+    resolution <-
+        first
+            (EvidenceRefused . map (T.pack . renderBundleRefusal) . toList)
+            (resolveBundle bundle)
     decoded <-
         case partitionEithers (map decodeOne transactions) of
             ([], found) -> Right found
@@ -630,15 +680,24 @@ evaluateBundle rules bundle = do
             [ "rules refused: the profile requires resolved-inputs,"
                 <> " which a version 1 bundle does not carry"
             | ResolvedInputs `elem` ruleEvidence rules
+            , isNothing (bundleProducers bundle)
             ]
                 <> [ problem
                    | TypedDatums `elem` ruleEvidence rules
-                   , (txid, tx) <- decoded
-                   , problem <- datumProblems rules txid tx
+                   , (identity, txid, tx) <- decoded
+                   , problem <-
+                        datumProblems rules txid tx
+                            <> evidenceDatumProblems
+                                rules
+                                txid
+                                (evidenceSources resolution identity)
                    ]
     unless (null problems) $ Left (EvidenceRefused problems)
     let (failures, reports) =
-            partitionEithers (map (checkOne rules) decoded)
+            partitionEithers
+                [ checkOne rules resolution target
+                | target <- decoded
+                ]
         violated =
             any
                 (any ((== Violation) . resultSeverity) . reportFindings)
@@ -658,17 +717,26 @@ evaluateBundle rules bundle = do
                             <> ": cannot be decoded: "
                             <> T.pack why
                         )
-                Right decodedTx -> Right (txid, decodedTx)
+                Right decodedTx ->
+                    Right (bundleTxIdentity tx, txid, decodedTx)
 
 checkOne
-    :: RuleSet -> (Text, ConwayTx) -> Either Text TransactionReport
-checkOne rules (txid, tx) =
+    :: RuleSet
+    -> Resolution
+    -> (ByteString, Text, ConwayTx)
+    -> Either Text TransactionReport
+checkOne rules resolution (identity, txid, tx) =
     first
         ( \why ->
             "transaction " <> txid <> ": rules cannot be applied: " <> why
         )
         $ do
-            emitted <- graphOf (ruleBlueprints rules) tx
+            emitted <-
+                graphOf
+                    (ruleBlueprints rules)
+                    (resolvedOutputs resolution identity)
+                    (evidenceSources resolution identity)
+                    tx
             graph <-
                 first renderRefusal $
                     readTurtleGraph
@@ -681,26 +749,186 @@ checkOne rules (txid, tx) =
             report <-
                 first renderRefusal $
                     validate defaultLimits (ruleShapes rules) joined
-            pure (TransactionReport txid (reportResults report))
+            pure
+                ( TransactionReport
+                    txid
+                    ( map
+                        ( markedEvidence
+                            (evidenceFocuses (evidenceSources resolution identity) emitted)
+                        )
+                        (reportResults report)
+                    )
+                )
 
-{- | The graph of a transaction, over no resolved input. The library
-cannot build one for a Byron address, so that is refused before it.
+{- | The graph of a transaction over the outputs its references resolve
+to, and the evidence of the transactions that made them: a transaction
+node with its identity and, as outputs, only the referenced ones. An
+evidence node is no transaction to any shape: it has no type, no
+witness, no fee, no input and no validity flag, and an output that is
+not referenced is not in the graph. The library cannot build a graph
+for a Byron address, so that is refused before it.
 -}
 graphOf
     :: [(ScriptHash, Blueprint, Text)]
+    -> Map TxIn (TxOut ConwayEra)
+    -> [EvidenceSource]
     -> ConwayTx
     -> Either Text EmittedGraph
-graphOf blueprints tx = do
-    when (any (isByron . (^. addrTxOutL)) (paidOutputs tx)) $
-        Left
-            "an output is paid to a Byron address, which the transaction graph cannot hold"
-    first
-        (T.pack . renderEmitError)
-        (emit tx Map.empty [] blueprints)
+graphOf blueprints resolved sources tx = do
+    -- both are said, so that neither hides the other
+    case [ "an output is paid to a Byron address, which the transaction graph cannot hold"
+         | any (isByron . (^. addrTxOutL)) (paidOutputs tx)
+         ]
+        <> [ referenceText ref <> byronRefusal
+           | (ref, out) <- Map.toList resolved
+           , isByron (out ^. addrTxOutL)
+           ] of
+        [] -> Right ()
+        problems -> Left (T.intercalate "; " problems)
+    emitted <-
+        first
+            (T.pack . renderEmitError)
+            (emit tx resolved [] blueprints)
+    evidence <- traverse evidenceBlocks sources
+    pure (withEvidence emitted evidence)
   where
     isByron = \case
         AddrBootstrap{} -> True
         Addr{} -> False
+    evidenceBlocks source = do
+        let bare =
+                evidenceTx source
+                    & witsTxL .~ mkBasicTxWits
+                    & auxDataTxL .~ SNothing
+        when (transactionHash bare /= evidenceTxId source) $
+            Left "a transaction that made an input changed its identity"
+        let referenced = evidenceOutputs source
+            indices = [fromIntegral ix | (TxIx ix, _) <- referenced]
+        case [ix | (TxIx ix, out) <- referenced, isByron (out ^. addrTxOutL)] of
+            ix : _ ->
+                Left
+                    ( T.pack (hexText (evidenceTxId source))
+                        <> "#"
+                        <> T.pack (show ix)
+                        <> byronRefusal
+                    )
+            [] -> Right ()
+        case referenced of
+            [] -> pure []
+            (_, stand) : _ -> do
+                -- The library cannot build the graph of a Byron address, and
+                -- nothing of a producer is in the graph but the outputs a
+                -- reference names. So the library is given a transaction of
+                -- those outputs alone, in their places, the others standing
+                -- in as a copy of one of them: no address of the producer
+                -- that nothing references, in an output or in the collateral
+                -- return, ever reaches it.
+                let kept i
+                        | Just out <- lookup i [(j, o) | (TxIx j, o) <- referenced] =
+                            out
+                        | otherwise = stand
+                    count = length (bare ^. bodyTxL . outputsTxBodyL)
+                    shaped =
+                        mkBasicTx
+                            ( mkBasicTxBody
+                                & outputsTxBodyL
+                                    .~ StrictSeq.fromList
+                                        [kept (fromIntegral i) | i <- [0 .. count - 1]]
+                            )
+                whole <-
+                    first
+                        (T.pack . renderEmitError)
+                        (emit shaped Map.empty [] blueprints)
+                -- the library named the transaction by the hash of that
+                -- body: the real identity is put back
+                let reput =
+                        renamedBlock
+                            (T.pack (hexText (transactionHash shaped)))
+                            (T.pack (hexText (evidenceTxId source)))
+                pure
+                    ( referencedBlocks
+                        indices
+                        (map reput (concatMap sectionBlocks (graphBody whole)))
+                    )
+
+-- | The graph with the evidence sections after the transaction's own.
+withEvidence :: EmittedGraph -> [[SubjectBlock]] -> EmittedGraph
+withEvidence emitted evidence =
+    emitted{graphBody = graphBody emitted <> sections}
+  where
+    own = concatMap sectionBlocks (graphBody emitted)
+    sections =
+        [ BodySection "Evidence" blocks
+        | blocks <- unseen (map subjectBlockSubject own) evidence
+        ]
+    -- a content-derived node is one node in every graph that names it:
+    -- it is written once
+    unseen _ [] = []
+    unseen seen (blocks : more) =
+        let fresh = filter (not . sharedSeen seen) blocks
+            seen' = seen <> [subjectBlockSubject b | b <- fresh]
+        in  fresh : unseen seen' more
+    sharedSeen seen block = case subjectBlockSubject block of
+        subject@(SBnode SharedBnodeName{}) -> subject `elem` seen
+        subject@(SIri iri) | "urn:cardano:id:" `T.isPrefixOf` iri -> subject `elem` seen
+        _ -> False
+
+{- | What a transaction's graph says of the outputs at these indices and
+nothing else: the transaction's identity, the outputs and everything
+they point at by blank node. The transaction carries no type.
+-}
+referencedBlocks :: [Word64] -> [SubjectBlock] -> [SubjectBlock]
+referencedBlocks indices blocks =
+    toList txRoot
+        <> closure outputBlocks outputBlocks
+  where
+    txBlock =
+        listToMaybe
+            [ b
+            | b <- blocks
+            , (PRdfType, Emit.OIri "cardano:Transaction")
+                `elem` subjectBlockPredicates b
+            ]
+    outputsOf b =
+        [ iri
+        | (PIri "cardano:hasOutput", Emit.OIri iri) <- subjectBlockPredicates b
+        ]
+    kept =
+        [ iri
+        | Just b <- [txBlock]
+        , (n, iri) <- zip [0 :: Word64 ..] (outputsOf b)
+        , n `elem` indices
+        ]
+    txRoot = do
+        b <- txBlock
+        pure
+            b
+                { subjectBlockPredicates =
+                    [ po
+                    | po@(PIri "cardano:hasTxId", _) <- subjectBlockPredicates b
+                    ]
+                        <> [(PIri "cardano:hasOutput", Emit.OIri iri) | iri <- kept]
+                }
+    outputBlocks = [b | b <- blocks, subjectBlockSubject b `elem` map SIri kept]
+    pointedAt b =
+        [SBnode name | (_, Emit.OBnode name) <- subjectBlockPredicates b]
+            <> [ SIri iri
+               | (_, Emit.OIri iri) <- subjectBlockPredicates b
+               , "urn:cardano:id:" `T.isPrefixOf` iri
+               ]
+    closure done frontier =
+        let wanted =
+                [ b
+                | subject <- concatMap pointedAt frontier
+                , b <- blocks
+                , subjectBlockSubject b == subject
+                , b `notElem` done
+                ]
+            fresh = nubBlocks wanted
+        in  if null fresh
+                then done
+                else closure (done <> fresh) fresh
+    nubBlocks = foldr (\b acc -> b : filter (/= b) acc) []
 
 -- | Every output the body can pay: the outputs and the collateral return.
 paidOutputs :: ConwayTx -> [TxOut ConwayEra]
@@ -730,9 +958,7 @@ datumProblems rules txid tx =
     , Just why <- [untyped script (out ^. datumTxOutL)]
     ]
   where
-    configured =
-        overlayScripts (ruleOverlay rules)
-            <> Set.fromList [s | (s, _, _) <- ruleBlueprints rules]
+    configured = configuredScripts rules
     TxDats carried = tx ^. witsTxL . datsTxWitsL
     untyped script = \case
         NoDatum -> Nothing
@@ -765,20 +991,58 @@ datumProblems rules txid tx =
     scriptCredential = \case
         Addr _ (ScriptHashObj script) _ -> Just script
         _ -> Nothing
-    decoded :: ScriptHash -> Data ConwayEra -> Maybe Text
-    decoded script datum =
-        case decodeDatumForScriptHash
-            (ruleBlueprints rules)
-            script
-            datum of
-            Decoded value _ -> unshown value
-            NoBlueprintRegistered ->
-                Just "no blueprint is registered for the datum of the script"
-            DecodeFailed why ->
-                Just
-                    ( "the blueprint does not decode the datum: "
-                        <> T.pack (show why)
-                    )
+    decoded = decodedDatum rules
+
+-- | The scripts the rule set types the datums of.
+configuredScripts :: RuleSet -> Set ScriptHash
+configuredScripts rules =
+    overlayScripts (ruleOverlay rules)
+        <> Set.fromList [s | (s, _, _) <- ruleBlueprints rules]
+
+-- | Why the rules would not see a datum typed, or nothing when they would.
+decodedDatum :: RuleSet -> ScriptHash -> Data ConwayEra -> Maybe Text
+decodedDatum rules script datum =
+    case decodeDatumForScriptHash (ruleBlueprints rules) script datum of
+        Decoded value _ -> unshown value
+        NoBlueprintRegistered ->
+            Just "no blueprint is registered for the datum of the script"
+        DecodeFailed why ->
+            Just
+                ( "the blueprint does not decode the datum: "
+                    <> T.pack (show why)
+                )
+
+{- | The same for the outputs a transaction's inputs resolve to: only the
+datum its body commits to counts. A datum a producer carries in its
+witnesses is no part of the body and is not used, so an output that names
+a datum by hash has no datum to type.
+-}
+evidenceDatumProblems
+    :: RuleSet -> Text -> [EvidenceSource] -> [Text]
+evidenceDatumProblems rules txid sources =
+    [ "transaction "
+        <> txid
+        <> ": typed-datums: datum at script "
+        <> scriptText script
+        <> " of the output "
+        <> T.pack (hexText (evidenceTxId source))
+        <> "#"
+        <> T.pack (show ix)
+        <> " an input resolves to: "
+        <> why
+    | source <- sources
+    , (TxIx ix, out) <- evidenceOutputs source
+    , Addr _ (ScriptHashObj script) _ <- [out ^. addrTxOutL]
+    , script `Set.member` configuredScripts rules
+    , Just why <- [untyped script (out ^. datumTxOutL)]
+    ]
+  where
+    untyped script = \case
+        NoDatum -> Nothing
+        Datum datum -> decodedDatum rules script (binaryDataToData datum)
+        DatumHash _ ->
+            Just
+                "the output names a datum hash, and a datum only the producer's witnesses carry is not part of its body: it is not carried"
 
 {- | Why the transaction graph would not show a decoded datum whole. It
 holds the fields of a constructor, and a list only when it is a list of
@@ -812,17 +1076,30 @@ scriptText (ScriptHash hash) = T.pack (hexText (hashToBytes hash))
 
 -- * What the signer sees
 
-{- | The asset-flow rows of one transaction of a bundle, over no resolved
-input, with the names the rule set's overlay gives: or why they cannot
-be shown.
+{- | The asset-flow rows of one transaction of a bundle, with a row for each
+input the bundle's resolution gives an output, and the names the rule
+set's overlay gives: or why they cannot be shown.
 -}
 assetFlowLines
-    :: Maybe RuleSet -> BundleTransaction -> Either Text [Text]
-assetFlowLines rules transaction = do
+    :: Maybe RuleSet
+    -> Resolution
+    -> BundleTransaction
+    -> Either Text [Text]
+assetFlowLines rules resolution transaction = do
     tx <-
         first T.pack $
             decodeTransactionEnvelope (bundleTxEnvelope transaction)
-    emitted <- graphOf (maybe [] ruleBlueprints rules) tx
+    -- the inputs the graph cannot hold are named by `byronInputLines`
+    let graphable =
+            Map.filter
+                (not . isByronOutput)
+                (resolvedOutputs resolution (bundleTxIdentity transaction))
+    emitted <-
+        graphOf
+            (maybe [] ruleBlueprints rules)
+            graphable
+            []
+            tx
     let TxId bodyHash = txIdTx tx
     txid <-
         first (T.pack . show) $
@@ -851,3 +1128,120 @@ visible = T.map $ \c ->
     if c /= '\t' && (isControl c || generalCategory c == Format)
         then ' '
         else c
+
+{- | A block with a spelling replaced everywhere it appears in a name, an
+identifier or a literal: the way an identity is put back in the graph
+of a transaction whose body was changed to build it.
+-}
+renamedBlock :: Text -> Text -> SubjectBlock -> SubjectBlock
+renamedBlock from to block =
+    SubjectBlock
+        { subjectBlockSubject = subject (subjectBlockSubject block)
+        , subjectBlockPredicates =
+            [ (predicate p, object o)
+            | (p, o) <- subjectBlockPredicates block
+            ]
+        }
+  where
+    swap = T.replace from to
+    name = \case
+        BnodeName n -> BnodeName (swap n)
+        SharedBnodeName n -> SharedBnodeName (swap n)
+    subject = \case
+        SBnode n -> SBnode (name n)
+        SIri iri -> SIri (swap iri)
+    predicate = \case
+        PIri iri -> PIri (swap iri)
+        PRdfType -> PRdfType
+    object = \case
+        Emit.OBnode n -> Emit.OBnode (name n)
+        Emit.OIri iri -> Emit.OIri (swap iri)
+        Emit.OStringLit text -> Emit.OStringLit (swap text)
+        other -> other
+
+-- | What a refusal says after the reference whose output cannot be graphed.
+byronRefusal :: Text
+byronRefusal = ": Byron address: cannot enter the rule graph"
+
+-- | Whether an output is paid to a Byron address.
+isByronOutput :: TxOut ConwayEra -> Bool
+isByronOutput out = case out ^. addrTxOutL of
+    AddrBootstrap{} -> True
+    Addr{} -> False
+
+-- | A reference as @txid#index@.
+referenceText :: TxIn -> Text
+referenceText (TxIn (TxId hash) (TxIx ix)) =
+    T.pack (hexText (hashToBytes (extractHash hash)))
+        <> "#"
+        <> T.pack (show ix)
+
+{- | The nodes only the evidence of a producing transaction introduces, each
+with the identity of that transaction, spelled as a result spells its
+focus. A node the transaction under rules has too (a credential, an
+address: they are named by what they are) is not one of them.
+-}
+evidenceFocuses :: [EvidenceSource] -> EmittedGraph -> Map Text Text
+evidenceFocuses sources emitted =
+    Map.fromList
+        [ (spelling, T.pack (hexText (evidenceTxId source)))
+        | (source, section) <- zip sources evidence
+        , block <- sectionBlocks section
+        , spelling <- spellings (subjectBlockSubject block)
+        ]
+  where
+    evidence = [s | s <- graphBody emitted, sectionHeader s == "Evidence"]
+    spellings = \case
+        SBnode name -> ["_:" <> unBnodeName name]
+        SIri iri -> [iri, "<" <> iri <> ">"]
+
+{- | A result whose focus is a node only the evidence of a producing
+transaction introduces says so, naming that transaction: such a node is no
+signing target, though a shape that selects by a predicate sees it.
+Nothing is dropped or hidden.
+-}
+markedEvidence :: Map Text Text -> Result -> Result
+markedEvidence focuses found =
+    case Map.lookup (renderTerm (resultFocus found)) focuses of
+        Just hex ->
+            found
+                { resultMessage =
+                    "focus is producer evidence, not a signing target (transaction "
+                        <> hex
+                        <> "): "
+                        <> resultMessage found
+                }
+        Nothing -> found
+
+{- | The lines that stand for the inputs of a transaction whose outputs the
+graph cannot hold: for each, the reference, the Byron address as the view
+spells it for an output, and what the output holds, from the resolution.
+They do not depend on the graph of the transaction being buildable.
+-}
+byronInputLines :: Resolution -> BundleTransaction -> [Text]
+byronInputLines resolution transaction =
+    [ "input "
+        <> referenceText ref
+        <> ": Byron address byron:"
+        <> T.pack (hexText (serialiseAddr (out ^. addrTxOutL)))
+        <> ", "
+        <> T.intercalate ", " (held out)
+    | (ref, out) <-
+        Map.toList
+            ( Map.filter
+                isByronOutput
+                (resolvedOutputs resolution (bundleTxIdentity transaction))
+            )
+    ]
+  where
+    held out =
+        let MaryValue (Coin lovelace) assets = out ^. valueTxOutL
+        in  (T.pack (show lovelace) <> " lovelace")
+                : [ T.pack (show amount)
+                    <> " "
+                    <> T.pack (hexText (hashToBytes hash))
+                    <> "."
+                    <> T.pack (hexText (SBS.fromShort name))
+                  | (PolicyID (ScriptHash hash), AssetName name, amount) <-
+                        flattenMultiAsset assets
+                  ]

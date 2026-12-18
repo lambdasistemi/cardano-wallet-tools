@@ -22,7 +22,10 @@ module Cardano.Wallet.Tools.Ledger.Bundle
     ( -- * Bundle
       Bundle (..)
     , BundleTransaction (..)
+    , Producer (..)
+    , Position (..)
     , bundleVersion
+    , bundleVersionWithProducers
 
       -- * Codec
     , encodeBundle
@@ -32,6 +35,9 @@ module Cardano.Wallet.Tools.Ledger.Bundle
     , bodyIdentity
     , bodyDeadline
     , bundleBytesHash
+
+      -- * Producers
+    , producerOfMaterial
 
       -- * Offline checks
     , BundleRefusal (..)
@@ -55,12 +61,14 @@ import Cardano.Ledger.BaseTypes
     ( Network
     , SlotNo (..)
     , StrictMaybe (..)
+    , TxIx (..)
     )
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Core (TopTx, Tx, extractHash)
 import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.Keys (unKeyHash)
-import Cardano.Ledger.TxIn (TxId (..))
+import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
+import Cardano.Wallet.Tools.Ledger.Bundle.Types
 import Cardano.Wallet.Tools.Ledger.Envelope
     ( EnvelopeRefusal (..)
     , TextEnvelope (..)
@@ -70,6 +78,7 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     , hexText
     , textEnvelopeOf
     )
+import Cardano.Wallet.Tools.Ledger.Resolution (resolutionRefusals)
 import Codec.Binary.Bech32 qualified as Bech32
 import Control.Monad (unless)
 import Data.Aeson
@@ -91,86 +100,31 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as BSL
 import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty ((:|)))
+import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Word (Word32, Word64)
+import Data.Word (Word64)
 import Lens.Micro ((^.))
-
-{- | One unsigned transaction of a bundle: its recorded identity, its
-text envelope, its recorded deadline and the effects its writer claims.
-The identity and the deadline are the writer's statements about the
-transaction; the offline checks prove them against it.
--}
-data BundleTransaction = BundleTransaction
-    { bundleTxIdentity :: ByteString
-    -- ^ the 32 bytes of the body's hash, as the bundle records it
-    , bundleTxEnvelope :: TextEnvelope
-    -- ^ the transaction's text envelope
-    , bundleTxDeadline :: Maybe Word64
-    -- ^ the body's validity upper bound as a slot number, or nothing
-    , bundleTxEffects :: [Text]
-    -- ^ the writer's claims, each one line, shown and never trusted
-    }
-    deriving stock (Eq, Show)
-
-{- | A bundle: the command name that wrote it, the network magic its
-transactions are built for, an opaque state token the writer may set,
-the addresses that must sign, and the transactions in submission
-order.
--}
-data Bundle = Bundle
-    { bundleCommand :: Text
-    -- ^ the command name that wrote the bundle
-    , bundleNetworkMagic :: Word32
-    -- ^ the network the transactions are built for
-    , bundleStateToken :: Maybe Text
-    -- ^ opaque, set by the caller and never interpreted
-    , bundleSigners :: NonEmpty Text
-    -- ^ the bech32 addresses that must sign
-    , bundleTransactions :: NonEmpty BundleTransaction
-    -- ^ the transactions in submission order
-    }
-    deriving stock (Eq, Show)
-
--- | Why a bundle was refused. None names a key or a passphrase.
-data BundleRefusal
-    = -- | the bundle's version, which this codec does not read
-      BundleUnknownVersion Word
-    | -- | a field of the bundle, and what is wrong with it
-      BundleField String String
-    | -- | an envelope whose type is not one of the accepted ones,
-      -- naming the type it carries
-      BundleEnvelopeWrongType Text
-    | -- | an envelope whose CBOR is not a decodable Conway transaction,
-      -- naming the identity it is recorded under, in hex
-      BundleEnvelopeUndecodable String
-    | -- | a recorded identity that is not the hash of the transaction's
-      -- body, carrying the recorded and the actual hash
-      BundleIdentityMismatch ByteString ByteString
-    | -- | a recorded deadline that is not the body's validity upper
-      -- bound, carrying the recorded and the actual bound and the recorded
-      -- identity
-      BundleDeadlineMismatch (Maybe Word64) (Maybe Word64) ByteString
-    | -- | an identity recorded for two transactions
-      BundleDuplicateIdentity ByteString
-    | -- | a key hash a body requires and no signer address covers,
-      -- carrying the key hash and the recorded identity
-      BundleSignerNotCovered ByteString ByteString
-    deriving stock (Eq, Show)
 
 {- | One line naming the failed check, carrying what it concerns and no
 secret. The line starts with the name of the check and a colon:
 @version@, @field@, @envelope-type@, @envelope@, @identity@,
-@deadline@, @distinct-identities@ or @signers@.
+@deadline@, @distinct-identities@, @signers@, or one of the checks of the
+resolution: @producer-envelope@, @producer-identity@,
+@duplicate-producer@, @conflicting-producer@, @missing-producer@,
+@forward-dependency@, @output-index@, @collateral-return@ or
+@extraneous-producer@.
 -}
 renderBundleRefusal :: BundleRefusal -> String
 renderBundleRefusal = \case
     BundleUnknownVersion v ->
         "version: the bundle's version is "
             <> show v
-            <> ", and this codec reads only version "
+            <> ", and this codec reads versions "
             <> show bundleVersion
+            <> " and "
+            <> show bundleVersionWithProducers
     BundleField name why ->
         "field: the bundle's " <> name <> " field " <> why
     BundleEnvelopeWrongType found ->
@@ -204,14 +158,78 @@ renderBundleRefusal = \case
             <> " is required by the transaction "
             <> hexText identity
             <> " and no signer address covers it"
+    BundleProducerEnvelope identity ->
+        "producer-envelope: the producer recorded as "
+            <> hexText identity
+            <> " is not a text envelope of a complete Conway transaction"
+    BundleProducerIdentity recorded actual ->
+        "producer-identity: the producer recorded as "
+            <> hexText recorded
+            <> " has a body whose hash is "
+            <> hexText actual
+    BundleDuplicateProducer identity ->
+        "duplicate-producer: the producer "
+            <> hexText identity
+            <> " is carried twice"
+    BundleConflictingProducer identity withTarget ->
+        "conflicting-producer: the identity "
+            <> hexText identity
+            <> if withTarget
+                then " is recorded for a producer and is a signing target's"
+                else " is recorded for producers with different bytes"
+    BundleMissingProducer target ref position ->
+        "missing-producer: "
+            <> referenceLine target ref position
+            <> ", and neither an earlier transaction of the bundle nor a"
+            <> " producer made it"
+    BundleForwardDependency target ref position ->
+        "forward-dependency: "
+            <> referenceLine target ref position
+            <> ", made by a transaction at the same or a later place"
+            <> " in the bundle"
+    BundleOutputIndex target ref position ->
+        "output-index: "
+            <> referenceLine target ref position
+            <> ", and that index is not an output of the transaction"
+            <> " that made it"
+    BundleCollateralReturn target ref position ->
+        "collateral-return: "
+            <> referenceLine target ref position
+            <> ", and that index is the collateral return of the"
+            <> " transaction that made it, which is no output a later"
+            <> " transaction can use"
+    BundleExtraneousProducer identity ->
+        "extraneous-producer: the producer "
+            <> hexText identity
+            <> " made no output that any transaction of the bundle uses"
   where
     boundText = maybe "none" show
+    referenceLine target (TxIn (TxId h) (TxIx n)) position =
+        "the transaction "
+            <> hexText target
+            <> " has the "
+            <> positionText position
+            <> " "
+            <> hexText (hashToBytes (extractHash h))
+            <> "#"
+            <> show n
+    positionText = \case
+        Spending -> "spending input"
+        Collateral -> "collateral input"
+        Reference -> "reference input"
 
-{- | The version this codec writes and the only one it reads. A bundle
-carrying any other version is refused by name.
+{- | The version of a bundle without producers, which this codec writes
+for one and reads. A bundle carrying a version this codec does not read is
+refused by name.
 -}
 bundleVersion :: Word
 bundleVersion = 1
+
+{- | The version of a bundle that carries producers, which this codec writes
+for one and reads.
+-}
+bundleVersionWithProducers :: Word
+bundleVersionWithProducers = 2
 
 {- | The hash of a transaction's body, as the ledger computes a
 transaction id: the identity a bundle records.
@@ -227,6 +245,53 @@ bodyDeadline tx = case tx ^. bodyTxL . vldtTxBodyL of
     ValidityInterval _ (SJust (SlotNo n)) -> Just n
     ValidityInterval _ SNothing -> Nothing
 
+{- | The producer a chain read gives: the transaction as its block holds
+it, put together from the body bytes, the witness set bytes, the
+validity flag and the auxiliary data bytes, in the order of the
+transaction's encoding. The body bytes are kept exactly, so that the
+identity is the hash the chain knows. A transaction the block lists as
+invalid produced none of its outputs and is refused.
+-}
+producerOfMaterial
+    :: ByteString
+    -- ^ the body, as the chain holds it
+    -> ByteString
+    -- ^ the witness set
+    -> Bool
+    -- ^ whether the block lists the transaction as valid
+    -> Maybe ByteString
+    -- ^ the auxiliary data, when there is some
+    -> Either Text Producer
+producerOfMaterial body witnesses valid auxiliary = do
+    unless valid $
+        Left
+            "the chain lists the transaction as invalid, so it produced no output"
+    let whole =
+            BS.concat
+                [ BS.singleton 0x84
+                , body
+                , witnesses
+                , BS.singleton 0xf5
+                , fromMaybe (BS.singleton 0xf6) auxiliary
+                ]
+        envelope =
+            TextEnvelope
+                { envelopeType = "Tx ConwayEra"
+                , envelopeDescription = "Ledger Cddl Format"
+                , envelopeCborHex = Text.pack (hexText whole)
+                }
+    tx <-
+        first
+            ( const
+                "the chain's transaction does not decode as a Conway transaction"
+            )
+            (decodeTransactionEnvelope envelope)
+    pure
+        Producer
+            { producerIdentity = bodyIdentity tx
+            , producerEnvelope = envelope
+            }
+
 {- | The JSON bytes of a bundle: version, command, network magic, state
 token, signers and transactions in submission order. Deterministic: the
 same bundle encodes to the same bytes.
@@ -236,19 +301,32 @@ encodeBundle bundle = BSL.toStrict (encode (bundleValue bundle))
   where
     bundleValue b =
         object
-            [ "version" .= bundleVersion
-            , "command" .= bundleCommand b
-            , "networkMagic" .= bundleNetworkMagic b
-            , "stateToken" .= bundleStateToken b
-            , "signers" .= toList (bundleSigners b)
-            , "transactions" .= map txValue (toList (bundleTransactions b))
-            ]
+            ( [ "version"
+                    .= maybe
+                        bundleVersion
+                        (const bundleVersionWithProducers)
+                        (bundleProducers b)
+              , "command" .= bundleCommand b
+              , "networkMagic" .= bundleNetworkMagic b
+              , "stateToken" .= bundleStateToken b
+              , "signers" .= toList (bundleSigners b)
+              , "transactions" .= map txValue (toList (bundleTransactions b))
+              ]
+                <> [ "producers" .= map producerValue producers
+                   | Just producers <- [bundleProducers b]
+                   ]
+            )
     txValue tx =
         object
             [ "identity" .= Text.pack (hexText (bundleTxIdentity tx))
             , "envelope" .= envelopeValue (bundleTxEnvelope tx)
             , "deadline" .= bundleTxDeadline tx
             , "effects" .= bundleTxEffects tx
+            ]
+    producerValue producer =
+        object
+            [ "identity" .= Text.pack (hexText (producerIdentity producer))
+            , "envelope" .= envelopeValue (producerEnvelope producer)
             ]
     envelopeValue envelope =
         object
@@ -272,7 +350,7 @@ decodeBundle bytes = do
         Object o -> Right o
         _ -> Left (BundleField "bundle" "is not a JSON object")
     version <- numberField "version" fields
-    unless (version == bundleVersion) $
+    unless (version `elem` [bundleVersion, bundleVersionWithProducers]) $
         Left (BundleUnknownVersion version)
     command <- textField "command" fields
     magic <- numberField "networkMagic" fields
@@ -283,6 +361,10 @@ decodeBundle bytes = do
         Just _ -> Left (BundleField "stateToken" "is not text or null")
     signers <- signersOf fields
     transactions <- transactionsOf fields
+    producers <-
+        if version == bundleVersionWithProducers
+            then Just <$> producersOf fields
+            else Right Nothing
     pure
         Bundle
             { bundleCommand = command
@@ -290,6 +372,7 @@ decodeBundle bytes = do
             , bundleStateToken = stateToken
             , bundleSigners = signers
             , bundleTransactions = transactions
+            , bundleProducers = producers
             }
 
 {- | Every failed offline check, in the order of the checks: envelopes
@@ -306,6 +389,7 @@ bundleRefusals bundle =
         <> deadlines
         <> duplicates
         <> uncovered
+        <> resolutionRefusals bundle
   where
     transactions = toList (bundleTransactions bundle)
     entries =
@@ -438,6 +522,31 @@ transactionsOf fields = case fieldOf "transactions" fields of
         transactions <- traverse asTransaction (toList entries)
         nonEmpty "transactions" transactions
     Just _ -> Left (BundleField "transactions" "is not a list")
+
+-- | The producers list of a version 2 bundle: required, possibly empty.
+producersOf :: KeyMap Value -> Either BundleRefusal [Producer]
+producersOf fields = case fieldOf "producers" fields of
+    Nothing -> Left (BundleField "producers" "is missing")
+    Just (Array entries) -> traverse asProducer (toList entries)
+    Just _ -> Left (BundleField "producers" "is not a list")
+
+-- | One producer: its recorded identity and its envelope, not yet judged.
+asProducer :: Value -> Either BundleRefusal Producer
+asProducer = \case
+    Object o -> do
+        identity <- identityOf o
+        value <-
+            maybe
+                (Left (BundleField "envelope" "is missing"))
+                Right
+                (fieldOf "envelope" o)
+        envelope <- first envelopeRefusalOf (textEnvelopeOf value)
+        pure (Producer identity envelope)
+    _ -> Left (BundleField "producers" "is not a JSON object")
+  where
+    envelopeRefusalOf = \case
+        EnvelopeField name why -> BundleField name why
+        EnvelopeWrongType found -> BundleEnvelopeWrongType found
 
 nonEmpty :: String -> [a] -> Either BundleRefusal (NonEmpty a)
 nonEmpty name = \case

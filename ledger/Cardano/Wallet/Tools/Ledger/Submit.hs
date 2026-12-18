@@ -73,6 +73,7 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     ( decodeTransactionEnvelope
     , hexText
     )
+import Cardano.Wallet.Tools.Ledger.Resolution (resolutionRefusals)
 import Cardano.Wallet.Tools.Sign (DetachedWitness (..))
 import Control.Monad (foldM_, forM, forM_, unless)
 import Data.Bifunctor (first)
@@ -265,14 +266,32 @@ planSubmission bundle witnesses resolved statuses tip = do
                 Just IncludedAt{} -> True
                 _ -> False
         sending = filter (not . held) transactions
+        heldIds = [bundleTxIdentity t | t <- transactions, held t]
+        concerned = \case
+            BundleMissingProducer target _ _ -> target `notElem` heldIds
+            BundleForwardDependency target _ _ -> target `notElem` heldIds
+            BundleOutputIndex target _ _ -> target `notElem` heldIds
+            BundleCollateralReturn target _ _ -> target `notElem` heldIds
+            BundleExtraneousProducer _ -> null heldIds
+            _ -> True
     -- the offline checks, on what is still to send: its recorded
     -- identities are then its bodies' hashes, which the chain view is
     -- looked up by and the witnesses are verified against
     sendingBundle <- case sending of
         [] -> Right Nothing
         first' : more -> do
-            let toSend = bundle{bundleTransactions = first' :| more}
+            let toSend =
+                    bundle
+                        { bundleTransactions = first' :| more
+                        , bundleProducers = Nothing
+                        }
             first SubmitBundleRefused (checkBundle toSend)
+            -- the references of the whole bundle resolve as it was
+            -- checked; what only a held transaction concerns is not
+            -- judged, as for the rest of a held transaction
+            forM_
+                (filter concerned (resolutionRefusals bundle))
+                (Left . SubmitBundleRefused)
             Right (Just toSend)
     -- a witness belongs to the transaction whose identity it signed; a
     -- held transaction's identity is the one the chain view gave

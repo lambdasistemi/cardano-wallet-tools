@@ -38,6 +38,7 @@ module Support.Rules
     , badOrder
     , withDatumWitness
     , byronOutput
+    , byronAddress
 
       -- * The asset-flow oracle
     , assetFlowRows
@@ -322,10 +323,13 @@ the root, empty attributes and the type, wrapped in tag 24 with its
 CRC32.
 -}
 byronOutput :: Int -> ConwayTx
-byronOutput n =
+byronOutput n = withOutputs n [outputTo byronAddress 2_000_000]
+
+-- | A Byron address.
+byronAddress :: Addr
+byronAddress =
     case decodeAddrEither bytes of
-        Right address@AddrBootstrap{} ->
-            withOutputs n [outputTo address 2_000_000]
+        Right address@AddrBootstrap{} -> address
         other -> error ("Support.Rules: not a Byron address: " <> show other)
   where
     inner =

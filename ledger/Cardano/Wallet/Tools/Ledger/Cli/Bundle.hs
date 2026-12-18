@@ -4,7 +4,7 @@ Description : The @bundle check@ command: what it asks for, and its runner
 Copyright   : (c) Paolo Veronelli, 2026
 License     : Apache-2.0
 
-@bundle check FILE@ reads one bundle v1 file and runs the offline
+@bundle check FILE@ reads one bundle file, version 1 or 2, and runs the offline
 checks, and the signer's rule set when one is given, with no network.
 The runner returns the summary when every check passes, and otherwise
 one line per failed check or violated rule; @cwt@ maps the second to a

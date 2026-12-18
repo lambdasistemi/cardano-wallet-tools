@@ -143,6 +143,7 @@ main = do
                 { bundleCommand = "devnet-mint-token"
                 , bundleNetworkMagic = fromInteger networkMagic
                 , bundleStateToken = Nothing
+                , bundleProducers = Nothing
                 , bundleSigners = addressText wallet :| []
                 , bundleTransactions =
                     BundleTransaction

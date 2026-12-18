@@ -28,6 +28,7 @@ module Support.Chain
     , Event (..)
     , Operation (..)
     , setup
+    , unservedReason
     , newFake
     , walletParameters
 
@@ -69,7 +70,7 @@ module Support.Chain
 
 import Cardano.Crypto.DSIGN (Ed25519DSIGN, SignKeyDSIGN)
 import Cardano.Crypto.Hash (hashToBytes)
-import Cardano.Ledger.Api.Tx (bodyTxL, txIdTx)
+import Cardano.Ledger.Api.Tx (bodyTxL, txIdTx, witsTxL)
 import Cardano.Ledger.Api.Tx.Body (inputsTxBodyL)
 import Cardano.Ledger.Api.Tx.Out (TxOut)
 import Cardano.Ledger.BaseTypes (TxIx (..))
@@ -191,6 +192,8 @@ data Event
     | -- | the outputs of an address, by the bytes of the address
       EvAddress ByteString
     | EvParameters
+    | -- | the transactions asked for, by identity
+      EvTransactions [ByteString]
     | EvInclusion [(ByteString, Bool)]
     | EvSubmit ByteString
     deriving stock (Eq, Show)
@@ -214,6 +217,11 @@ data FakeSetup = FakeSetup
     -- address; they are also read by input
     , fsParameters :: Maybe ProtocolParameters
     -- ^ the protocol parameters the chain serves; none, and it cannot say
+    , fsTransactions :: [ConwayTx]
+    , fsTransactionsThrow :: Maybe String
+    -- ^ when set, the transactions read throws this as an I/O error
+    -- ^ the transactions the chain serves whole; none, and it serves no
+    -- transactions read at all
     , fsMistagged :: [Operation]
     -- ^ the operations whose answers say they are for another network than
     -- the one asked: a mounted backend that contradicts itself
@@ -236,6 +244,8 @@ setup =
         , fsSigners = [verKeyBytes fixedKey]
         , fsAddressOutputs = []
         , fsParameters = Nothing
+        , fsTransactions = []
+        , fsTransactionsThrow = Nothing
         , fsMistagged = []
         }
 
@@ -332,21 +342,20 @@ newFake FakeSetup{..} = do
             | otherwise = asked
         record e = modifyIORef' ref (\w -> w{wEvents = e : wEvents w})
         base =
-            chainProvider
-                (unavailableChainBackend "the fake chain does not serve this read")
+            chainProvider (unavailableChainBackend unservedReason)
         provider =
             base
                 { providerServedNetwork = \(ServedNetworkRequest asked) -> do
                     record EvServed
                     pure $ case fsServed of
-                        Serves served
-                            | Network served == asked ->
+                        Serves number
+                            | Network number == asked ->
                                 Right
                                     (OperationAnswer (tagged AboutServedNetwork asked) AtTip asked ())
                             | otherwise ->
                                 Left
                                     ( RefuseWrongNetwork
-                                        (WrongNetworkRefusal asked (Network served))
+                                        (WrongNetworkRefusal asked (Network number))
                                     )
                         ServedUnavailable ->
                             Left (RefuseUnavailable (UnavailableRefusal "no genesis"))
@@ -401,6 +410,26 @@ newFake FakeSetup{..} = do
                                     (UnavailableRefusal "only input and address queries")
                                 )
                             )
+                , providerTransactions =
+                    case fsTransactionsThrow of
+                        Just why -> \_ -> ioError (userError why)
+                        Nothing
+                            | null fsTransactions -> providerTransactions base
+                            | otherwise -> \request -> do
+                                let ids =
+                                        [ i
+                                        | TxId i <- toList (transactionsTxIds request)
+                                        ]
+                                record (EvTransactions ids)
+                                pure
+                                    ( Right
+                                        ( OperationAnswer
+                                            (transactionsNetwork request)
+                                            AtTip
+                                            (fmap (served fsTransactions) (transactionsTxIds request))
+                                            ()
+                                        )
+                                    )
                 , providerProtocolParameters = \request -> do
                     record EvParameters
                     pure $ case fsParameters of
@@ -825,3 +854,22 @@ setBundleMagic s magicOf =
     BS.writeFile
         (scBundle s)
         (encodeBundle (bundleOf (scTxs s)){bundleNetworkMagic = magicOf})
+
+-- | Why a read the fake chain does not serve is refused.
+unservedReason :: Text
+unservedReason = "the fake chain does not serve this read"
+
+-- | What the chain says of one transaction it is asked for.
+served :: [ConwayTx] -> TxId -> TransactionResult
+served known (TxId identity) =
+    case [tx | tx <- known, identityOf tx == identity] of
+        tx : _ ->
+            TransactionFound
+                TxMaterial
+                    { txBody = TransactionBody (bodyBytesOf tx)
+                    , txWitnesses =
+                        WitnessSet (serialize' (eraProtVerHigh @ConwayEra) (tx ^. witsTxL))
+                    , txAuxiliary = Nothing
+                    , txValid = True
+                    }
+        [] -> TransactionNotFound

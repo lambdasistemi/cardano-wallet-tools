@@ -178,7 +178,8 @@
               } -name '*.tar.gz' | head -n 1)
               exec bash ${./devnet/acceptance.sh} ${cwtStamped}/bin/cwt \
                 ${hostExample}/bin/wallet-host-example \
-                ${mintToken}/bin/devnet-mint-token "$tarball"
+                ${mintToken}/bin/devnet-mint-token "$tarball" \
+                ${./test/fixtures/rules/devnet}
             '';
           };
           # The release artifacts. The release ones are named by the version of

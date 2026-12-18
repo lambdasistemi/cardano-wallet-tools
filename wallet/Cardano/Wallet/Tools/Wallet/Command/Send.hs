@@ -31,9 +31,13 @@ module Cardano.Wallet.Tools.Wallet.Command.Send
     , sendRefused
     ) where
 
+import Cardano.Crypto.Hash (hashToBytes)
 import Cardano.Ledger.Address (Addr (..))
 import Cardano.Ledger.Api.Tx (mkBasicTx)
+import Cardano.Ledger.Api.Tx.Body (inputsTxBodyL)
 import Cardano.Ledger.BaseTypes (Network (..))
+import Cardano.Ledger.Hashes (extractHash)
+import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Cardano.Wallet.Tools.Ledger.Address
     ( addressText
     , enterpriseAddr
@@ -44,7 +48,9 @@ import Cardano.Wallet.Tools.Ledger.Bundle
     , BundleTransaction (..)
     , bodyDeadline
     , bodyIdentity
+    , bundleRefusals
     , encodeBundle
+    , renderBundleRefusal
     )
 import Cardano.Wallet.Tools.Ledger.Envelope
     ( hexText
@@ -77,7 +83,8 @@ import Cardano.Wallet.Tools.Wallet.Backend
     , ProviderSettings (..)
     )
 import Cardano.Wallet.Tools.Wallet.Chain
-    ( protocolParameters
+    ( producersOf
+    , protocolParameters
     , servedNetwork
     , walletOutputs
     )
@@ -111,13 +118,14 @@ import Control.Monad.Trans.Except
     )
 import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
-import Data.Char (toLower)
+import Data.Char (isControl, toLower)
 import Data.List (intercalate)
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
+import Lens.Micro ((^.))
 import OptEnvConf
     ( Parser
     , checkMapEither
@@ -241,7 +249,7 @@ sendParser =
             , reader str
             , metavar "FILE"
             , help
-                "Write a bundle v1 for sign and submit to FILE, which must not exist, and open no vault; it needs --from"
+                "Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read; it needs --from"
             ]
     fromAddress =
         setting
@@ -333,7 +341,12 @@ runSend label variables backend options =
         unless (sendYes options) (confirm (sendTarget options))
         let tx = mkBasicTx (paymentBody payment)
             identity = bodyIdentity tx
-            bundle =
+            spent =
+                [ hashToBytes (extractHash txid)
+                | TxIn (TxId txid) _ <-
+                    Set.toList (paymentBody payment ^. inputsTxBodyL)
+                ]
+            plain =
                 Bundle
                     { bundleCommand = "send"
                     , bundleNetworkMagic = magic
@@ -347,7 +360,26 @@ runSend label variables backend options =
                             , bundleTxEffects = paymentSummary payment
                             }
                             :| []
+                    , bundleProducers = Nothing
                     }
+        carried <- case sendTarget options of
+            ToBundle _ _ -> do
+                served <- liftIO (producersOf provider magic spent)
+                let judged = do
+                        producers <- served
+                        let candidate = plain{bundleProducers = Just producers}
+                        case bundleRefusals candidate of
+                            [] -> Right candidate
+                            why : _ -> Left (T.pack (renderBundleRefusal why))
+                case judged of
+                    Right candidate -> pure candidate
+                    Left why -> do
+                        liftIO . say $
+                            "the bundle is version 1: the producers of the inputs are not carried, "
+                                <> oneLine why
+                        pure plain
+            ToChain _ -> pure plain
+        let bundle = carried
             bytes = encodeBundle bundle
         case (sendTarget options, key) of
             (ToBundle file _, _) -> do
@@ -541,3 +573,13 @@ writeNew path bytes = do
                     | isAlreadyExistsError e ->
                         Left ("the bundle file exists: " <> path)
                     | otherwise -> cannot
+
+{- | A reason on one line: whatever a provider put in it, a line break or a
+control character is a space, and runs of spaces are one.
+-}
+oneLine :: T.Text -> String
+oneLine =
+    T.unpack
+        . T.unwords
+        . T.words
+        . T.map (\c -> if isControl c then ' ' else c)
