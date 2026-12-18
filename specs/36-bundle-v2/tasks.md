@@ -12,3 +12,7 @@
 - [x] asset-flow-input-rows — sign view and asset-flow lines show input rows
 - [x] send-writes-v2 — producers through the backend; v1 fallback with a line; devnet assertions
 - [x] bundle-v2-docs — docs/bundle.md v2, resolution, "does not prove"; help and wallet docs regenerated
+
+## Slice devnet-rule-refusal
+
+- [ ] devnet-rule-refusal — devnet: the send bundle refused by an input-value rule (check 22, sign 25, no witness, vault unopened); conforming control passes and signs
