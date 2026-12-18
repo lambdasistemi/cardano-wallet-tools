@@ -12,7 +12,7 @@
 # native token for a throwaway wallet (devnet/mint-token.hs; test tooling, not
 # a product command). SINGULAR_BUNDLE_TARBALL is the relocatable
 # bundle of Singular (its singular, open-datum and devnet programs and the
-# compiled validators). RULES is the directory of the rule sets of the
+# compiled validators). RULES is the directory of the rule set packages of the
 # devnet (test/fixtures/rules/devnet). Everything the run makes lives in one directory
 # under ${TMPDIR:-/tmp} and is removed on exit, except what
 # CWT_DEVNET_KEEP names: when it is set, the run directory is moved there
@@ -36,10 +36,13 @@
 #                 refused with status 27 and moves nothing; the bundle that
 #                 send writes for an external signer is completed by cwt sign
 #                 and cwt submit
-#   rule refusal  a rule set that reads the resolved value of the inputs
-#                 refuses that version 2 bundle (check 22, sign 25, no
-#                 witness, the passphrase never read); a conforming rule
-#                 set passes it and signs
+#   rule refusal  a rule set package that reads the resolved value of the
+#                 inputs, its identity pinned, refuses that version 2 bundle
+#                 (check 22, sign 25, no witness, the passphrase never read); a
+#                 conforming package, its identity pinned, passes it and signs;
+#                 the conforming package under a wrong pinned identity is
+#                 refused by sign (25), naming both identities, with no
+#                 witness and the passphrase unread
 set -euo pipefail
 
 [ "$#" -eq 5 ] || {
@@ -434,36 +437,59 @@ producers="$(jq '.producers | length' "$work/send-bundle.json")"
 [ "$(jq -r '.transactions[0].identity' "$work/send-bundle.json")" = "$txid" ] ||
   fail "the bundle does not carry the transaction send printed"
 [ "$(lovelace_to "$erin" "$txid")" = "0" ] || fail "send --bundle put something on the chain"
-# A rule set that reads the resolved value of the inputs: the bundle is
-# refused by check (22) and by sign (25), each naming the shape, with no
-# witness and the passphrase never read; the same bundle under a rule set
-# it conforms to passes the check and is signed.
-shape_message() { # RULE-SET-DIRECTORY -> the words of the shape's message before its first placeholder
-  sed -n 's/^ *sh:message "\([^"{]*\).*/\1/p' "$1"/shapes/*.shacl.ttl | head -n 1
+# A rule set package that reads the resolved value of the inputs, its identity
+# pinned: the bundle is refused by check (22) and by sign (25), each naming the
+# shape, with no witness and the passphrase never read; the same bundle under
+# a package it conforms to passes the check and is signed; the conforming
+# package under a wrong pinned identity is refused by sign (25), naming both
+# identities, with no witness and the passphrase never read.
+shape_message() { # PACKAGE-DIRECTORY -> the words of the shape's message before its first placeholder
+  sed -n 's/^ *sh:message "\([^"{]*\).*/\1/p' "$1"/rules/*.shacl.ttl | head -n 1
+}
+# The identity of a package as the specification says to reproduce it, with
+# standard tools only: the digest of the listing of its files, each line the
+# digest of a file and its path, sorted by the bytes of the path.
+package_identity() { # PACKAGE-DIRECTORY -> sha256:HEX
+  local digest file
+  digest="$(
+    cd "$1" &&
+      while IFS= read -r -d '' file; do
+        printf '%s  %s\n' "$(sha256sum <"$file" | cut -d' ' -f1)" "${file#./}"
+      done < <(find . -type f -print0 | LC_ALL=C sort -z) |
+        sha256sum | cut -d' ' -f1
+  )"
+  printf 'sha256:%s\n' "$digest"
 }
 # Sign with the passphrase on descriptor 3 and say how far it was read: the
 # bash that runs cwt shares the open file with it, so its position is the answer.
-sign_reading() { # LABEL OUT RULES -> $status and $passphrase_read
-  local label="$1" out="$2" rules="$3"
+sign_reading() { # LABEL OUT RULES IDENTITY -> $status and $passphrase_read
+  local label="$1" out="$2" rules="$3" identity="$4"
   status=0
   POSFILE="$work/evidence/$label.position" bash -c \
     '"$@" ; code=$? ; awk "/^pos:/ {print \$2}" /proc/$$/fdinfo/3 >"$POSFILE" ; exit "$code"' \
-    _ "$cwt" sign "$work/send-bundle.json" "${carol_signer[@]}" --out "$out" --rules "$rules" \
+    _ "$cwt" sign "$work/send-bundle.json" "${carol_signer[@]}" --out "$out" --rules "$rules" --rules-identity "$identity" \
     >"$work/evidence/$label.out" 2>"$work/evidence/$label.err" 3<"$work/passphrase" || status=$?
   passphrase_read="$(cat "$work/evidence/$label.position")"
 }
 violated="$rules_dir/input-ceiling"
 conforming="$rules_dir/input-ceiling-conforming"
+violated_identity="$(package_identity "$violated")"
+conforming_identity="$(package_identity "$conforming")"
+[ "$violated_identity" != "$conforming_identity" ] ||
+  fail "the two packages have one identity: the pin cannot tell them apart"
 shape_says="$(shape_message "$violated")"
 [ -n "$shape_says" ] || fail "the violating rule set has no shape message to look for"
 status=0
-"$cwt" bundle check "$work/send-bundle.json" --rules "$violated/rules.json" \
+"$cwt" bundle check "$work/send-bundle.json" --rules "$violated" \
+  --rules-identity "$violated_identity" \
   >"$work/evidence/rule-check.out" 2>"$work/evidence/rule-check.err" || status=$?
 [ "$status" -eq 22 ] ||
   fail "cwt bundle check ended with status $status under the violated rule set, expected 22: $(tail -n 3 "$work/evidence/rule-check.err")"
 grep -qF -- "$shape_says" "$work/evidence/rule-check.err" ||
   fail "cwt bundle check does not name the shape '$shape_says': $(cat "$work/evidence/rule-check.err")"
-sign_reading rule-sign "$work/rule-refused-witnesses" "$violated/rules.json"
+grep -qF -- "$violated_identity" "$work/evidence/rule-check.err" ||
+  fail "cwt bundle check does not name the package identity $violated_identity: $(cat "$work/evidence/rule-check.err")"
+sign_reading rule-sign "$work/rule-refused-witnesses" "$violated" "$violated_identity"
 [ "$status" -eq 25 ] ||
   fail "cwt sign ended with status $status under the violated rule set, expected 25: $(tail -n 3 "$work/evidence/rule-sign.err")"
 grep -qF -- "$shape_says" "$work/evidence/rule-sign.err" ||
@@ -471,16 +497,29 @@ grep -qF -- "$shape_says" "$work/evidence/rule-sign.err" ||
 [ ! -e "$work/rule-refused-witnesses" ] || fail "cwt sign left an output behind after the refusal"
 [ ! -s "$work/evidence/rule-sign.out" ] || fail "cwt sign printed on standard output after the refusal"
 [ "$passphrase_read" = "0" ] || fail "cwt sign read $passphrase_read bytes of the passphrase before refusing"
-"$cwt" bundle check "$work/send-bundle.json" --rules "$conforming/rules.json" >/dev/null \
+"$cwt" bundle check "$work/send-bundle.json" --rules "$conforming" \
+  --rules-identity "$conforming_identity" >/dev/null \
   2>"$work/evidence/rule-control-check.err" ||
   fail "cwt bundle check refused the bundle under the conforming rule set: $(tail -n 3 "$work/evidence/rule-control-check.err")"
-sign_reading rule-control-sign "$work/rule-signed-witnesses" "$conforming/rules.json"
+sign_reading rule-control-sign "$work/rule-signed-witnesses" "$conforming" "$conforming_identity"
 [ "$status" -eq 0 ] ||
   fail "cwt sign ended with status $status under the conforming rule set: $(tail -n 3 "$work/evidence/rule-control-sign.err")"
 [ -n "$(find "$work/rule-signed-witnesses" -type f -name '*.witness' 2>/dev/null)" ] ||
   fail "cwt sign wrote no witness under the conforming rule set"
 [ "$passphrase_read" -gt 0 ] || fail "the signer read nothing of the passphrase: the reading is not observed"
-say "rules: the version 2 bundle is refused by a rule on the resolved value of its inputs (check 22, sign 25, no witness, passphrase unread) and passes, signed, under a conforming rule set"
+# the conforming package under the identity of the other package: refused by
+# sign before any key or passphrase is read, naming both identities
+sign_reading rule-wrong-identity "$work/rule-wrong-identity-witnesses" "$conforming" "$violated_identity"
+[ "$status" -eq 25 ] ||
+  fail "cwt sign ended with status $status under a wrong pinned identity, expected 25: $(tail -n 3 "$work/evidence/rule-wrong-identity.err")"
+grep -qF -- "$violated_identity" "$work/evidence/rule-wrong-identity.err" ||
+  fail "cwt sign does not name the pinned identity $violated_identity: $(cat "$work/evidence/rule-wrong-identity.err")"
+grep -qF -- "$conforming_identity" "$work/evidence/rule-wrong-identity.err" ||
+  fail "cwt sign does not name the identity found $conforming_identity: $(cat "$work/evidence/rule-wrong-identity.err")"
+[ ! -e "$work/rule-wrong-identity-witnesses" ] || fail "cwt sign left an output behind after the identity refusal"
+[ ! -s "$work/evidence/rule-wrong-identity.out" ] || fail "cwt sign printed on standard output after the identity refusal"
+[ "$passphrase_read" = "0" ] || fail "cwt sign read $passphrase_read bytes of the passphrase before refusing the identity"
+say "rules: the version 2 bundle is refused by a rule set package on the resolved value of its inputs, identity pinned (check 22, sign 25, no witness, passphrase unread), passes and is signed under a conforming package, and is refused by sign (25) under a wrong pinned identity, naming both"
 "$cwt" sign "$work/send-bundle.json" "${carol_signer[@]}" --out "$work/send-witnesses" \
   3<"$work/passphrase" >/dev/null 2>"$work/evidence/send-sign.err" ||
   fail "cwt sign refused the bundle: $(tail -n 3 "$work/evidence/send-sign.err")"

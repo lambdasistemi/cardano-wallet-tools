@@ -1,5 +1,5 @@
 # A warning and an information result on every transaction that pays
-# a fee: shown to the signer, never a refusal.
+# a fee above zero: shown to the signer, never a refusal.
 @prefix sh:   <http://www.w3.org/ns/shacl#> .
 @prefix note: <https://example.test/rules/notice#> .
 
@@ -13,6 +13,7 @@ note:warning
             PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
             SELECT $this ?fee WHERE {
                 $this cardano:hasFee ?fee .
+                FILTER (?fee > 0)
             }
         """ ;
     ] .
@@ -27,6 +28,7 @@ note:info
             PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
             SELECT $this ?fee WHERE {
                 $this cardano:hasFee ?fee .
+                FILTER (?fee > 0)
             }
         """ ;
     ] .

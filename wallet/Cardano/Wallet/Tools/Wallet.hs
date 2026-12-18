@@ -259,7 +259,7 @@ exitStatuses =
         )
     ,
         ( bundleCheckRefused
-        , "bundle check refused: the file or the rule set could not be read, or a check or a rule failed; one line per failure on standard error"
+        , "bundle check refused: the file could not be read, the rule set package was refused or has another identity than the one pinned, or a check or a rule failed; one line per failure on standard error"
         )
     , (createRefused, "create refused: no vault was made")
     , (addressRefused, "address refused: no address was printed")
@@ -427,7 +427,10 @@ walletExamples invocation =
         )
     ,
         ( ["bundle", "check"]
-        , [invocation <> " bundle check bundle.json"]
+        ,
+            [ invocation <> " bundle check bundle.json"
+            , invocation <> " bundle check bundle.json --rules operator-rules"
+            ]
         )
     ,
         ( ["create"]
@@ -449,7 +452,7 @@ walletExamples invocation =
             [ invocation
                 <> " sign bundle.json --signing-key-vault alice.age --out witnesses"
             , invocation
-                <> " sign bundle.json --rules rules.json --signing-key-vault alice.age"
+                <> " sign bundle.json --rules operator-rules --rules-identity sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 --signing-key-vault alice.age"
             ]
         )
     ,
@@ -515,8 +518,16 @@ cleanup.
 walletNotes :: [([String], String)]
 walletNotes =
     [
+        ( ["bundle", "check"]
+        , "The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error names the package that was read, as `rule set: <name> <version> <identity>, vocabulary <iri> <version>`. `cwt` does not run the examples of a package."
+        )
+    ,
         ( ["sign"]
         , "If another program replaces a witness file while `sign` is rolling back after a failure, the replacement may be removed: the file is checked to be the one this command wrote just before it is removed, and not at the instant of removal."
+        )
+    ,
+        ( ["sign"]
+        , "The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with `rule set: <name> <version> <identity>`."
         )
     ]
 

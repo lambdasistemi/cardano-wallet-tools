@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "inert",
+  "version": "1.0.0",
+  "vocabulary": { "iri": "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano/transactions", "version": "0.1.0-phaseA" },
+  "evidence": [],
+  "rules": [
+    {
+      "file": "rules/inert.shacl.ttl",
+      "examples": {
+        "violating": [{ "transaction": "examples/violating.hex" }],
+        "satisfying": [{ "transaction": "examples/satisfying.hex" }]
+      }
+    }
+  ]
+}

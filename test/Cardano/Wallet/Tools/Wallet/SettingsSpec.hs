@@ -102,6 +102,13 @@ cases =
         "CWT_RULES"
         anyText
     , Case
+        "rules-identity"
+        ["bundle", "check"]
+        ["bundle.json", "--rules", "d"]
+        (Just "--rules-identity")
+        "CWT_RULES_IDENTITY"
+        identities
+    , Case
         "network-magic"
         ["create"]
         ["--out", "v"]
@@ -160,6 +167,13 @@ anyText = do
     text <-
         listOf1
             (QC.elements (['a' .. 'z'] <> ['0' .. '9'] <> "._/- :#'\"\\é"))
+    pure (String (T.pack text), text)
+
+-- | A package identity: the digest of a listing, as text.
+identities :: Gen (Value, String)
+identities = do
+    digits <- QC.vectorOf 64 (QC.elements "0123456789abcdef")
+    let text = "sha256:" <> digits
     pure (String (T.pack text), text)
 
 -- | Network magics on both sides of the 32-bit range.

@@ -31,13 +31,11 @@ extra-source-files:
   test/fixtures/devnet/*.json
   test/fixtures/devnet/*.md
   test/fixtures/help/*.txt
+  test/fixtures/rules/**/*.hex
+  test/fixtures/rules/**/*.json
+  test/fixtures/rules/**/*.md
+  test/fixtures/rules/**/*.ttl
   test/fixtures/rules/*.md
-  test/fixtures/rules/blueprints/*.json
-  test/fixtures/rules/destination/*.ttl
-  test/fixtures/rules/notices/*.ttl
-  test/fixtures/rules/overlay/*.ttl
-  test/fixtures/rules/shapes/*.ttl
-  test/fixtures/rules/unsupported/*.ttl
   test/fixtures/vault/*.md
   test/fixtures/vault/*.skey
   test/fixtures/vault/*.vkey
@@ -167,7 +165,7 @@ library wallet
     Cardano.Wallet.Tools.Wallet.Identity
     Cardano.Wallet.Tools.Wallet.Passphrase
     Cardano.Wallet.Tools.Wallet.Receipt
-    Cardano.Wallet.Tools.Wallet.RuleSet
+    Cardano.Wallet.Tools.Wallet.RulePackage
     Cardano.Wallet.Tools.Wallet.Settings
     Cardano.Wallet.Tools.Wallet.Signer
     Cardano.Wallet.Tools.Wallet.Witnesses
@@ -200,6 +198,7 @@ library wallet
     , safe-coloured-text
     , text
     , transformers
+    , tx-rdf-core
     , unix
 
 executable wallet-host-example
@@ -283,6 +282,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.NamesSpec
     Cardano.Wallet.Tools.Wallet.NetworkSettingSpec
     Cardano.Wallet.Tools.Wallet.ResolutionSpec
+    Cardano.Wallet.Tools.Wallet.RulePackagesSpec
     Cardano.Wallet.Tools.Wallet.RulesSpec
     Cardano.Wallet.Tools.Wallet.SendBundleSpec
     Cardano.Wallet.Tools.Wallet.SendConfirmationSpec
@@ -310,6 +310,7 @@ test-suite spec
     Support.Offline
     Support.Payment
     Support.Resolution
+    Support.RuleRuns
     Support.Rules
     Support.Selection
     Support.Send

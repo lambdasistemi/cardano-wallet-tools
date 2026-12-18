@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "name": "frozen-destination",
+  "version": "1.0.0",
+  "vocabulary": { "iri": "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano/transactions", "version": "0.1.0-phaseA" },
+  "evidence": ["overlay"],
+  "overlay": "overlay/operator.ttl",
+  "rules": [
+    {
+      "file": "rules/frozen-destination.shacl.ttl",
+      "examples": {
+        "violating": [{ "transaction": "examples/violating.hex" }],
+        "satisfying": [{ "transaction": "examples/satisfying.hex" }]
+      }
+    }
+  ]
+}

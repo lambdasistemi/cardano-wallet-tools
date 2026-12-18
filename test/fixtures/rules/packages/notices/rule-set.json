@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "notices",
+  "version": "1.0.0",
+  "vocabulary": { "iri": "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano/transactions", "version": "0.1.0-phaseA" },
+  "evidence": [],
+  "rules": [
+    {
+      "file": "rules/notices.shacl.ttl",
+      "examples": {
+        "violating": [{ "transaction": "examples/violating.hex" }],
+        "satisfying": [{ "transaction": "examples/satisfying.hex" }]
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "input-ceiling",
+  "version": "1.0.0",
+  "vocabulary": { "iri": "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano/transactions", "version": "0.1.0-phaseA" },
+  "evidence": ["resolved-inputs"],
+  "rules": [
+    {
+      "file": "rules/input-ceiling.shacl.ttl",
+      "examples": {
+        "violating": [{ "transaction": "examples/violating.hex", "producers": ["examples/producer-large.hex"] }],
+        "satisfying": [{ "transaction": "examples/satisfying.hex", "producers": ["examples/producer-small.hex"] }]
+      }
+    }
+  ]
+}

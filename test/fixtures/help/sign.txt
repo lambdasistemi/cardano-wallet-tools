@@ -1,4 +1,4 @@
-Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--rules FILE]
+Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--rules DIR] [--rules-identity IDENTITY]
 
 Sign the transactions of a bundle offline into detached witness files
 
@@ -51,10 +51,17 @@ Available settings:
     network-magic: # or null
       <integer>
 
-  Rule set every transaction of the bundle must satisfy (a JSON file naming SHACL shapes)
-  option: --rules FILE
-  env: CWT_RULES FILE
+  Rule set package every transaction of the bundle must satisfy (a directory)
+  option: --rules DIR
+  env: CWT_RULES DIR
   config:
     rules: # or null
+      <string>
+
+  Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused
+  option: --rules-identity IDENTITY
+  env: CWT_RULES_IDENTITY IDENTITY
+  config:
+    rules-identity: # or null
       <string>
 

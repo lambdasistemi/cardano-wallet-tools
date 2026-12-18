@@ -14,7 +14,30 @@ module Support.Rules
     , noRules
     , paymentRules
     , writeRuleSet
+    , addRuleFile
+    , manifestFile
     , orderScriptHash
+
+      -- * The fixtures rule sets are made of
+    , paymentMinimumRule
+    , noticesRule
+    , frozenDestinationRule
+    , selfSwapRule
+    , inertRule
+    , nestedConstraintRule
+    , operatorOverlay
+    , orderBlueprint
+    , orderListBlueprint
+    , bareBlueprint
+    , sundaeBlueprint
+    , fixtures
+
+      -- * What the loader says of a package
+    , loaded
+    , packageFacts
+    , quietPass
+    , packagePass
+    , packagePassOf
 
       -- * What the shape files say
     , unsupportedConstruct
@@ -65,6 +88,12 @@ import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Hashes (extractHash)
 import Cardano.Ledger.Mary.Value (MaryValue (..))
 import Cardano.Tx.Graph.Emit (EmitFormat (..), emit, serialize)
+import Cardano.Tx.RuleSet
+    ( RuleSetPackage (..)
+    , loadRuleSetPackage
+    , renderPackageIdentity
+    , renderPackageRefusal
+    )
 import Cardano.Tx.Shacl
     ( Reason (..)
     , Refusal (..)
@@ -73,14 +102,19 @@ import Cardano.Tx.Shacl
     )
 import Cardano.Tx.View (ViewName (..), renderView)
 import Cardano.Tx.View.AssetFlow (parseTxIdHex)
-import Data.Aeson (Value, encode, object, (.=))
+import Control.Monad (forM_)
+import Data.Aeson (Value (..), decode, encode, object, (.=))
 import Data.Aeson.Key (fromString)
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Bits (complement, shiftR, xor, (.&.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as BSL
+import Data.Foldable (toList)
+import Data.Functor ((<&>))
 import Data.List (isInfixOf, isPrefixOf, stripPrefix)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (listToMaybe)
 import Data.Sequence.Strict qualified as StrictSeq
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
@@ -98,72 +132,264 @@ import Support.Ledger
     , spendingBody
     , txOf
     )
-import System.Directory (copyFile, createDirectoryIfMissing)
-import System.FilePath (takeFileName, (</>))
+import Support.Wallet (Run (..))
+import System.Directory
+    ( copyFile
+    , createDirectoryIfMissing
+    , doesFileExist
+    )
+import System.Exit (ExitCode (..))
+import System.FilePath
+    ( takeBaseName
+    , takeDirectory
+    , takeFileName
+    , (<.>)
+    , (</>)
+    )
+import Test.Hspec
+    ( Expectation
+    , expectationFailure
+    , shouldBe
+    , shouldSatisfy
+    )
 
 -- * Rule sets
 
--- | A rule set file and what it names, taken from the fixtures.
+{- | A rule set package and what it names, taken from the fixtures. Every
+file is named relative to @test/fixtures/rules@ and written under the
+package by its own name.
+-}
 data RuleSpec = RuleSpec
     { specShapes :: [FilePath]
-    -- ^ shape files, relative to @test/fixtures/rules@
+    -- ^ rule files; none means the one rule that never fires
     , specEvidence :: [String]
     , specOverlay :: Maybe FilePath
-    -- ^ overlay file, relative to @test/fixtures/rules@
+    -- ^ overlay file
     , specBlueprints :: [(String, FilePath)]
-    -- ^ script hash and blueprint, relative to @test/fixtures/rules@
+    -- ^ script hash and blueprint file
     , specExtra :: [(String, Value)]
     -- ^ keys added to the manifest, for the refusals
     }
 
--- | A rule set with shapes to fill in and nothing else.
+-- | A rule set with the rule that never fires and nothing else.
 noRules :: RuleSpec
 noRules = RuleSpec [] [] Nothing [] []
 
 -- | The payment rule alone.
 paymentRules :: RuleSpec
-paymentRules = noRules{specShapes = ["shapes/payment-minimum.shacl.ttl"]}
+paymentRules = noRules{specShapes = [paymentMinimumRule]}
 
+-- | The fixtures the rule sets are made of.
+paymentMinimumRule
+    , noticesRule
+    , frozenDestinationRule
+    , selfSwapRule
+    , inertRule
+    , nestedConstraintRule
+    , operatorOverlay
+    , orderBlueprint
+    , orderListBlueprint
+    , bareBlueprint
+    , sundaeBlueprint
+        :: FilePath
+paymentMinimumRule = "packages/payment-minimum/rules/payment-minimum.shacl.ttl"
+noticesRule = "packages/notices/rules/notices.shacl.ttl"
+frozenDestinationRule = "packages/frozen-destination/rules/frozen-destination.shacl.ttl"
+selfSwapRule = "packages/self-swap/rules/self-swap.shacl.ttl"
+inertRule = "packages/inert/rules/inert.shacl.ttl"
+nestedConstraintRule = "unsupported/nested-constraint.shacl.ttl"
+operatorOverlay = "packages/frozen-destination/overlay/operator.ttl"
+orderBlueprint = "packages/blueprints/blueprints/order.cip57.json"
+orderListBlueprint = "packages/blueprints/blueprints/order-list.cip57.json"
+bareBlueprint = "packages/blueprints/blueprints/bare.cip57.json"
+sundaeBlueprint = "packages/self-swap/blueprints/sundae-order-typed.cip57.json"
+
+-- | The directory of the fixtures.
 fixtures :: FilePath
 fixtures = "test" </> "fixtures" </> "rules"
 
-{- | Write @rules.json@ under the directory, with the shapes, the overlay
-and the blueprints it names beside it, by relative paths. Returns the
-path of the rule set file.
+-- | The ontology the fixtures are bound to.
+vocabulary :: Value
+vocabulary =
+    object ["iri" .= vocabularyIri, "version" .= vocabularyVersion]
+
+-- | The IRI and the version of the ontology the fixtures are bound to.
+vocabularyIri, vocabularyVersion :: String
+vocabularyIri =
+    "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano/transactions"
+vocabularyVersion = "0.1.0-phaseA"
+
+{- | Write a rule set package at the directory: the manifest, the rule
+files with their examples, the overlay and the blueprints it names, each
+under its own name. Returns the directory, which is what @--rules@ names.
+
+A rule file of a fixture package brings the examples its package gives
+it. A rule of the tests' own has the placeholder examples every package
+needs: the loader reads them and never runs them.
 -}
 writeRuleSet :: FilePath -> RuleSpec -> IO FilePath
 writeRuleSet dir spec = do
-    createDirectoryIfMissing True (dir </> "shapes")
-    mapM_
-        ( \file ->
-            copyFile (fixtures </> file) (dir </> "shapes" </> takeFileName file)
-        )
-        (specShapes spec)
-    mapM_
-        (\file -> copyFile (fixtures </> file) (dir </> takeFileName file))
-        (maybe [] pure (specOverlay spec) <> map snd (specBlueprints spec))
+    createDirectoryIfMissing True dir
+    entries <- mapM (copyRule dir) rules
+    forM_ (maybe [] pure (specOverlay spec)) $ \file ->
+        copyInto (fixtures </> file) (dir </> "overlay" </> takeFileName file)
+    forM_ (map snd (specBlueprints spec)) $ \file ->
+        copyInto
+            (fixtures </> file)
+            (dir </> "blueprints" </> takeFileName file)
     let manifest =
             object $
-                [ "version" .= (1 :: Int)
-                , "shapes" .= ("shapes" :: String)
+                [ "format" .= (1 :: Int)
+                , "name" .= ("rules-under-test" :: String)
+                , "version" .= ("1.0.0" :: String)
+                , "vocabulary" .= vocabulary
                 , "evidence" .= specEvidence spec
+                , "rules" .= entries
                 ]
-                    <> [ "overlay" .= takeFileName overlay
+                    <> [ "overlay" .= ("overlay/" <> takeFileName overlay)
                        | Just overlay <- [specOverlay spec]
                        ]
                     <> [ "blueprints"
                         .= [ object
                             [ "script" .= script
-                            , "file" .= takeFileName file
+                            , "file" .= ("blueprints/" <> takeFileName file)
                             ]
                            | (script, file) <- specBlueprints spec
                            ]
                        | not (null (specBlueprints spec))
                        ]
                     <> [fromString key .= value | (key, value) <- specExtra spec]
-        path = dir </> "rules.json"
-    BS.writeFile path (BSL.toStrict (encode manifest))
-    pure path
+    writeManifest dir manifest
+    pure dir
+  where
+    rules = if null (specShapes spec) then [inertRule] else specShapes spec
+
+-- | The manifest of a package.
+manifestFile :: FilePath -> FilePath
+manifestFile dir = dir </> "rule-set.json"
+
+writeManifest :: FilePath -> Value -> IO ()
+writeManifest dir = BS.writeFile (manifestFile dir) . BSL.toStrict . encode
+
+copyInto :: FilePath -> FilePath -> IO ()
+copyInto from to =
+    createDirectoryIfMissing True (takeDirectory to) >> copyFile from to
+
+{- | Copy a rule file of a fixture into the package, with its examples
+when its fixture package has them, and say how the manifest lists it.
+-}
+copyRule :: FilePath -> FilePath -> IO Value
+copyRule dir file = do
+    let name = takeFileName file
+        rule = "rules" </> name
+        source = takeDirectory (takeDirectory (fixtures </> file))
+    copyInto (fixtures </> file) (dir </> rule)
+    found <- doesFileExist (manifestFile source)
+    listed <-
+        if found
+            then
+                (decode . BSL.fromStrict <$> BS.readFile (manifestFile source))
+                    <&> \case
+                        Just (Object top)
+                            | Just (Array entries) <- KeyMap.lookup "rules" top ->
+                                listToMaybe
+                                    [ examples
+                                    | Object entry <- toList entries
+                                    , Just (String path) <- [KeyMap.lookup "file" entry]
+                                    , T.unpack path == rule
+                                    , Just examples <- [KeyMap.lookup "examples" entry]
+                                    ]
+                        _ -> Nothing
+            else pure Nothing
+    examples <- case listed of
+        Just found' -> relocate source dir (takeBaseName (takeBaseName name)) found'
+        Nothing -> placeholderExamples dir
+    pure (object ["file" .= rule, "examples" .= examples])
+
+{- | The examples a fixture package gives a rule, with their files copied
+under @examples/<rule>@ of the new package.
+-}
+relocate :: FilePath -> FilePath -> String -> Value -> IO Value
+relocate source dir rule = \case
+    Object kinds -> Object <$> traverse kind kinds
+    other -> pure other
+  where
+    kind = \case
+        Array items -> Array <$> traverse item items
+        other -> pure other
+    item = \case
+        Object fields -> Object <$> traverse field fields
+        other -> pure other
+    field = \case
+        String path -> String <$> move path
+        Array paths ->
+            Array
+                <$> traverse (\case String p -> String <$> move p; o -> pure o) paths
+        other -> pure other
+    move path = do
+        let target = "examples" </> rule </> takeFileName (T.unpack path)
+        copyInto (source </> T.unpack path) (dir </> target)
+        pure (T.pack target)
+
+{- | The two example transactions every rule of the tests' own is listed
+with.
+-}
+placeholderExamples :: FilePath -> IO Value
+placeholderExamples dir = do
+    forM_ ["violating", "satisfying"] $ \kind ->
+        copyInto
+            ( fixtures
+                </> "packages"
+                </> "payment-minimum"
+                </> "examples"
+                </> kind <.> "hex"
+            )
+            (dir </> "examples" </> "placeholder" </> kind <.> "hex")
+    pure $
+        object
+            [ "violating"
+                .= [ object
+                        ["transaction" .= ("examples/placeholder/violating.hex" :: String)]
+                   ]
+            , "satisfying"
+                .= [ object
+                        ["transaction" .= ("examples/placeholder/satisfying.hex" :: String)]
+                   ]
+            ]
+
+{- | Add a rule of the tests' own to a package written by 'writeRuleSet':
+the file under @rules@ and its line in the manifest; a rule file the
+manifest already lists is written over.
+-}
+addRuleFile :: FilePath -> String -> String -> IO ()
+addRuleFile dir name content = do
+    let rule = "rules" </> name <.> "shacl.ttl"
+    createDirectoryIfMissing True (dir </> "rules")
+    writeFile (dir </> rule) content
+    examples <- placeholderExamples dir
+    bytes <- BS.readFile (manifestFile dir)
+    case decode (BSL.fromStrict bytes) of
+        Just (Object top)
+            | Just (Array listed) <- KeyMap.lookup "rules" top
+            , any (listsRule rule) listed ->
+                pure ()
+            | Just (Array listed) <- KeyMap.lookup "rules" top ->
+                writeManifest dir . Object $
+                    KeyMap.insert
+                        "rules"
+                        ( Array
+                            ( listed
+                                <> pure (object ["file" .= rule, "examples" .= examples])
+                            )
+                        )
+                        top
+        _ -> fail ("Support.Rules: no manifest at " <> dir)
+
+-- | Whether a manifest entry lists the rule file.
+listsRule :: FilePath -> Value -> Bool
+listsRule rule = \case
+    Object entry -> KeyMap.lookup "file" entry == Just (String (T.pack rule))
+    _ -> False
 
 -- | The hash of the script 'atScript' pays, as the fixtures name it.
 orderScriptHash :: String
@@ -378,3 +604,80 @@ assetFlowRows tx =
             (renderView AssetFlow (Just txid) (serialize Turtle "tx" emitted))
     first' :: (Show e) => Either e a -> Either String a
     first' = either (Left . show) Right
+
+-- * What the loader says of a package
+
+{- | The package at the directory, as the loader of the library reads it:
+what the program under test must agree with.
+-}
+loaded :: FilePath -> IO RuleSetPackage
+loaded dir =
+    loadRuleSetPackage Nothing dir >>= \case
+        Left refusal -> fail (T.unpack (renderPackageRefusal refusal))
+        Right package -> pure package
+
+{- | The name, the version, the identity, the vocabulary IRI and its
+version of the package at the directory, as text.
+-}
+packageFacts :: FilePath -> IO [String]
+packageFacts dir = do
+    package <- loaded dir
+    let (iri, version) = packageVocabulary package
+    pure
+        ( map
+            T.unpack
+            [ packageName package
+            , packageVersion package
+            , renderPackageIdentity (packageId package)
+            , iri
+            , version
+            ]
+        )
+
+{- | A run that succeeded and said nothing but the line of the package it
+used: nothing else on standard error.
+-}
+quietPass :: Run -> Expectation
+quietPass run = do
+    runExit run `shouldBe` ExitSuccess
+    runErr run `shouldBe` ""
+
+{- | A passing run of a command given a rule set package: standard error
+holds one line, the package line, with the loader's own facts about the
+package at the directory.
+-}
+packagePassOf :: FilePath -> Run -> Expectation
+packagePassOf dir run = do
+    runExit run `shouldBe` ExitSuccess
+    facts <- packageFacts dir
+    lines (runErr run) `shouldBe` [expectedPackageLine facts]
+
+{- | The same, where the directory is not at hand: one package line of
+the form the commands print, for a package this module wrote, whose
+identity is 64 lowercase hex digits.
+-}
+packagePass :: Run -> Expectation
+packagePass run = do
+    runExit run `shouldBe` ExitSuccess
+    case lines (runErr run) of
+        [line] -> do
+            let prefix = "rule set: rules-under-test 1.0.0 sha256:"
+                (digits, rest) = splitAt 64 (drop (length prefix) line)
+            take (length prefix) line `shouldBe` prefix
+            digits `shouldSatisfy` all (`elem` ("0123456789abcdef" :: String))
+            length digits `shouldBe` 64
+            rest
+                `shouldBe` ( ", vocabulary "
+                                <> vocabularyIri
+                                <> " "
+                                <> vocabularyVersion
+                           )
+        other -> expectationFailure ("not one package line: " <> show other)
+
+-- | The package line of a package, from the loader's facts.
+expectedPackageLine :: [String] -> String
+expectedPackageLine facts =
+    "rule set: "
+        <> unwords (take 3 facts)
+        <> ", vocabulary "
+        <> unwords (drop 3 facts)

@@ -41,12 +41,13 @@ import Cardano.Wallet.Tools.Ledger.SignBundle
     )
 import Cardano.Wallet.Tools.Vault.Payload (signerFromKey)
 import Cardano.Wallet.Tools.Wallet.Passphrase (variableRefusal)
-import Cardano.Wallet.Tools.Wallet.RuleSet (loadRuleSet)
+import Cardano.Wallet.Tools.Wallet.RulePackage (loadRules)
 import Cardano.Wallet.Tools.Wallet.Settings
-    ( SignerSource
+    ( RuleSetting
+    , SignerSource
     , bundleFile
     , networkMagicSetting
-    , rulesFile
+    , rulesSetting
     , signerSourceParser
     , witnessDirectory
     )
@@ -90,8 +91,8 @@ data SignOptions = SignOptions
     -- ^ the key, in a vault or a file
     , signNetworkMagic :: Maybe Word32
     -- ^ the network the command is told it is on, when it is told
-    , signRules :: Maybe FilePath
-    -- ^ the rule set the transactions must satisfy
+    , signRules :: Maybe RuleSetting
+    -- ^ the rule set package the transactions must satisfy, and its pin
     }
     deriving stock (Eq, Show)
 
@@ -103,7 +104,7 @@ signParser =
         <*> witnessDirectory
         <*> signerSourceParser
         <*> optional networkMagicSetting
-        <*> rulesFile
+        <*> rulesSetting
 
 {- | Sign the bundle and write the witnesses; the paths written, in the
 order of the transactions, or the refusal. Standard error carries the
@@ -112,7 +113,7 @@ signer's view and the signer that was used; the label starts its lines.
 runSign
     :: String -> [String] -> SignOptions -> IO (Either Text [FilePath])
 runSign label variables options = runExceptT $ do
-    rules <- traverse (ExceptT . loadRuleSet) (signRules options)
+    rules <- ExceptT (loadRules (signRules options))
     bytes <-
         ExceptT . fmap (first (const unreadable)) $
             tryIOError (BS.readFile (signBundlePath options))

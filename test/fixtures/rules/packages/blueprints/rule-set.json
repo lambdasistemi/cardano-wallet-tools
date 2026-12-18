@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "name": "blueprints",
+  "version": "1.0.0",
+  "vocabulary": { "iri": "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano/transactions", "version": "0.1.0-phaseA" },
+  "evidence": ["typed-datums"],
+  "blueprints": [
+    { "script": "07070707070707070707070707070707070707070707070707070707", "file": "blueprints/order.cip57.json" },
+    { "script": "08080808080808080808080808080808080808080808080808080808", "file": "blueprints/order-list.cip57.json" },
+    { "script": "09090909090909090909090909090909090909090909090909090909", "file": "blueprints/bare.cip57.json" }
+  ],
+  "rules": [
+    {
+      "file": "rules/payment-minimum.shacl.ttl",
+      "examples": {
+        "violating": [{ "transaction": "examples/violating.hex" }],
+        "satisfying": [{ "transaction": "examples/satisfying.hex" }]
+      }
+    }
+  ]
+}

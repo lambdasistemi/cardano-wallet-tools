@@ -5,12 +5,12 @@ Copyright   : (c) Paolo Veronelli, 2026
 License     : Apache-2.0
 
 A rule set is what the signer, never the bundle, says a transaction must
-satisfy: SHACL shapes with SPARQL constraints over the graph of the
-decoded transaction, the evidence a bundle has to carry, an optional
+satisfy, and it reaches this module as a compiled package of the loader
+of cardano-ledger-rdf: SHACL shapes with SPARQL constraints over the
+graph of the decoded transaction, the evidence a bundle has to carry, an
 overlay naming what the signer watches, and blueprints typing the datums
-of the signer's scripts. This module compiles one from the bytes of its
-files and applies it to a bundle. It reads no file and touches no
-network.
+of the signer's scripts. This module applies one to a bundle. It reads no
+file and touches no network.
 
 Everything here fails closed. A rule set with anything that cannot be
 applied is refused whole, naming the file and the construct, and a
@@ -18,18 +18,10 @@ transaction whose graph cannot be built or checked within the limits of
 the checker is refused, never passed.
 -}
 module Cardano.Wallet.Tools.Ledger.Rules
-    ( -- * The rule set file
-      Manifest (..)
-    , Evidence (..)
-    , parseManifest
-
-      -- * Compiling a rule set
-    , RuleSet
-    , RuleSetSources (..)
-    , compileRuleSet
-    , RuleSetRefusal (..)
-    , renderRuleSetRefusal
-    , maxSourceBytes
+    ( -- * What the package says of itself
+      packageLine
+    , identityLine
+    , packageRefusalLine
 
       -- * Applying it
     , evaluateBundle
@@ -89,9 +81,7 @@ import Cardano.Ledger.Mary.Value
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Cardano.Tx.Blueprint
     ( Blueprint (..)
-    , BlueprintPreamble (..)
     , OpenValue (..)
-    , parseBlueprintJSON
     )
 import Cardano.Tx.Graph.Emit
     ( BnodeName (..)
@@ -110,28 +100,28 @@ import Cardano.Tx.Graph.Emit.Blueprint
     ( BlueprintDecodeResult (..)
     , decodeDatumForScriptHash
     )
-import Cardano.Tx.Graph.Rules.Load.Parse.Turtle
-    ( parseRulesTurtleImportsWithFile
+import Cardano.Tx.RuleSet
+    ( EvidenceName (..)
+    , PackageOverlay (..)
+    , PackageRefusal
+    , RuleSetPackage (..)
+    , renderPackageIdentity
+    , renderPackageRefusal
+    , validateWithPackage
     )
-import Cardano.Tx.Graph.Rules.Load.Types (RulesLoadError (..))
 import Cardano.Tx.Shacl
-    ( Limits (..)
-    , Literal (..)
+    ( Literal (..)
     , Result (..)
     , Severity (..)
-    , ShapeSet
     , Term (..)
     , Triple (..)
     , defaultLimits
-    , graphTriples
-    , loadShapes
     , readTurtleGraph
     , renderRefusal
     , renderTerm
     , reportResults
-    , validate
     )
-import Cardano.Tx.Shacl.Rdf (graphFromList, rdfType)
+import Cardano.Tx.Shacl.Rdf (rdfType)
 import Cardano.Tx.View (ViewName (..), renderView, renderViewError)
 import Cardano.Tx.View.AssetFlow (parseTxIdHex)
 import Cardano.Wallet.Tools.Ledger.Bundle
@@ -151,20 +141,10 @@ import Cardano.Wallet.Tools.Ledger.Resolution
     , resolvedOutputs
     , transactionHash
     )
-import Control.Monad (forM, forM_, unless, when)
-import Data.Aeson (Object, Value (..), eitherDecodeStrict, encode)
-import Data.Aeson.Decoding.ByteString (bsToTokens)
-import Data.Aeson.Decoding.Tokens
-    ( TkArray (..)
-    , TkRecord (..)
-    , Tokens (..)
-    )
-import Data.Aeson.Key qualified as Key
-import Data.Aeson.KeyMap qualified as KeyMap
+import Control.Monad (unless, when)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Lazy qualified as BSL
 import Data.ByteString.Short qualified as SBS
 import Data.Char
     ( GeneralCategory (Format)
@@ -173,7 +153,7 @@ import Data.Char
     )
 import Data.Either (partitionEithers)
 import Data.Foldable (toList)
-import Data.List (nub, sortOn)
+import Data.List (sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isNothing, listToMaybe)
@@ -188,416 +168,82 @@ import Lens.Micro ((&), (.~), (^.))
 
 type ConwayTx = Tx TopTx ConwayEra
 
--- | What a bundle has to carry for the rules to mean anything.
-data Evidence
-    = -- | the outputs the inputs spend
-      ResolvedInputs
-    | -- | the signer's overlay
-      OverlayEvidence
-    | -- | a typed datum at every output locked by a configured script
-      TypedDatums
-    deriving stock (Eq, Show, Enum, Bounded)
+-- * What the package says of itself
 
-evidenceName :: Evidence -> Text
-evidenceName = \case
-    ResolvedInputs -> "resolved-inputs"
-    OverlayEvidence -> "overlay"
-    TypedDatums -> "typed-datums"
-
--- | The rule set file, read: what it names, not yet what that says.
-data Manifest = Manifest
-    { manifestShapes :: FilePath
-    -- ^ the directory of the @*.shacl.ttl@ files
-    , manifestEvidence :: [Evidence]
-    -- ^ what a bundle has to carry
-    , manifestOverlay :: Maybe FilePath
-    -- ^ the overlay file
-    , manifestBlueprints :: [(ScriptHash, FilePath)]
-    -- ^ the CIP-57 blueprint of each script
-    }
-    deriving stock (Eq, Show)
-
--- | Why a rule set cannot be used: the file, and what about it.
-data RuleSetRefusal = RuleSetRefusal FilePath Text
-    deriving stock (Eq, Show)
-
--- | One line naming the file and the construct.
-renderRuleSetRefusal :: RuleSetRefusal -> Text
-renderRuleSetRefusal (RuleSetRefusal file why) =
-    visible ("rule set refused: " <> T.pack file <> ": " <> why)
-
--- | The most bytes a file of a rule set may hold.
-maxSourceBytes :: Int
-maxSourceBytes = maxInputBytes defaultLimits
-
-{- | Read the rule set file: a JSON object with @version@ 1, @shapes@,
-@evidence@ and, optionally, @overlay@ and @blueprints@. Any other key, a
-key given twice, or a value of another kind is refused.
+{- | The line @bundle check@ prints for the package it checked against:
+name, version, identity, and the vocabulary and version it is bound to.
 -}
-parseManifest
-    :: FilePath -> ByteString -> Either RuleSetRefusal Manifest
-parseManifest file bytes = first (RuleSetRefusal file) $ do
-    value <-
-        first
-            (\why -> "not valid JSON: " <> T.pack why)
-            (eitherDecodeStrict bytes)
-    forM_ (duplicatedKey bytes) $ \key ->
-        Left ("the key " <> quoted key <> " is given twice")
-    object <- case value of
-        Object object -> pure object
-        _ -> Left "not a JSON object"
-    onlyKeys
-        ["version", "shapes", "evidence", "overlay", "blueprints"]
-        object
-    required "version" object >>= \case
-        Number 1 -> pure ()
-        Number other ->
-            Left ("version " <> json (Number other) <> " is not supported")
-        _ -> Left "version is not a number"
-    shapes <- required "shapes" object >>= path "shapes"
-    evidence <-
-        required "evidence" object >>= \case
-            Array names -> mapM evidenceOf (toList names)
-            _ -> Left "evidence is not a list"
-    forM_ (repeated (map evidenceName evidence)) $ \name ->
-        Left ("the evidence " <> quoted name <> " is given twice")
-    overlay <- traverse (path "overlay") (KeyMap.lookup "overlay" object)
-    when (OverlayEvidence `elem` evidence && null overlay) $
-        Left "the evidence \"overlay\" needs an \"overlay\" file"
-    blueprints <- case KeyMap.lookup "blueprints" object of
-        Nothing -> pure []
-        Just (Array entries) -> mapM blueprintEntry (toList entries)
-        Just _ -> Left "blueprints is not a list"
-    forM_ (repeated (map (scriptText . fst) blueprints)) $ \script ->
-        Left ("the script " <> script <> " is given two blueprints")
-    pure (Manifest shapes evidence overlay blueprints)
+packageLine :: RuleSetPackage -> Text
+packageLine package =
+    identityLine package
+        <> ", vocabulary "
+        <> visible iri
+        <> " "
+        <> visible version
   where
-    path key = \case
-        String text | not (T.null text) -> Right (T.unpack text)
-        _ -> Left (key <> " is not a file name")
-    evidenceOf = \case
-        String name
-            | Just found <-
-                lookup name [(evidenceName e, e) | e <- [minBound ..]] ->
-                Right found
-            | otherwise -> Left ("unknown evidence " <> quoted name)
-        _ -> Left "an evidence name is not a string"
-    blueprintEntry = \case
-        Object entry -> do
-            onlyKeys ["script", "file"] entry
-            script <-
-                required "script" entry >>= \case
-                    String text
-                        | lowerHex 56 text
-                        , Just hash <- hashFromTextAsHex text ->
-                            Right (ScriptHash hash)
-                        | otherwise ->
-                            Left
-                                ( "the script "
-                                    <> quoted text
-                                    <> " is not a script hash of 56 lowercase hex digits"
-                                )
-                    _ -> Left "script is not a string"
-            file' <- required "file" entry >>= path "file"
-            pure (script, file')
-        _ -> Left "a blueprints entry is not an object"
+    (iri, version) = packageVocabulary package
 
-onlyKeys :: [Text] -> Object -> Either Text ()
-onlyKeys known object =
-    forM_ (map Key.toText (KeyMap.keys object)) $ \key ->
-        unless (key `elem` known) $ Left ("unknown key " <> quoted key)
-
-required :: Text -> Object -> Either Text Value
-required key =
-    maybe (Left ("missing key " <> quoted key)) Right
-        . KeyMap.lookup (Key.fromText key)
-
-json :: Value -> Text
-json = TE.decodeUtf8Lenient . BSL.toStrict . encode
-
-quoted :: Text -> Text
-quoted text = "\"" <> text <> "\""
-
-repeated :: [Text] -> Maybe Text
-repeated items =
-    case [item | item <- nub items, length (filter (== item) items) > 1] of
-        item : _ -> Just item
-        [] -> Nothing
-
--- | A key an object of the document holds more than once.
-duplicatedKey :: ByteString -> Maybe Text
-duplicatedKey bytes = either Just (const Nothing) (value (bsToTokens bytes))
-  where
-    value :: Tokens k e -> Either Text k
-    value = \case
-        TkLit _ k -> Right k
-        TkText _ k -> Right k
-        TkNumber _ k -> Right k
-        TkArrayOpen items -> array items
-        TkRecordOpen pairs -> record Set.empty pairs
-        TkErr _ -> malformed
-    array :: TkArray k e -> Either Text k
-    array = \case
-        TkItem item -> value item >>= array
-        TkArrayEnd k -> Right k
-        TkArrayErr _ -> malformed
-    record :: Set Key.Key -> TkRecord k e -> Either Text k
-    record seen = \case
-        TkPair key rest
-            | key `Set.member` seen -> Left (Key.toText key)
-            | otherwise ->
-                value rest >>= record (Set.insert key seen)
-        TkRecordEnd k -> Right k
-        TkRecordErr _ -> malformed
-    -- the document has been decoded already when this is reached
-    malformed = Left "malformed"
-
--- | The files of a rule set, read.
-data RuleSetSources = RuleSetSources
-    { sourcesFile :: FilePath
-    -- ^ the rule set file
-    , sourcesManifest :: Manifest
-    , sourcesShapes :: [(FilePath, ByteString)]
-    -- ^ the shape files, in name order
-    , sourcesOverlay :: Maybe (FilePath, ByteString)
-    , sourcesBlueprints :: [(ScriptHash, FilePath, ByteString)]
-    }
-
--- | A rule set every part of which can be applied.
-data RuleSet = RuleSet
-    { ruleShapes :: ShapeSet
-    , ruleEvidence :: [Evidence]
-    , ruleOverlay :: Overlay
-    , ruleBlueprints :: [(ScriptHash, Blueprint, Text)]
-    }
-
--- | The overlay, as the checker and as the view read it.
-data Overlay = Overlay
-    { overlayTriples :: [Triple]
-    , overlayEntities :: ByteString
-    , overlayScripts :: Set ScriptHash
-    }
-
-noOverlay :: Overlay
-noOverlay = Overlay [] BS.empty Set.empty
-
--- | Compile the shapes, the overlay and the blueprints.
-compileRuleSet :: RuleSetSources -> Either RuleSetRefusal RuleSet
-compileRuleSet sources = do
-    shapes <-
-        first
-            (RuleSetRefusal (sourcesFile sources) . renderRefusal)
-            (loadShapes defaultLimits (sourcesShapes sources))
-    overlay <-
-        maybe (pure noOverlay) compileOverlay (sourcesOverlay sources)
-    blueprints <-
-        forM (sourcesBlueprints sources) $ \(script, file, bytes) ->
-            case parseBlueprintJSON (BSL.fromStrict bytes) of
-                Left why ->
-                    Left
-                        ( RuleSetRefusal
-                            file
-                            ("not a CIP-57 blueprint: " <> T.pack why)
-                        )
-                Right blueprint ->
-                    pure
-                        ( script
-                        , blueprint
-                        , preambleTitle (blueprintPreamble blueprint)
-                        )
-    pure
-        RuleSet
-            { ruleShapes = shapes
-            , ruleEvidence = manifestEvidence (sourcesManifest sources)
-            , ruleOverlay = overlay
-            , ruleBlueprints = blueprints
-            }
-
-{- | The overlay must be in the subset the graph library reads as
-declarations of entities, and every statement of it is kept. Its blank
-identifier nodes become the identifiers the transaction graph uses, so
-that a rule can join the two.
+{- | The line @sign@ shows for the package it used: name, version and
+identity, whether or not the identity was pinned.
 -}
-compileOverlay
-    :: (FilePath, ByteString) -> Either RuleSetRefusal Overlay
-compileOverlay (file, bytes) = do
-    (imports, _) <-
-        first
-            (refuse . loadError)
-            (parseRulesTurtleImportsWithFile file bytes)
-    unless (null imports) . Left . refuse $
-        "owl:imports is not followed: " <> T.intercalate ", " imports
-    graph <-
-        first
-            (refuse . renderRefusal)
-            (readTurtleGraph defaultLimits file bytes)
-    let statements = graphTriples graph
-    identifiers <- first refuse (identifierNodes statements)
-    let rename = \case
-            Blank label ->
-                Map.findWithDefault
-                    (Blank ("overlay:" <> label))
-                    (Blank label)
-                    (Map.map fst identifiers)
-            term -> term
-        renamed =
-            [ Triple (rename s) p (rename o)
-            | Triple s p o <- statements
-            ]
-    pure
-        Overlay
-            { overlayTriples = renamed
-            , overlayEntities = entityDeclarations renamed
-            , overlayScripts =
-                Set.fromList
-                    [ ScriptHash hash
-                    | (_, (_, (leaf, hex))) <- Map.toList identifiers
-                    , leaf `elem` scriptLeaves
-                    , Just hash <- [hashFromTextAsHex hex]
-                    ]
-            }
-  where
-    refuse = RuleSetRefusal file
-    loadError = \case
-        ParserError _ line why ->
-            "line " <> T.pack (show line) <> ": " <> why
-        other -> T.pack (show other)
+identityLine :: RuleSetPackage -> Text
+identityLine package =
+    "rule set: "
+        <> visible (packageName package)
+        <> " "
+        <> visible (packageVersion package)
+        <> " "
+        <> renderPackageIdentity (packageId package)
 
-scriptLeaves :: [Text]
-scriptLeaves = ["PaymentScript", "StakeScript", "ScriptHash"]
-
-{- | Every identifier node of the statements: the term it becomes, with
-its leaf type and bytes. A value that is not the canonical lowercase hex
-of its leaf type would silently match nothing, so it is refused.
+{- | The one line that says a package directory was refused: the
+directory, then the file and the reason as the loader writes them.
 -}
-identifierNodes
-    :: [Triple] -> Either Text (Map Term (Term, (Text, Text)))
-identifierNodes statements =
-    fmap Map.fromList . forM nodes $ \node -> do
-        leaf <- literal node "leafType"
-        hex <- literal node "bytesHex"
-        unless (validBytes leaf hex) . Left $ case leaf of
-            "GovActionId" ->
-                "the GovActionId "
-                    <> quoted hex
-                    <> " is not a transaction id in lowercase hex, a colon and an index of 0 to 65535 without leading zeros"
-            "AssetClass" ->
-                "the AssetClass "
-                    <> quoted hex
-                    <> " is not a policy id and an asset name of at most 32 bytes, in lowercase hex"
-            _ ->
-                "the "
-                    <> leaf
-                    <> " bytes "
-                    <> quoted hex
-                    <> " are not the lowercase hex of that identifier"
-        pure
-            ( node
-            ,
-                ( Iri ("urn:cardano:id:" <> leaf <> ":" <> hex)
-                , (leaf, hex)
-                )
-            )
+packageRefusalLine :: FilePath -> PackageRefusal -> Text
+packageRefusalLine directory refusal =
+    "rule set refused: "
+        <> visible (T.pack directory)
+        <> ": "
+        <> renderPackageRefusal refusal
+
+{- | The scripts an overlay configures: every node the overlay declares
+as an identifier (@rdf:type cardano:Identifier@) whose leaf type is a
+script kind, with its hex bytes. The node may be blank, as the loader
+renames it, or named; a script hash that only appears in a statement is
+not configured.
+-}
+overlayScripts :: PackageOverlay -> Set ScriptHash
+overlayScripts overlay =
+    Set.fromList
+        [ ScriptHash hash
+        | node <- identifierNodes
+        , [leaf] <- [literals node "leafType"]
+        , leaf `elem` scriptLeaves
+        , [hex] <- [literals node "bytesHex"]
+        , Just hash <- [hashFromTextAsHex hex]
+        ]
   where
-    nodes =
+    statements = overlayTriples overlay
+    identifierNodes =
         [ s
         | Triple s p o <- statements
         , p == rdfType
         , o == Iri (cardano "Identifier")
         ]
-    literal node name =
-        case [ literalLexical found
-             | Triple s p (Lit found) <- statements
-             , s == node
-             , p == Iri (cardano name)
-             ] of
-            [value] -> Right value
-            _ ->
-                Left
-                    ( "an identifier does not have exactly one cardano:"
-                        <> name
-                    )
-    validBytes leaf hex
-        | leaf == "GovActionId" = govActionToken hex
-        | leaf == "AssetClass" =
-            even (T.length hex)
-                && T.length hex >= 56
-                && T.length hex <= 120
-                && T.all lowerHexDigit hex
-        | leaf `elem` credentialLeaves = lowerHex 56 hex
-        | otherwise = lowerHex 64 hex
-    credentialLeaves =
-        [ "PaymentKey"
-        , "PaymentScript"
-        , "StakeKey"
-        , "StakeScript"
-        , "ScriptHash"
-        , "Policy"
-        , "PoolId"
-        , "DRepKey"
-        , "DRepScript"
-        , "CommitteeColdKey"
-        , "CommitteeColdScript"
-        , "CommitteeHotKey"
-        , "CommitteeHotScript"
-        ]
+    -- two nodes the loader renamed to one identifier leave the literals
+    -- of each: they are the same value, which counts once
+    literals node name =
+        Set.toList . Set.fromList $
+            [ literalLexical found
+            | Triple s p (Lit found) <- statements
+            , s == node
+            , p == Iri (cardano name)
+            ]
+    cardano =
+        ( "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#" <>
+        )
 
-{- | The token the graph gives a governance action: the transaction id in
-lowercase hex, a colon, and the index in decimal.
--}
-govActionToken :: Text -> Bool
-govActionToken token = case T.splitOn ":" token of
-    [txid, index] -> lowerHex 64 txid && decimalIndex index
-    _ -> False
-  where
-    decimalIndex index =
-        not (T.null index)
-            && T.all (`elem` ['0' .. '9']) index
-            && (index == "0" || T.head index /= '0')
-            && T.length index <= 5
-            && T.foldl' (\n c -> n * 10 + fromEnum c - 48) 0 index <= 65535
-
-lowerHex :: Int -> Text -> Bool
-lowerHex size text = T.length text == size && T.all lowerHexDigit text
-
-lowerHexDigit :: Char -> Bool
-lowerHexDigit c = c `elem` ("0123456789abcdef" :: String)
-
-cardano :: Text -> Text
-cardano =
-    ( "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#" <>
-    )
-
-rdfsLabel :: Text
-rdfsLabel = "http://www.w3.org/2000/01/rdf-schema#label"
-
-{- | The entities of the overlay, written the way the asset-flow view
-reads them.
--}
-entityDeclarations :: [Triple] -> ByteString
-entityDeclarations statements =
-    TE.encodeUtf8 . T.unlines $
-        [ "<urn:overlay:entity:"
-            <> T.pack (show n)
-            <> "> a cardano:Entity ; rdfs:label \""
-            <> plain label
-            <> "\" ; cardano:hasIdentifier <"
-            <> identifier
-            <> "> ."
-        | (n, (entity, label)) <- zip [1 :: Int ..] labelled
-        , Iri identifier <- objects entity (cardano "hasIdentifier")
-        ]
-  where
-    labelled =
-        [ (s, literalLexical label)
-        | Triple s p o <- statements
-        , p == rdfType
-        , o == Iri (cardano "Entity")
-        , Lit label <- objects s rdfsLabel
-        ]
-    objects s p =
-        [o | Triple s' p' o <- statements, s' == s, p' == Iri p]
-    plain = T.filter (\c -> c /= '"' && c /= '\\') . visible
+scriptLeaves :: [Text]
+scriptLeaves = ["PaymentScript", "StakeScript", "ScriptHash"]
 
 -- * Applying a rule set
 
@@ -664,7 +310,7 @@ resolve is refused with the lines of the resolution, and a version 1
 bundle carries no inputs to resolve.
 -}
 evaluateBundle
-    :: RuleSet
+    :: RuleSetPackage
     -> Bundle
     -> Either BundleRulesRefusal [TransactionReport]
 evaluateBundle rules bundle = do
@@ -679,11 +325,11 @@ evaluateBundle rules bundle = do
     let problems =
             [ "rules refused: the profile requires resolved-inputs,"
                 <> " which a version 1 bundle does not carry"
-            | ResolvedInputs `elem` ruleEvidence rules
+            | ResolvedInputs `elem` packageEvidence rules
             , isNothing (bundleProducers bundle)
             ]
                 <> [ problem
-                   | TypedDatums `elem` ruleEvidence rules
+                   | TypedDatums `elem` packageEvidence rules
                    , (identity, txid, tx) <- decoded
                    , problem <-
                         datumProblems rules txid tx
@@ -721,7 +367,7 @@ evaluateBundle rules bundle = do
                     Right (bundleTxIdentity tx, txid, decodedTx)
 
 checkOne
-    :: RuleSet
+    :: RuleSetPackage
     -> Resolution
     -> (ByteString, Text, ConwayTx)
     -> Either Text TransactionReport
@@ -733,7 +379,7 @@ checkOne rules resolution (identity, txid, tx) =
         $ do
             emitted <-
                 graphOf
-                    (ruleBlueprints rules)
+                    (packageBlueprints rules)
                     (resolvedOutputs resolution identity)
                     (evidenceSources resolution identity)
                     tx
@@ -743,12 +389,9 @@ checkOne rules resolution (identity, txid, tx) =
                         defaultLimits
                         "transaction.ttl"
                         (serialize Turtle "tx" emitted)
-            let joined =
-                    graphFromList
-                        (graphTriples graph <> overlayTriples (ruleOverlay rules))
             report <-
                 first renderRefusal $
-                    validate defaultLimits (ruleShapes rules) joined
+                    validateWithPackage defaultLimits rules graph
             pure
                 ( TransactionReport
                     txid
@@ -944,7 +587,7 @@ paidOutputs tx =
 typed: it does not decode, it is not carried, or the transaction graph
 would leave some of the decoded value out.
 -}
-datumProblems :: RuleSet -> Text -> ConwayTx -> [Text]
+datumProblems :: RuleSetPackage -> Text -> ConwayTx -> [Text]
 datumProblems rules txid tx =
     [ "transaction "
         <> txid
@@ -994,15 +637,16 @@ datumProblems rules txid tx =
     decoded = decodedDatum rules
 
 -- | The scripts the rule set types the datums of.
-configuredScripts :: RuleSet -> Set ScriptHash
+configuredScripts :: RuleSetPackage -> Set ScriptHash
 configuredScripts rules =
-    overlayScripts (ruleOverlay rules)
-        <> Set.fromList [s | (s, _, _) <- ruleBlueprints rules]
+    foldMap overlayScripts (packageOverlay rules)
+        <> Set.fromList [s | (s, _, _) <- packageBlueprints rules]
 
 -- | Why the rules would not see a datum typed, or nothing when they would.
-decodedDatum :: RuleSet -> ScriptHash -> Data ConwayEra -> Maybe Text
+decodedDatum
+    :: RuleSetPackage -> ScriptHash -> Data ConwayEra -> Maybe Text
 decodedDatum rules script datum =
-    case decodeDatumForScriptHash (ruleBlueprints rules) script datum of
+    case decodeDatumForScriptHash (packageBlueprints rules) script datum of
         Decoded value _ -> unshown value
         NoBlueprintRegistered ->
             Just "no blueprint is registered for the datum of the script"
@@ -1018,7 +662,7 @@ witnesses is no part of the body and is not used, so an output that names
 a datum by hash has no datum to type.
 -}
 evidenceDatumProblems
-    :: RuleSet -> Text -> [EvidenceSource] -> [Text]
+    :: RuleSetPackage -> Text -> [EvidenceSource] -> [Text]
 evidenceDatumProblems rules txid sources =
     [ "transaction "
         <> txid
@@ -1081,7 +725,7 @@ input the bundle's resolution gives an output, and the names the rule
 set's overlay gives: or why they cannot be shown.
 -}
 assetFlowLines
-    :: Maybe RuleSet
+    :: Maybe RuleSetPackage
     -> Resolution
     -> BundleTransaction
     -> Either Text [Text]
@@ -1096,7 +740,7 @@ assetFlowLines rules resolution transaction = do
                 (resolvedOutputs resolution (bundleTxIdentity transaction))
     emitted <-
         graphOf
-            (maybe [] ruleBlueprints rules)
+            (maybe [] packageBlueprints rules)
             graphable
             []
             tx
@@ -1115,8 +759,8 @@ assetFlowLines rules resolution transaction = do
                         { graphOverlayTurtle =
                             maybe
                                 BS.empty
-                                (overlayEntities . ruleOverlay)
-                                rules
+                                overlayEntities
+                                (rules >>= packageOverlay)
                         }
     pure (map visible (T.lines (TE.decodeUtf8Lenient view)))
 

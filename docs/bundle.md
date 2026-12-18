@@ -231,7 +231,7 @@ that verifies against no body of the bundle is refused.
 ## Signing a bundle
 
 `cwt sign BUNDLE` signs every transaction of a bundle offline. In this
-order it reads the rule set, when one is configured (see [Rules](#rules)),
+order it reads the rule set package and its pinned identity, when one is configured (see [Rules](#rules)),
 reads and checks the bundle (the checks above), compares the network
 setting, when one is given, with the bundle's `networkMagic`, applies the
 rules, refuses the development passphrase variable on a public network (a valid
@@ -273,66 +273,132 @@ blake2b-224 hash of the verification key, as bech32 with the prefix
 ## Rules
 
 A signer keeps their own list of what a transaction must never do, and
-gives it to `cwt` as a rule set. From then on `cwt sign` signs the whole
-bundle only when every transaction keeps those rules; otherwise it says
-which transaction broke which rule, asks for no passphrase, reads no key
-and writes no witness. `cwt bundle check` reports the same without a key.
+gives it to `cwt` as a rule set package. From then on `cwt sign` signs the
+whole bundle only when every transaction keeps those rules; otherwise it
+says which transaction broke which rule, asks for no passphrase, reads no
+key and writes no witness. `cwt bundle check` reports the same without a
+key.
 
-The rule set is named by `--rules FILE`, by `CWT_RULES` (in a mounted
-command tree, the mount's own prefix), or by the `rules` key of the
-configuration file. Without one, no rule applies.
+The package is a directory, named by `--rules DIR`, by `CWT_RULES` (in a
+mounted command tree, the mount's own prefix), or by the `rules` key of the
+configuration file. Without one, no rule applies. `cwt` reads it only
+through the loader of
+[cardano-ledger-rdf](https://github.com/lambdasistemi/cardano-ledger-rdf);
+the format, its refusals and its identity are specified in
+[the rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/).
 
 ```mermaid
 flowchart TD
-    load["read the rule set"] -->|usable| checks["offline checks of the bundle"]
-    checks -->|pass| evidence["evidence the rule set requires"]
-    evidence -->|present| shapes["shapes on every transaction"]
+    load["read the rule set package"] -->|usable, identity as pinned| checks["offline checks of the bundle"]
+    checks -->|pass| evidence["evidence the package requires"]
+    evidence -->|present| shapes["rules on every transaction"]
     shapes -->|no violation| signer["open the signer"]
     signer -->|key in the bundle| witnesses["one witness per transaction"]
-    load -->|refused| stop["refused: no key read, no witness written"]
+    load -->|refused or another identity| stop["refused: no key read, no witness written"]
     checks -->|refused| stop
     evidence -->|refused| stop
     shapes -->|violation| stop
 ```
 
 That is the order of `cwt sign`; `cwt bundle check` stops after the
-shapes. A refusal ends `sign` with status 25 and `bundle check` with
-status 22.
+rules. A refusal ends `sign` with status 25 and `bundle check` with
+status 22, a refused package and an identity mismatch included.
 
-### The rule set file
+### The identity
 
-A JSON object. The paths in it are relative to the directory of the file.
+A package has an identity: `sha256:` and 64 lowercase hex digits, a digest
+of every file of the directory. A publisher announces it with the
+package. The signer pins it with `--rules-identity IDENTITY`, with
+`CWT_RULES_IDENTITY` (in a mounted command tree, the mount's own prefix), or
+with the `rules-identity` key of the configuration file, and `cwt` then
+uses the package only when the directory has exactly that identity. A pin
+with no package named is refused as a usage error, before anything is
+read.
+
+Whether or not an identity is pinned, `cwt` says which package it used:
+
+```text
+rule set: <name> <version> sha256:<64 hex digits>, vocabulary <iri> <version>
+```
+
+`bundle check` prints that line on standard error, whatever the bundle's
+outcome, once the package is read. `sign` prints it first among the lines it
+shows before it asks for the passphrase, without the vocabulary.
+
+A package that is refused, or that has another identity than the pin,
+gives one line on standard error, with the directory and the loader's
+reason, and nothing is read after it: not the bundle, not the key, not the
+passphrase. For a pin that does not match:
+
+```text
+rule set refused: <dir>: package root: identity mismatch: pinned <identity>, found <identity>
+```
+
+Changing any byte of the directory, a file the manifest does not name
+included, changes its identity.
+
+### The package
+
+A directory with a `rule-set.json` at its root. It is the format of
+cardano-ledger-rdf, linked above; this is a package with one rule, an
+overlay and a blueprint:
 
 ```json
 {
-    "version": 1,
-    "shapes": "shapes",
-    "overlay": "operator.ttl",
+    "format": 1,
+    "name": "operator-rules",
+    "version": "1.0.0",
+    "vocabulary": {
+        "iri": "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano/transactions",
+        "version": "0.1.0-phaseA"
+    },
+    "evidence": ["typed-datums"],
+    "overlay": "overlay/operator.ttl",
     "blueprints": [
         {
             "script": "07070707070707070707070707070707070707070707070707070707",
-            "file": "order.cip57.json"
+            "file": "blueprints/order.cip57.json"
         }
     ],
-    "evidence": ["overlay", "typed-datums"]
+    "rules": [
+        {
+            "file": "rules/payment-minimum.shacl.ttl",
+            "examples": {
+                "violating": [
+                    { "transaction": "examples/payment-minimum/violating.hex" }
+                ],
+                "satisfying": [
+                    { "transaction": "examples/payment-minimum/satisfying.hex" }
+                ]
+            }
+        }
+    ]
 }
 ```
 
 | key | value |
 |---|---|
-| `version` | the number `1` |
-| `shapes` | a directory; every `*.shacl.ttl` file in it is a rule file, and there must be at least one |
+| `format` | the number `1` |
+| `name`, `version` | what the package calls itself; `cwt` prints both |
+| `vocabulary` | the ontology the rules are written against and its version |
 | `evidence` | a list, possibly empty, of the evidence names below |
 | `overlay` | optional: a Turtle file naming what the signer watches, such as scripts by their hash |
 | `blueprints` | optional: a list of `script` (56 hex digits) and `file` (a CIP-57 blueprint) that types the datums of that script |
+| `rules` | at least one rule file, each with transactions it must flag and transactions it must not |
 
-A rule set that cannot be applied whole is refused, naming the file and
-what is wrong with it: a missing or unreadable file, an unknown or
-repeated key, version or evidence name, an empty shapes directory, a
+A package that cannot be applied whole is refused, naming the file and the
+reason: a missing, unreadable or linked file, a path leaving the package,
+an unknown or repeated key, an unsupported format or vocabulary, a
 construct outside the supported subset of SHACL-SPARQL, an overlay with
-`owl:imports` or with an identifier that is not in the form of its type:
-lowercase hex of the right length, and for a governance action
-`<transaction id>:<index>`. Nothing is skipped.
+`owl:imports` or with an identifier that is not in the form of its type.
+Nothing is skipped. The directory of an older rule set file (a `rules.json`
+that names a shapes directory) is not a package and is refused the same
+way.
+
+`cwt` does not run the examples. They are the publisher's evidence that
+each rule fires where it must and stays silent where it must not; a
+publisher checks them with the library before publishing, and the identity
+pins them with the rest of the directory.
 
 ### Shapes
 
@@ -343,7 +409,7 @@ The overlay's statements are part of that graph. This one refuses any
 output under 10 ada:
 
 ```turtle
---8<-- "test/fixtures/rules/shapes/payment-minimum.shacl.ttl"
+--8<-- "test/fixtures/rules/packages/payment-minimum/rules/payment-minimum.shacl.ttl"
 ```
 
 Each result names the transaction, the severity, the shape, the focus node
@@ -393,7 +459,7 @@ steps. Exhausting a limit refuses and names it.
 ### Bundles cannot carry rules
 
 Nothing in a bundle selects, adds or changes a rule or a requirement.
-Keys such as `rules`, `shapes`, `profile`, `evidence`, `overlay` or
+Keys such as `rules`, `rules-identity`, `shapes`, `profile`, `evidence`, `overlay` or
 `blueprints` in a bundle are unknown keys and are ignored: the bundle
 checks exactly as it would without them.
 
@@ -518,7 +584,7 @@ Two differences are deliberate.
 | `Cardano.Wallet.Tools.Ledger.Envelope` | the text envelopes of transactions and witnesses |
 | `Cardano.Wallet.Tools.Ledger.Bundle` | the types, the codec, the offline checks and their refusals |
 | `Cardano.Wallet.Tools.Ledger.Address` | the enterprise address of a verification key |
-| `Cardano.Wallet.Tools.Ledger.Rules` | the rule set and its application to a bundle |
+| `Cardano.Wallet.Tools.Ledger.Rules` | the rule set package a bundle is judged by, and its application |
 | `Cardano.Wallet.Tools.Ledger.SignBundle` | what a signer sees of a bundle, and the witnesses it signs |
 | `Cardano.Wallet.Tools.Ledger.Witness` | the ledger-typed detached witness and the assembly of a witnessed transaction |
 | `Cardano.Wallet.Tools.Ledger.Submit` | the needed keys, the pairing, the plan and its refusals |

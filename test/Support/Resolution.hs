@@ -170,7 +170,14 @@ import Support.Offline
     , skeyEnvelope
     , writeVaultOf
     )
-import Support.Rules (RuleSpec (..), byronAddress, noRules)
+import Support.Rules
+    ( RuleSpec (..)
+    , addRuleFile
+    , byronAddress
+    , noRules
+    , selfSwapRule
+    , sundaeBlueprint
+    )
 import Support.Vault (withTempDir)
 import Support.Wallet (Run)
 import System.Directory (listDirectory)
@@ -582,7 +589,7 @@ firstScriptHash file = do
 -- | The script hash the self-swap shape pins as the treasury.
 treasuryHash :: IO String
 treasuryHash =
-    firstScriptHash (fixtureRules </> "shapes" </> "self-swap.shacl.ttl")
+    firstScriptHash (fixtureRules </> selfSwapRule)
 
 {- | The hash of the validator the Sundae blueprint calls @order.spend@,
 read from the blueprint file itself.
@@ -591,7 +598,7 @@ orderScript :: IO String
 orderScript = do
     bytes <-
         BS.readFile
-            (fixtureRules </> "blueprints" </> "sundae-order-typed.cip57.json")
+            (fixtureRules </> sundaeBlueprint)
     case eitherDecodeStrict bytes of
         Right (Object top)
             | Just (Array validators) <- KeyMap.lookup "validators" top
@@ -656,14 +663,14 @@ datums.
 selfSwapRules :: String -> RuleSpec
 selfSwapRules script =
     noRules
-        { specShapes = ["shapes/self-swap.shacl.ttl"]
+        { specShapes = [selfSwapRule]
         , specEvidence = ["resolved-inputs", "typed-datums"]
         , specBlueprints =
-            [(script, "blueprints/sundae-order-typed.cip57.json")]
+            [(script, sundaeBlueprint)]
         }
 
-{- | A shape of the tests' own, written into the shapes directory of a rule
-set: it targets every node of the graph that has a transaction id, and each result of
+{- | A rule of the tests' own, added to a package written by
+'writeRuleSet': it targets every node of the graph that has a transaction id, and each result of
 its query is a violation carrying the message.
 -}
 writeProbe
@@ -686,8 +693,9 @@ writeProbeOn
     -> String
     -> IO ()
 writeProbeOn dir name target query =
-    writeFile
-        (dir </> "shapes" </> name <> ".shacl.ttl")
+    addRuleFile
+        dir
+        name
         ( unlines
             [ "@prefix sh: <http://www.w3.org/ns/shacl#> ."
             , "@prefix w: <https://example.test/rules/probe#> ."
