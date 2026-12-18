@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.2.0...v0.3.0) (2026-12-18)
+
+
+### Features
+
+* bundle v2 carries the transactions that produced the inputs ([1ce6689](https://github.com/lambdasistemi/cardano-wallet-tools/commit/1ce66898048bf0f258930d8e2a85bb8ad4a442b1))
+* bundle v2 carries the transactions that produced the inputs ([b3188dc](https://github.com/lambdasistemi/cardano-wallet-tools/commit/b3188dcd62f74a375cd3bc7a63e215156cb3f700))
+* cwt sign and cwt bundle check refuse transactions that break the signer's rules ([3edaaf6](https://github.com/lambdasistemi/cardano-wallet-tools/commit/3edaaf6fcae04b27bd36eaef04d2987ea34ae4a7))
+* cwt sign and cwt bundle check refuse transactions that break the signer's rules ([012a3ca](https://github.com/lambdasistemi/cardano-wallet-tools/commit/012a3ca78ad2f82ba9f0318371264f7c78d1b322))
+
 ## [0.2.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.1.0...v0.2.0) (2026-12-15)
 
 
