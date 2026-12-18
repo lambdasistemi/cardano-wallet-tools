@@ -44,6 +44,9 @@ pages =
     [ ("version", ["--version"])
     , ("overview", ["--help"])
     , ("seal", ["seal", "--help"])
+    , ("vault", ["vault", "--help"])
+    , ("vault-create", ["vault", "create", "--help"])
+    , ("vault-rekey", ["vault", "rekey", "--help"])
     , ("sign-tx", ["sign-tx", "--help"])
     , ("bundle", ["bundle", "--help"])
     , ("bundle-check", ["bundle", "check", "--help"])
@@ -127,6 +130,8 @@ commandPages = describe "per-command help" $ do
     let tree = walletParser defaultWalletMount
         leaves =
             [ ["seal"]
+            , ["vault", "create"]
+            , ["vault", "rekey"]
             , ["sign-tx"]
             , ["bundle", "check"]
             , ["create"]
@@ -226,6 +231,7 @@ substitute marker value = go
 commandNames :: [String]
 commandNames =
     [ "seal"
+    , "vault"
     , "sign-tx"
     , "bundle"
     , "create"

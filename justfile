@@ -75,6 +75,9 @@ help-snapshots:
     "$cwt" --version > test/fixtures/help/version.txt
     "$cwt" --help > test/fixtures/help/overview.txt
     "$cwt" seal --help > test/fixtures/help/seal.txt
+    "$cwt" vault --help > test/fixtures/help/vault.txt
+    "$cwt" vault create --help > test/fixtures/help/vault-create.txt
+    "$cwt" vault rekey --help > test/fixtures/help/vault-rekey.txt
     "$cwt" sign-tx --help > test/fixtures/help/sign-tx.txt
     "$cwt" bundle --help > test/fixtures/help/bundle.txt
     "$cwt" bundle check --help > test/fixtures/help/bundle-check.txt
@@ -82,6 +85,9 @@ help-snapshots:
     "$cwt" address --help > test/fixtures/help/address.txt
     "$cwt" sign --help > test/fixtures/help/sign.txt
     "$cwt" submit --help > test/fixtures/help/submit.txt
+    "$cwt" send --help > test/fixtures/help/send.txt
+    version=$("$cwt" --version | awk '{print $2}')
+    sed -i "s/$version/@VERSION@/g" test/fixtures/help/{overview,version}.txt
 
 # Regenerate the wallet documentation page from the tree
 wallet-docs:

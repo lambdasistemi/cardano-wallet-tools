@@ -120,6 +120,10 @@
               {
                 packages.cardano-wallet-tools.components.tests.spec.build-tools =
                   [ pkgs.age ];
+                # No FIDO2 example is pending or skipped: a pending or an
+                # empty selection fails the check.
+                packages.cardano-wallet-tools.components.tests.spec.testFlags =
+                  [ "--fail-on=empty,pending" ];
               }
             ];
             inputMap = {
@@ -130,6 +134,51 @@
           components = pkg.components;
           unitTests = components.tests.spec;
           cwt = components.exes.cwt;
+          fakeFido2Plugin = components.exes.cwt-fake-fido2-plugin;
+          # The FIDO2 vault runs the age plugin by name from the PATH, so
+          # the packaged cwt carries the real plugin as a runtime
+          # dependency, after the user's own PATH.
+          cwtWithPlugin = pkgs.symlinkJoin {
+            name = "cwt";
+            paths = [ cwtStamped ];
+            nativeBuildInputs = [ pkgs.makeWrapper ];
+            postBuild = ''
+              wrapProgram $out/bin/cwt \
+                --suffix PATH : ${lib.makeBinPath [ pkgs.age-plugin-fido2-hmac ]}
+            '';
+            meta.mainProgram = "cwt";
+          };
+          # The packaged cwt finds the real plugin with nothing else on the
+          # PATH, and the unpackaged one does not (control). A recipient the
+          # fake plugin made is syntactically a fido2-hmac recipient and is
+          # rejected by the real plugin, so no authenticator is involved.
+          pluginRuntimeCheck = pkgs.runCommand "cwt-finds-the-fido2-plugin" {
+            nativeBuildInputs = [ fakeFido2Plugin ];
+          } ''
+            set -euo pipefail
+            export HOME="$TMPDIR"
+            key=5820$(printf '01%.0s' $(seq 32))
+            printf '{"type":"PaymentSigningKeyShelley_ed25519","description":"","cborHex":"%s"}' "$key" > key.skey
+            made=$(cwt-fake-fido2-plugin --keygen fido2-hmac probe)
+            read -r recipient <<< "$made"
+            probe() {
+              set +e
+              env -i PATH=${pkgs.coreutils}/bin "$1" vault create --fido2 \
+                --signing-key key.skey --recipient "$recipient" --out "$2" 2> "$2.err"
+              status=$?
+              set -e
+              cat "$2.err"
+              test "$status" -ne 0
+            }
+            probe ${cwtWithPlugin}/bin/cwt packaged
+            if grep -q "plugin not found" packaged.err; then
+              echo "the packaged cwt did not find the real plugin"; exit 1
+            fi
+            probe ${cwt}/bin/cwt bare
+            grep -q "plugin not found on the PATH: age-plugin-fido2-hmac" bare.err
+            test ! -e packaged -a ! -e bare
+            touch $out
+          '';
           hostExample = components.exes.wallet-host-example;
           # test setup of the devnet acceptance, not a product program
           mintToken = components.exes.devnet-mint-token;
@@ -152,7 +201,7 @@
           # the command-line specs run the executable the package builds.
           unitTestsApp = pkgs.writeShellApplication {
             name = "unit-tests";
-            runtimeInputs = [ pkgs.age cwt hostExample ];
+            runtimeInputs = [ pkgs.age fakeFido2Plugin cwt hostExample ];
             text = ''exec ${unitTests}/bin/spec "$@"'';
           };
           # The devnet acceptance of `cwt submit` and `cwt send`: Singular's
@@ -220,7 +269,7 @@
           packages = {
             default = components.library;
             unit-tests = unitTests;
-            cwt = cwtStamped;
+            cwt = cwtWithPlugin;
             wallet-host-example = hostExample;
           } // onLinux {
             devnet-acceptance = devnetAcceptance;
@@ -236,6 +285,7 @@
           };
           checks = {
             unit = pkg.checks.spec;
+            plugin-runtime = pluginRuntimeCheck;
             cwt-version = pkgs.runCommand "cwt-version" { } ''
               expected="cwt ${release}-commit-${revision}"
               # a failed invocation is a failed check, whatever it printed
@@ -268,7 +318,7 @@
             };
             cwt = {
               type = "app";
-              program = "${cwtStamped}/bin/cwt";
+              program = "${cwtWithPlugin}/bin/cwt";
             };
           } // onLinux {
             devnet-acceptance = {

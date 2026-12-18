@@ -19,6 +19,7 @@ Available settings:
 
 Available commands:
   seal      Encrypt a signing key into an age scrypt vault
+  vault     Manage FIDO2 signing key vaults
   sign-tx   Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
   bundle    Inspect bundles of unsigned transactions
   create    Make a new signing key in a new age vault and print its address
@@ -70,16 +71,109 @@ Example:
 cwt seal --signing-key payment.skey --out payment.age
 ```
 
+## `cwt vault`
+
+```text
+Usage: cwt vault COMMAND
+
+Manage FIDO2 signing key vaults
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+Available commands:
+  create   Seal a signing key to FIDO2 authenticators
+  rekey    Write a new vault for a new set of authenticators
+
+```
+
+## `cwt vault create`
+
+```text
+Usage: cwt vault create --fido2 --recipient RECIPIENT [--recipient RECIPIENT] --signing-key FILE --out FILE
+
+Seal a signing key to FIDO2 authenticators
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Encrypt for FIDO2 authenticators
+  switch: --fido2
+
+  An age1fido2-hmac1… recipient (repeat for several)
+  option: --recipient RECIPIENT
+
+  An age1fido2-hmac1… recipient (repeat for several)
+  option: --recipient RECIPIENT
+
+  Plaintext signing key to seal
+  option: --signing-key FILE
+
+  Vault file to create; it must not exist
+  option: --out FILE
+  example: payment.age
+
+```
+
+Example:
+
+```sh
+cwt vault create --fido2 --recipient RECIPIENT --signing-key payment.skey --out payment.vault
+```
+
+## `cwt vault rekey`
+
+```text
+Usage: cwt vault rekey --vault FILE --fido2-identity FILE --recipient RECIPIENT [--recipient RECIPIENT] --out FILE
+
+Write a new vault for a new set of authenticators
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  FIDO2 vault to read without changing it
+  option: --vault FILE
+
+  Age identity file for the fido2-hmac plugin
+  option: --fido2-identity FILE
+
+  An age1fido2-hmac1… recipient (repeat for several)
+  option: --recipient RECIPIENT
+
+  An age1fido2-hmac1… recipient (repeat for several)
+  option: --recipient RECIPIENT
+
+  Vault file to create; it must not exist
+  option: --out FILE
+  example: payment.age
+
+```
+
+Example:
+
+```sh
+cwt vault rekey --vault payment.vault --fido2-identity identity.txt --recipient RECIPIENT --out renewed.vault
+```
+
 ## `cwt sign-tx`
 
 ```text
-Usage: cwt sign-tx [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE]
+Usage: cwt sign-tx [--fido2-vault FILE --fido2-identity FILE | --signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE]
 
 Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
 
 Available settings:
   Show this help text
   switch: -h|--help
+
+  FIDO2 signing key vault
+  option: --fido2-vault FILE
+
+  Age identity file for the fido2-hmac plugin
+  option: --fido2-identity FILE
 
   Age vault holding the signing key
   option: --signing-key-vault FILE
@@ -507,7 +601,7 @@ cwt send --to 'addr_test1... 5 ada' --signing-key-vault payment.age --koios-url 
 |---|---|
 | 0 | the command did what it was asked |
 | 1 | the command line could not be read: opt-env-conf's own message on standard error, nothing done |
-| 20 | seal refused: no vault was created |
+| 20 | seal or vault operation refused: no vault was created |
 | 21 | sign-tx refused: no signed transaction was written |
 | 22 | bundle check refused: the file or the rule set could not be read, or a check or a rule failed; one line per failure on standard error |
 | 23 | create refused: no vault was made |

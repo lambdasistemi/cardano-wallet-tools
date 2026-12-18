@@ -1,10 +1,16 @@
-Usage: cwt sign-tx [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE]
+Usage: cwt sign-tx [--fido2-vault FILE --fido2-identity FILE | --signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE]
 
 Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
 
 Available settings:
   Show this help text
   switch: -h|--help
+
+  FIDO2 signing key vault
+  option: --fido2-vault FILE
+
+  Age identity file for the fido2-hmac plugin
+  option: --fido2-identity FILE
 
   Age vault holding the signing key
   option: --signing-key-vault FILE

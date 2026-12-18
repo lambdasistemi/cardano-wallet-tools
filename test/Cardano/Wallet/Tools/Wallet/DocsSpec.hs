@@ -79,6 +79,8 @@ spec = describe "Cardano.Wallet.Tools.Wallet.Docs: the documentation page" $ do
                 examples = walletExamples prefix
             map fst examples
                 `shouldMatchList` [ ["seal"]
+                                  , ["vault", "create"]
+                                  , ["vault", "rekey"]
                                   , ["sign-tx"]
                                   , ["bundle", "check"]
                                   , ["create"]

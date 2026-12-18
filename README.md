@@ -62,6 +62,40 @@ brew install lambdasistemi/tap/cwt
 curl -L -O https://github.com/lambdasistemi/cardano-wallet-tools/releases/download/v<version>/cwt-<version>-x86_64-linux.AppImage
 ```
 
+## FIDO2 vault
+
+A signing key can be sealed to one or more FIDO2 authenticators instead of
+a passphrase. The vault is a standard age file whose recipients are
+`age1fido2-hmac1…` keys, wrapped by the `age-plugin-fido2-hmac` plugin:
+the Nix app and `nix build .#cwt` include the plugin. For standalone
+release binaries, install the plugin on `PATH`.
+
+Run `age-plugin-fido2-hmac -g` for each authenticator. Choose **yes** to
+require a PIN for decryption and **no** for a separate identity. Use the
+printed `age1fido2-hmac1…` recipient and run
+`age-plugin-fido2-hmac -m > identity.txt` to write the plugin's generic
+identity. Enter the PIN at the terminal and touch the key when prompted.
+
+```bash
+# seal a key to two authenticators (repeat --recipient for each)
+cwt vault create --fido2 \
+  --recipient age1fido2-hmac1… --recipient age1fido2-hmac1… \
+  --signing-key payment.skey --out payment.vault
+
+# sign with whichever one is at hand; use the generic identity
+cwt sign-tx --fido2-vault payment.vault --fido2-identity identity.txt \
+  < tx.cbor.hex > signed.cbor.hex
+
+# lost one? open with a surviving identity, seal to the new set
+cwt vault rekey --vault payment.vault --fido2-identity identity.txt \
+  --recipient age1fido2-hmac1… --recipient age1fido2-hmac1… \
+  --out renewed.vault
+```
+
+The output file must not exist and is written with mode 0600. `rekey`
+never changes the old vault. Stock `age -d -i identity.txt payment.vault`
+opens the same file.
+
 ## Development
 
 Everything runs inside the Nix dev shell:

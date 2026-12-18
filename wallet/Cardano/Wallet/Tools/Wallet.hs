@@ -65,6 +65,7 @@ module Cardano.Wallet.Tools.Wallet
     , runWallet
     ) where
 
+import Cardano.Wallet.Tools.Cli.Fido2
 import Cardano.Wallet.Tools.Cli.Vault
     ( SigningKeySource (..)
     , VaultSealOptions
@@ -75,7 +76,8 @@ import Cardano.Wallet.Tools.Ledger.Cli.Bundle
     ( CheckPassed (..)
     )
 import Cardano.Wallet.Tools.Sign
-    ( attachWitnesses
+    ( Signer
+    , attachWitnesses
     , signTxBody
     , transactionBodyBytes
     )
@@ -100,6 +102,7 @@ import Cardano.Wallet.Tools.Wallet.Command.Create
     , createParser
     , runCreate
     )
+import Cardano.Wallet.Tools.Wallet.Command.Fido2
 import Cardano.Wallet.Tools.Wallet.Command.Seal (sealParser)
 import Cardano.Wallet.Tools.Wallet.Command.Send
     ( SendOptions (..)
@@ -187,6 +190,9 @@ walletSummary =
 -- | One constructor per command; only 'walletParser' builds one.
 data WalletCommand
     = Seal VaultSealOptions
+    | VaultCreate VaultCreateOptions
+    | VaultRekey VaultRekeyOptions
+    | SignFido2 Fido2KeySource
     | SignTx SigningKeySource
     | BundleCheck BundleCheckCommand
     | Create CreateOptions
@@ -206,9 +212,25 @@ walletParser mount =
                 "Encrypt a signing key into an age scrypt vault"
                 (Seal <$> sealParser)
             , command
+                "vault"
+                "Manage FIDO2 signing key vaults"
+                ( commands
+                    [ command
+                        "create"
+                        "Seal a signing key to FIDO2 authenticators"
+                        (VaultCreate <$> vaultCreateParser)
+                    , command
+                        "rekey"
+                        "Write a new vault for a new set of authenticators"
+                        (VaultRekey <$> vaultRekeyParser)
+                    ]
+                )
+            , command
                 "sign-tx"
                 "Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout"
-                (SignTx <$> signingKeySourceParser)
+                ( (SignFido2 <$> fido2KeySourceParser)
+                    <|> (SignTx <$> signingKeySourceParser)
+                )
             , command
                 "bundle"
                 "Inspect bundles of unsigned transactions"
@@ -252,7 +274,7 @@ exitStatuses =
         ( 1
         , "the command line could not be read: opt-env-conf's own message on standard error, nothing done"
         )
-    , (sealRefused, "seal refused: no vault was created")
+    , (sealRefused, "seal or vault operation refused: no vault was created")
     ,
         ( signTxRefused
         , "sign-tx refused: no signed transaction was written"
@@ -294,6 +316,15 @@ runWallet mount backend = \case
         runVaultSeal options >>= \case
             Right () -> pure ExitSuccess
             Left refusal -> refuse sealRefused (T.unpack refusal)
+    VaultCreate options -> vaultResult (runVaultCreate terminalPluginUi options)
+    VaultRekey options -> vaultResult (runVaultRekey terminalPluginUi options)
+    SignFido2 source ->
+        runExceptT
+            ( ExceptT
+                (first T.unpack <$> loadSignerFromFido2 terminalPluginUi source)
+                >>= signStdin
+            )
+            >>= either (refuse signTxRefused) (const (pure ExitSuccess))
     SignTx source ->
         runExceptT (signTransaction (mountInvocation mount) source) >>= \case
             Right () -> pure ExitSuccess
@@ -328,6 +359,9 @@ runWallet mount backend = \case
             backend
             options
   where
+    vaultResult action =
+        action
+            >>= either (refuse sealRefused . T.unpack) (const (pure ExitSuccess))
     refuse status message =
         hPutStrLn stderr (mountInvocation mount <> ": " <> message)
             >> pure (ExitFailure status)
@@ -340,6 +374,10 @@ signTransaction label source = do
     liftIO
         ( hPutStrLn stderr (label <> ": signing with " <> describeSigner used)
         )
+    signStdin signer
+
+signStdin :: Signer IO -> ExceptT String IO ()
+signStdin signer = do
     hex <- liftIO BS.getContents
     txBytes <-
         except . first ("invalid CBOR hex: " <>) $
@@ -416,6 +454,20 @@ walletExamples invocation =
         ,
             [ invocation
                 <> " seal --signing-key payment.skey --out payment.age"
+            ]
+        )
+    ,
+        ( ["vault", "create"]
+        ,
+            [ invocation
+                <> " vault create --fido2 --recipient RECIPIENT --signing-key payment.skey --out payment.vault"
+            ]
+        )
+    ,
+        ( ["vault", "rekey"]
+        ,
+            [ invocation
+                <> " vault rekey --vault payment.vault --fido2-identity identity.txt --recipient RECIPIENT --out renewed.vault"
             ]
         )
     ,
