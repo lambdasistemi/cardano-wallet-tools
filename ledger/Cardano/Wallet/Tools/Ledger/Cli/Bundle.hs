@@ -17,6 +17,7 @@ module Cardano.Wallet.Tools.Ledger.Cli.Bundle
     , CheckPassed (..)
     ) where
 
+import Cardano.Tx.RuleSet (RuleSetPackage)
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , bundleRefusals
@@ -24,8 +25,7 @@ import Cardano.Wallet.Tools.Ledger.Bundle
     , renderBundleRefusal
     )
 import Cardano.Wallet.Tools.Ledger.Rules
-    ( RuleSet
-    , evaluateBundle
+    ( evaluateBundle
     , renderBundleRulesRefusal
     , renderTransactionReport
     )
@@ -61,7 +61,7 @@ runBundleCheck options =
 checks when one is given.
 -}
 runBundleCheckWith
-    :: Maybe RuleSet
+    :: Maybe RuleSetPackage
     -> BundleCheckOptions
     -> IO (Either [String] CheckPassed)
 runBundleCheckWith rules (BundleCheckOptions path) = do

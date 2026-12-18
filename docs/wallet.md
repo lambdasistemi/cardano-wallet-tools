@@ -132,7 +132,7 @@ Available commands:
 ## `cwt bundle check`
 
 ```text
-Usage: cwt bundle check FILE [--rules FILE]
+Usage: cwt bundle check FILE [--rules DIR] [--rules-identity IDENTITY]
 
 Run the offline checks and the rules of a bundle file: no network, no key
 
@@ -147,11 +147,18 @@ Available settings:
     bundle: # or null
       <string>
 
-  Rule set every transaction of the bundle must satisfy (a JSON file naming SHACL shapes)
-  option: --rules FILE
-  env: CWT_RULES FILE
+  Rule set package every transaction of the bundle must satisfy (a directory)
+  option: --rules DIR
+  env: CWT_RULES DIR
   config:
     rules: # or null
+      <string>
+
+  Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused
+  option: --rules-identity IDENTITY
+  env: CWT_RULES_IDENTITY IDENTITY
+  config:
+    rules-identity: # or null
       <string>
 
 ```
@@ -160,7 +167,10 @@ Example:
 
 ```sh
 cwt bundle check bundle.json
+cwt bundle check bundle.json --rules operator-rules
 ```
+
+The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error names the package that was read, as `rule set: <name> <version> <identity>, vocabulary <iri> <version>`. `cwt` does not run the examples of a package.
 
 ## `cwt create`
 
@@ -262,7 +272,7 @@ cwt address --signing-key-vault alice.age --network-magic 42
 ## `cwt sign`
 
 ```text
-Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--rules FILE]
+Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--rules DIR] [--rules-identity IDENTITY]
 
 Sign the transactions of a bundle offline into detached witness files
 
@@ -315,11 +325,18 @@ Available settings:
     network-magic: # or null
       <integer>
 
-  Rule set every transaction of the bundle must satisfy (a JSON file naming SHACL shapes)
-  option: --rules FILE
-  env: CWT_RULES FILE
+  Rule set package every transaction of the bundle must satisfy (a directory)
+  option: --rules DIR
+  env: CWT_RULES DIR
   config:
     rules: # or null
+      <string>
+
+  Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused
+  option: --rules-identity IDENTITY
+  env: CWT_RULES_IDENTITY IDENTITY
+  config:
+    rules-identity: # or null
       <string>
 
 ```
@@ -328,10 +345,12 @@ Example:
 
 ```sh
 cwt sign bundle.json --signing-key-vault alice.age --out witnesses
-cwt sign bundle.json --rules rules.json --signing-key-vault alice.age
+cwt sign bundle.json --rules operator-rules --rules-identity sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 --signing-key-vault alice.age
 ```
 
 If another program replaces a witness file while `sign` is rolling back after a failure, the replacement may be removed: the file is checked to be the one this command wrote just before it is removed, and not at the instant of removal.
+
+The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with `rule set: <name> <version> <identity>`.
 
 ## `cwt submit`
 
@@ -509,7 +528,7 @@ cwt send --to 'addr_test1... 5 ada' --signing-key-vault payment.age --koios-url 
 | 1 | the command line could not be read: opt-env-conf's own message on standard error, nothing done |
 | 20 | seal refused: no vault was created |
 | 21 | sign-tx refused: no signed transaction was written |
-| 22 | bundle check refused: the file or the rule set could not be read, or a check or a rule failed; one line per failure on standard error |
+| 22 | bundle check refused: the file could not be read, the rule set package was refused or has another identity than the one pinned, or a check or a rule failed; one line per failure on standard error |
 | 23 | create refused: no vault was made |
 | 24 | address refused: no address was printed |
 | 25 | sign refused: no witness file was written, or the witness files that standard error names were written and could not be removed |

@@ -34,7 +34,10 @@ module Cardano.Wallet.Tools.Wallet.Settings
     , witnessDirectory
 
       -- * Rules
-    , rulesFile
+    , RuleSetting (..)
+    , rulesDirectory
+    , rulesIdentity
+    , rulesSetting
 
       -- * The chain
     , providerSettingsParser
@@ -44,6 +47,11 @@ module Cardano.Wallet.Tools.Wallet.Settings
     ) where
 
 import Autodocodec (HasCodec (..), JSONCodec, bimapCodec)
+import Cardano.Tx.RuleSet
+    ( PackageIdentity
+    , parsePackageIdentity
+    , renderPackageIdentity
+    )
 import Cardano.Wallet.Tools.Cli.Vault (SigningKeySource (..))
 import Cardano.Wallet.Tools.Vault.Passphrase (PassphraseSource (..))
 import Cardano.Wallet.Tools.Vault.Payload (IdentitySelector (..))
@@ -53,6 +61,7 @@ import Cardano.Wallet.Tools.Wallet.Passphrase
     ( PassphraseChoice (..)
     )
 import Crypto.Age.Scrypt (WorkFactor (..), mkWorkFactor)
+import Data.Bifunctor (first)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Word (Word32)
@@ -274,22 +283,75 @@ workFactorSetting =
 capNumber :: Integer
 capNumber = let WorkFactor cap = vaultWorkFactorCap in fromIntegral cap
 
-{- | @--rules FILE@: the signer's rule set, read by @sign@ and
+{- | The rule set package a command applies: its directory, and the
+identity the signer pinned for it, when one is pinned.
+-}
+data RuleSetting = RuleSetting
+    { ruleSetDirectory :: FilePath
+    -- ^ the package directory
+    , ruleSetPin :: Maybe PackageIdentity
+    -- ^ the identity the package must have
+    }
+    deriving stock (Eq, Show)
+
+{- | @--rules DIR@: the rule set package, read by @sign@ and
 @bundle check@. Without one no rule applies.
 -}
-rulesFile :: Parser (Maybe FilePath)
-rulesFile =
+rulesDirectory :: Parser (Maybe FilePath)
+rulesDirectory =
     optional $
         setting
             [ option
             , long "rules"
             , reader str
-            , metavar "FILE"
+            , metavar "DIR"
             , env "RULES"
             , conf "rules"
             , help
-                "Rule set every transaction of the bundle must satisfy (a JSON file naming SHACL shapes)"
+                "Rule set package every transaction of the bundle must satisfy (a directory)"
             ]
+
+{- | @--rules-identity IDENTITY@: the identity the rule set package must
+have, as the publisher announced it: @sha256:@ and 64 lowercase hex digits.
+-}
+rulesIdentity :: Parser (Maybe PackageIdentity)
+rulesIdentity =
+    optional $
+        setting
+            [ option
+            , long "rules-identity"
+            , reader (eitherReader identity)
+            , metavar "IDENTITY"
+            , env "RULES_IDENTITY"
+            , confWith "rules-identity" identityCodec
+            , help
+                "Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused"
+            ]
+  where
+    identity text =
+        first
+            (\why -> "rules-identity: " <> T.unpack why)
+            (parsePackageIdentity (T.pack text))
+    identityCodec =
+        bimapCodec
+            (first T.unpack . parsePackageIdentity)
+            renderPackageIdentity
+            (codec :: JSONCodec T.Text)
+
+{- | The rule set package of a command: the directory, with the identity
+pinned for it. An identity with no directory is a refusal of the command
+line.
+-}
+rulesSetting :: Parser (Maybe RuleSetting)
+rulesSetting =
+    checkMapEither pinned ((,) <$> rulesDirectory <*> rulesIdentity)
+  where
+    pinned = \case
+        (Nothing, Just _) ->
+            Left
+                "rules-identity is set and there is no rule set package to pin: name one with --rules, CWT_RULES or rules"
+        (directory, identity) ->
+            Right (flip RuleSetting identity <$> directory)
 
 -- | The bundle file @bundle check@ reads.
 bundleFile :: Parser FilePath

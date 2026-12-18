@@ -15,17 +15,24 @@ import Cardano.Wallet.Tools.Ledger.Cli.Bundle
     , CheckPassed
     , runBundleCheckWith
     )
-import Cardano.Wallet.Tools.Wallet.RuleSet (loadRuleSet)
-import Cardano.Wallet.Tools.Wallet.Settings (bundleFile, rulesFile)
+import Cardano.Wallet.Tools.Ledger.Rules (packageLine)
+import Cardano.Wallet.Tools.Wallet.RulePackage (loadRules)
+import Cardano.Wallet.Tools.Wallet.Settings
+    ( RuleSetting
+    , bundleFile
+    , rulesSetting
+    )
 import Data.Text qualified as T
+import Data.Text.IO qualified as TIO
 import OptEnvConf (Parser)
+import System.IO (stderr)
 
 -- | What @bundle check@ was asked to do.
 data BundleCheckCommand = BundleCheckCommand
     { checkOptions :: BundleCheckOptions
     -- ^ the bundle to check
-    , checkRules :: Maybe FilePath
-    -- ^ the rule set its transactions must satisfy
+    , checkRules :: Maybe RuleSetting
+    -- ^ the rule set package its transactions must satisfy, and its pin
     }
     deriving stock (Eq, Show)
 
@@ -33,13 +40,18 @@ data BundleCheckCommand = BundleCheckCommand
 bundleCheckParser :: Parser BundleCheckCommand
 bundleCheckParser =
     (BundleCheckCommand . BundleCheckOptions <$> bundleFile)
-        <*> rulesFile
+        <*> rulesSetting
 
--- | Read the rule set, if any, then check the bundle.
+{- | Read the rule set package, if any, then check the bundle. The
+package that was read is named on standard error, whatever the bundle's
+outcome; a package that is refused is the one line of its refusal and
+the bundle is not read.
+-}
 runBundleCheckCommand
     :: BundleCheckCommand -> IO (Either [String] CheckPassed)
-runBundleCheckCommand command = do
-    loaded <- traverse loadRuleSet (checkRules command)
-    case sequence loaded of
+runBundleCheckCommand command =
+    loadRules (checkRules command) >>= \case
         Left refusal -> pure (Left [T.unpack refusal])
-        Right rules -> runBundleCheckWith rules (checkOptions command)
+        Right package -> do
+            mapM_ (TIO.hPutStrLn stderr . packageLine) package
+            runBundleCheckWith package (checkOptions command)

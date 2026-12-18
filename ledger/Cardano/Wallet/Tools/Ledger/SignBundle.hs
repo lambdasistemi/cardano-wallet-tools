@@ -32,6 +32,7 @@ import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Core (eraProtVerHigh)
 import Cardano.Ledger.Mary.Value (MaryValue (..), MultiAsset (..))
+import Cardano.Tx.RuleSet (RuleSetPackage)
 import Cardano.Wallet.Tools.Ledger.Address
     ( addressText
     , keyHashOfVerificationKey
@@ -53,9 +54,9 @@ import Cardano.Wallet.Tools.Ledger.Resolution
     , resolveBundle
     )
 import Cardano.Wallet.Tools.Ledger.Rules
-    ( RuleSet
-    , assetFlowLines
+    ( assetFlowLines
     , byronInputLines
+    , identityLine
     )
 import Cardano.Wallet.Tools.Sign
     ( DetachedWitness (..)
@@ -98,13 +99,16 @@ renderSignRefusal = \case
     SignNoVerificationKey -> "the signer gave no verification key"
 
 {- | The lines a signer reads before asking for the passphrase, on
-standard error: for each transaction in order, its identity, its fee and
+standard error: the rule set package that is applied, when there is one; then, for each
+transaction in order, its identity, its fee and
 each output as the decoded body pays it, then its asset-flow rows, named
 by the rule set's overlay when there is one. When the rows cannot be
 rendered, one line says why.
 -}
-signerView :: Maybe RuleSet -> Bundle -> [Text]
-signerView rules bundle = concat (zipWith one [1 :: Int ..] transactions)
+signerView :: Maybe RuleSetPackage -> Bundle -> [Text]
+signerView rules bundle =
+    foldMap (pure . identityLine) rules
+        <> concat (zipWith one [1 :: Int ..] transactions)
   where
     transactions = toList (bundleTransactions bundle)
     total = length transactions

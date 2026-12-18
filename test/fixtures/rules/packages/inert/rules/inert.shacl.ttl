@@ -1,0 +1,20 @@
+# A rule no signing test trips: it fires on a transaction whose fee is
+# exactly one lovelace, which no fixture pays. A rule set needs a rule,
+# and this one is for the tests that need a rule set that stays quiet.
+@prefix sh:    <http://www.w3.org/ns/shacl#> .
+@prefix inert: <https://example.test/rules/inert#> .
+
+inert:one-lovelace-fee
+    a sh:NodeShape ;
+    sh:targetSubjectsOf <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#hasFee> ;
+    sh:severity sh:Violation ;
+    sh:sparql [
+        sh:message "A fee of one lovelace on {$this}." ;
+        sh:select """
+            PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+            SELECT $this WHERE {
+                $this cardano:hasFee ?fee .
+                FILTER (?fee = 1)
+            }
+        """ ;
+    ] .

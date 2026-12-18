@@ -1,4 +1,4 @@
-Usage: cwt bundle check FILE [--rules FILE]
+Usage: cwt bundle check FILE [--rules DIR] [--rules-identity IDENTITY]
 
 Run the offline checks and the rules of a bundle file: no network, no key
 
@@ -13,10 +13,17 @@ Available settings:
     bundle: # or null
       <string>
 
-  Rule set every transaction of the bundle must satisfy (a JSON file naming SHACL shapes)
-  option: --rules FILE
-  env: CWT_RULES FILE
+  Rule set package every transaction of the bundle must satisfy (a directory)
+  option: --rules DIR
+  env: CWT_RULES DIR
   config:
     rules: # or null
+      <string>
+
+  Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused
+  option: --rules-identity IDENTITY
+  env: CWT_RULES_IDENTITY IDENTITY
+  config:
+    rules-identity: # or null
       <string>
 

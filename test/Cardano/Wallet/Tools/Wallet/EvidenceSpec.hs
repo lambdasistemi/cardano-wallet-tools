@@ -37,6 +37,10 @@ import Support.Rules
     , inlineDatum
     , messageFragments
     , noRules
+    , packagePass
+    , packagePassOf
+    , quietPass
+    , selfSwapRule
     , withDatumWitness
     , writeRuleSet
     )
@@ -106,7 +110,7 @@ selfSwap treasury order =
             $ withBundle (bundleJson [firing] entries)
             $ \stage -> do
                 set <- writeRuleSet (stageDir stage </> "set") rules
-                fragments <- messageFragments "shapes/self-swap.shacl.ttl"
+                fragments <- messageFragments selfSwapRule
                 fragments `shouldSatisfy` (not . null)
                 check <- checkStage (Just set) stage
                 runExit check `shouldBe` ExitFailure 22
@@ -125,7 +129,7 @@ selfSwap treasury order =
             $ \stage -> do
                 set <- writeRuleSet (stageDir stage </> "set") rules
                 check <- checkStage (Just set) stage
-                (runExit check, runErr check) `shouldBe` (ExitSuccess, "")
+                packagePassOf set check
                 sign <- signStage (Just set) (vaultArgs stage) stage
                 runExit sign `shouldBe` ExitSuccess
                 signedWitnesses stage
@@ -148,7 +152,7 @@ selfSwap treasury order =
                 withBundle (bundleJson [notTreasury] [honestEntry other]) $ \stage -> do
                     set <- writeRuleSet (stageDir stage </> "set") rules
                     check <- checkStage (Just set) stage
-                    (runExit check, runErr check) `shouldBe` (ExitSuccess, "")
+                    packagePassOf set check
 
 -- | The three positions each carry their resolved output into the graph.
 positions :: String -> Spec
@@ -196,7 +200,7 @@ positions treasury =
                     runExit fired `shouldBe` ExitFailure 22
                     runErr fired `shouldSatisfy` isInfixOf (probeMessage probe)
                     quiet <- run' plain
-                    (runExit quiet, runErr quiet) `shouldBe` (ExitSuccess, "")
+                    packagePass quiet
   where
     funded = produces 17 [keyOutput 4_000_000]
 
@@ -218,7 +222,7 @@ referencedOnly treasury =
                     checkStage (Just set) stage
         it "the probe is silent when the treasury output is not referenced" $ do
             run <- run' (targetOf (spendsOnly [outRef producer 0]) [])
-            (runExit run, runErr run) `shouldBe` (ExitSuccess, "")
+            packagePass run
         it
             "the same probe fires when the treasury output is the one referenced (the control)"
             $ do
@@ -262,7 +266,7 @@ producersAreEvidence =
             $ withProbes (bundleJson [spender] [honestEntry marked])
             $ \stage set -> do
                 check <- checkStage (Just set) stage
-                (runExit check, runErr check) `shouldBe` (ExitSuccess, "")
+                packagePassOf set check
                 sign <- signStage (Just set) (vaultArgs stage) stage
                 runExit sign `shouldBe` ExitSuccess
                 signedWitnesses stage
@@ -290,7 +294,7 @@ typedEvidence order =
                 scriptOutputAt (hexBytes order) 5_000_000 & datumTxOutL .~ datum
         it "accepts a resolved output whose inline datum the blueprint types" $ do
             run <- run' (produces 31 [orderOutput order (orderDatum elsewhere)])
-            (runExit run, runErr run) `shouldBe` (ExitSuccess, "")
+            packagePass run
         it
             "refuses a resolved output whose inline datum the blueprint does not decode"
             $ do
@@ -395,7 +399,7 @@ byronEvidence order =
             withBundle (bundleJson [firing] [honestEntry producer]) $ \stage -> do
                 set <-
                     writeRuleSet (stageDir stage </> "set") (selfSwapRules order)
-                fragments <- messageFragments "shapes/self-swap.shacl.ttl"
+                fragments <- messageFragments selfSwapRule
                 check <- checkStage (Just set) stage
                 runExit check `shouldBe` ExitFailure 22
                 lines (runErr check)
@@ -404,7 +408,7 @@ byronEvidence order =
                 set <-
                     writeRuleSet (stageDir stage </> "set") (selfSwapRules order)
                 check <- checkStage (Just set) stage
-                (runExit check, runErr check) `shouldBe` (ExitSuccess, "")
+                packagePassOf set check
                 sign <- signStage (Just set) (vaultArgs stage) stage
                 runExit sign `shouldBe` ExitSuccess
                 signedWitnesses stage
@@ -568,7 +572,7 @@ byronReferenced order =
                 $ withBundle (bundleJson [target] entries)
                 $ \stage -> do
                     check <- checkStage Nothing stage
-                    (runExit check, runErr check) `shouldBe` (ExitSuccess, "")
+                    quietPass check
                     runOut check `shouldSatisfy` isPrefixOf "ok: "
                     sign <- signStage Nothing (vaultArgs stage) stage
                     runExit sign `shouldBe` ExitSuccess
@@ -600,7 +604,7 @@ byronReferenced order =
                 $ withBundle (bundleJson [target] [honestEntry byron])
                 $ \stage -> do
                     check <- checkStage Nothing stage
-                    (runExit check, runErr check) `shouldBe` (ExitSuccess, "")
+                    quietPass check
                     sign <- signStage Nothing (vaultArgs stage) stage
                     runExit sign `shouldBe` ExitSuccess
                     let shown = lines (runErr sign)
@@ -646,7 +650,7 @@ byronReferenced order =
                         withBundle (bundleJson [passing] [honestEntry producer]) $ \stage -> do
                             set <- writeRuleSet (stageDir stage </> "set") (selfSwapRules order)
                             check <- checkStage (Just set) stage
-                            (runExit check, runErr check) `shouldBe` (ExitSuccess, "")
+                            packagePassOf set check
                             sign <- signStage (Just set) (vaultArgs stage) stage
                             runExit sign `shouldBe` ExitSuccess
                             signedWitnesses stage
@@ -654,7 +658,7 @@ byronReferenced order =
                 it "without rules, check and sign succeed" $
                     withBundle (bundleJson [passing] [honestEntry producer]) $ \stage -> do
                         check <- checkStage Nothing stage
-                        (runExit check, runErr check) `shouldBe` (ExitSuccess, "")
+                        quietPass check
                         sign <- signStage Nothing (vaultArgs stage) stage
                         runExit sign `shouldBe` ExitSuccess
                         signedWitnesses stage

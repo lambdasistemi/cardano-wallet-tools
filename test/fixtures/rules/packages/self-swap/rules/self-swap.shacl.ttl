@@ -79,3 +79,57 @@
             }
         """ ;
     ] .
+
+# The same invariant, read from resolved inputs.
+#
+# A rule set package judges one transaction graph, so the producer
+# transaction of a spent output is not in it: the input carries the
+# output it spends (cardano:resolvedTo) and the shape above, which
+# joins the producer transaction, has nothing to join. This shape
+# scopes to operator-issued orders by the spent output itself: the
+# enclosing transaction spends an output held at the
+# network_compliance script.
+
+<https://lambdasistemi.github.io/cardano-ledger-rdf/shapes/2026-05-amaru-treasury/self-swap-resolved-inputs>
+    a sh:NodeShape ;
+    rdfs:label "Amaru Treasury May 2026 — self-swap invariant, from resolved inputs" ;
+    sh:targetSubjectsOf tx:OrderDatum_destination ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "Operator-issued Sundae OrderDatum {?this} has destination payment credential {?value}, which is not the network_compliance script hash (32201dc1e82708364c6c42a53f89f675314bb9ad5da2734aa10baa0d)." ;
+        sh:severity sh:Violation ;
+        sh:prefixes <https://lambdasistemi.github.io/cardano-ledger-rdf/shapes/2026-05-amaru-treasury/prefixes> ;
+        sh:select """
+            PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+            PREFIX tx: <https://lambdasistemi.github.io/cardano-rdf/fixtures/tx#>
+            SELECT $this ?value
+            WHERE {
+                # Anchor: enclosing tx that emits this OrderDatum at one
+                # of its outputs.
+                ?enclosingTx a cardano:Transaction ;
+                             cardano:hasOutput ?out .
+                ?out cardano:hasDatum $this .
+
+                # Scope to operator-issued orders: the enclosing tx
+                # spends an output held at the network_compliance script.
+                ?enclosingTx cardano:hasInput ?in .
+                ?in cardano:resolvedTo ?spent .
+                ?spent cardano:atAddress ?spentAddr .
+                ?spentAddr cardano:hasPaymentCredential ?spentPc .
+                ?spentPc cardano:hasIdentifier ?spentIdent .
+                ?spentIdent cardano:bytesHex
+                    "32201dc1e82708364c6c42a53f89f675314bb9ad5da2734aa10baa0d" .
+
+                # Destination payment credential.
+                $this tx:OrderDatum_destination ?dest .
+                ?dest tx:_0_address ?destAddr .
+                ?destAddr tx:_0_payment_credential ?destPc .
+                ?destPc tx:_0_field0 ?destIdent .
+                ?destIdent cardano:bytesHex ?value .
+
+                # Violation: destination != network_compliance.
+                FILTER (?value !=
+                    "32201dc1e82708364c6c42a53f89f675314bb9ad5da2734aa10baa0d")
+            }
+        """ ;
+    ] .

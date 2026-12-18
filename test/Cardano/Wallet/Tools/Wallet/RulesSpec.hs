@@ -27,114 +27,20 @@ import Data.Aeson (Value (..), object, toJSON, (.=))
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString qualified as BS
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sort)
+import Data.List (isInfixOf, isPrefixOf, sort)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text qualified as T
 import Support.Ledger
 import Support.Offline
+import Support.RuleRuns
 import Support.Rules
-import Support.Vault (withTempDir)
 import Support.Wallet
 import System.Directory
-    ( createDirectory
-    , createDirectoryIfMissing
-    , listDirectory
-    , removeFile
+    ( removeFile
     )
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
-import System.Posix.Files (setFileMode)
 import Test.Hspec
-
--- | A directory with a bundle of the transactions and a vault of its key.
-withStage :: [ConwayTx] -> (FilePath -> IO a) -> IO a
-withStage txs action = withTempDir "rules" $ \dir -> do
-    writeBundle dir txs
-    writeVaultOf (dir </> "fixed.age") fixedKey
-    BS.writeFile (dir </> "fixed.skey") (skeyEnvelope fixedKey)
-    action dir
-
-writeBundle :: FilePath -> [ConwayTx] -> IO ()
-writeBundle dir =
-    BS.writeFile (dir </> "bundle.json") . encodeBundle . bundleOf
-
--- | Three transactions, the last one breaking the payment rule.
-lastBreaks :: [ConwayTx]
-lastBreaks = [paying 1 20_000_000, paying 2 30_000_000, paying 3 5_000_000]
-
--- | Three transactions that keep the payment rule.
-allKeep :: [ConwayTx]
-allKeep = [paying 1 20_000_000, paying 2 30_000_000, paying 3 40_000_000]
-
-vaultArgs :: FilePath -> [String]
-vaultArgs dir =
-    ["--signing-key-vault", dir </> "fixed.age", "--passphrase-fd", "3"]
-
-keyFileArgs :: FilePath -> [String]
-keyFileArgs dir = ["--signing-key", dir </> "fixed.skey"]
-
--- | @cwt sign@ on the stage, with a passphrase on descriptor 3.
-signWith
-    :: [(String, String)] -> FilePath -> [String] -> [String] -> IO Run
-signWith environment dir signer extra = do
-    secret <- passphraseFile dir secretText
-    cwtWith
-        environment
-        secret
-        (["sign", dir </> "bundle.json"] <> signer <> extra)
-
--- | @cwt sign@ with the vault, the rule set in the environment.
-signRules :: FilePath -> FilePath -> IO Run
-signRules rules dir = signWith [("CWT_RULES", rules)] dir (vaultArgs dir) []
-
-checkRules :: FilePath -> FilePath -> IO Run
-checkRules rules dir =
-    viaCwtEnv
-        [("CWT_RULES", rules)]
-        ["bundle", "check", dir </> "bundle.json"]
-
-viaCwtEnv :: [(String, String)] -> [String] -> IO Run
-viaCwtEnv environment args = invokeEnv Cwt environment args ""
-
-witnesses :: FilePath -> IO [FilePath]
-witnesses dir = filter (".witness" `isSuffixOf`) <$> listDirectory dir
-
--- | A refusal of @sign@: status 25, nothing printed, no witness.
-refusedToSign :: FilePath -> Run -> Expectation
-refusedToSign dir run = do
-    runExit run `shouldBe` ExitFailure 25
-    runOut run `shouldBe` ""
-    witnesses dir `shouldReturn` []
-
-refusedByCheck :: Run -> Expectation
-refusedByCheck run = do
-    runExit run `shouldBe` ExitFailure 22
-    runOut run `shouldBe` ""
-
-signed :: FilePath -> Int -> Run -> Expectation
-signed dir count run = do
-    (runExit run, runErr run)
-        `shouldSatisfy` (\(e, _) -> e == ExitSuccess)
-    length (lines (runOut run)) `shouldBe` count
-    length <$> witnesses dir `shouldReturn` count
-
--- | The lines of a run's standard error that carry every piece.
-linesWith :: [String] -> Run -> [String]
-linesWith pieces run =
-    filter
-        (\line -> all (`isInfixOf` line) pieces)
-        (lines (runErr run))
-
--- | The lines of a signer's view of the transaction with that identity.
-viewOf :: ConwayTx -> Run -> [String]
-viewOf tx run =
-    case dropWhile (not . isHeader) (lines (runErr run)) of
-        header : rest -> header : takeWhile ("  " `isPrefixOf`) rest
-        [] -> []
-  where
-    isHeader line =
-        "transaction " `isPrefixOf` line
-            && hexOf (identityOf tx) `isInfixOf` line
 
 spec :: Spec
 spec =
@@ -146,6 +52,7 @@ spec =
             sameInCheck
             resolvedInputs
             typedDatums
+            configuredScripts
             refusedRuleSets
             bounded
             withoutRules
@@ -165,8 +72,8 @@ lastViolation =
                     it ("on the " <> label <> " path, with no witness for any") $
                         withStage lastBreaks $ \dir -> do
                             rules <- writeRuleSet (dir </> "set") paymentRules
-                            message <- messageFragments "shapes/payment-minimum.shacl.ttl"
-                            shape <- shapeIri "shapes/payment-minimum.shacl.ttl"
+                            message <- messageFragments paymentMinimumRule
+                            shape <- shapeIri paymentMinimumRule
                             run <-
                                 signWith [("CWT_RULES", rules)] dir (signer dir) []
                             refusedToSign dir run
@@ -190,7 +97,7 @@ lastViolation =
                     ]
                 $ \dir -> do
                     rules <- writeRuleSet (dir </> "set") paymentRules
-                    message <- messageFragments "shapes/payment-minimum.shacl.ttl"
+                    message <- messageFragments paymentMinimumRule
                     run <- signRules rules dir
                     refusedToSign dir run
                     let count tx =
@@ -214,7 +121,7 @@ lastViolation =
                     rules <-
                         writeRuleSet
                             (dir </> "set")
-                            noRules{specShapes = ["notices/notices.shacl.ttl"]}
+                            noRules{specShapes = [noticesRule]}
                     run <- signRules rules dir
                     signed dir 3 run
                     linesWith ["warning notice:"] run
@@ -232,11 +139,11 @@ lastViolation =
                         writeRuleSet
                             (dir </> "set")
                             noRules
-                                { specShapes = ["destination/frozen-destination.shacl.ttl"]
+                                { specShapes = [frozenDestinationRule]
                                 , specEvidence = ["overlay"]
-                                , specOverlay = Just "overlay/operator.ttl"
+                                , specOverlay = Just operatorOverlay
                                 }
-                    message <- messageFragments "destination/frozen-destination.shacl.ttl"
+                    message <- messageFragments frozenDestinationRule
                     run <- signRules rules dir
                     refusedToSign dir run
                     linesWith
@@ -246,8 +153,9 @@ lastViolation =
             it "keeps a result on one line, whatever its message holds" $
                 withStage allKeep $ \dir -> do
                     rules <- writeRuleSet (dir </> "set") noRules
-                    writeFile
-                        (dir </> "set" </> "shapes" </> "escape.shacl.ttl")
+                    addRuleFile
+                        (dir </> "set")
+                        "escape"
                         ( unlines
                             [ "@prefix sh: <http://www.w3.org/ns/shacl#> ."
                             , "@prefix w: <https://example.test/rules/escape#> ."
@@ -395,8 +303,7 @@ sameInCheck =
             withStage allKeep $ \dir -> do
                 rules <- writeRuleSet (dir </> "set") paymentRules
                 check <- checkRules rules dir
-                runExit check `shouldBe` ExitSuccess
-                runErr check `shouldBe` ""
+                packagePassOf rules check
                 runOut check `shouldSatisfy` isPrefixOf "ok: transactions=3 "
 
 resolvedInputs :: Spec
@@ -423,14 +330,14 @@ typedRules :: RuleSpec
 typedRules =
     paymentRules
         { specEvidence = ["typed-datums"]
-        , specBlueprints = [(orderScriptHash, "blueprints/order.cip57.json")]
+        , specBlueprints = [(orderScriptHash, orderBlueprint)]
         }
 
 overlayOnly :: RuleSpec
 overlayOnly =
     paymentRules
         { specEvidence = ["typed-datums"]
-        , specOverlay = Just "overlay/operator.ttl"
+        , specOverlay = Just operatorOverlay
         }
 
 typedDatums :: Spec
@@ -465,13 +372,13 @@ typedDatums =
                     )
                 ,
                     ( "a datum holding a list"
-                    , blueprintRules "blueprints/order-list.cip57.json"
+                    , blueprintRules orderListBlueprint
                     , atScript 1 (inline listOrder)
                     , "holds a list"
                     )
                 ,
                     ( "a datum that is not a constructor"
-                    , blueprintRules "blueprints/bare.cip57.json"
+                    , blueprintRules bareBlueprint
                     , atScript 1 (inline badOrder)
                     , "not a constructor"
                     )
@@ -556,8 +463,9 @@ typedDatums =
                     [withDatumWitness goodOrder (atScript 1 (hashed goodOrder))]
                 $ \dir -> do
                     rules <- writeRuleSet (dir </> "set") typedRules
-                    writeFile
-                        (dir </> "set" </> "shapes" </> "amount.shacl.ttl")
+                    addRuleFile
+                        (dir </> "set")
+                        "amount"
                         amountShape
                     run <- signRules rules dir
                     refusedToSign dir run
@@ -595,265 +503,6 @@ typedDatums =
                     <> " ?amount . FILTER (?amount > 10) }\" ] ."
                 ]
 
--- | A rule set made faulty by the action, and what the refusal must name.
-data Fault = Fault
-    { faultName :: String
-    , faultSpec :: RuleSpec
-    , faultBreak :: FilePath -> IO ()
-    -- ^ after the rule set is written under the directory
-    , faultNames :: [String]
-    }
-
-fault :: String -> (FilePath -> IO ()) -> [String] -> Fault
-fault name = Fault name paymentRules
-
--- | Overwrite a file of the rule set.
-overwrite :: FilePath -> String -> FilePath -> IO ()
-overwrite file content dir = writeFile (dir </> file) content
-
-manifest :: [(String, String)] -> String
-manifest entries =
-    "{" <> commas [show k <> ": " <> v | (k, v) <- entries] <> "}"
-  where
-    commas = foldr1 (\a b -> a <> ", " <> b)
-
-basic :: [(String, String)]
-basic = [("version", "1"), ("shapes", "\"shapes\""), ("evidence", "[]")]
-
-faults :: [Fault]
-faults =
-    [ fault
-        "a rule set file that is not there"
-        (removeFile . (</> "rules.json"))
-        ["rules.json", "cannot read", "does not exist"]
-    , fault
-        "a rule set file that cannot be read"
-        (\dir -> setFileMode (dir </> "rules.json") 0)
-        ["rules.json", "cannot read", "permission denied"]
-    , fault
-        "a rule set file that is not JSON"
-        (overwrite "rules.json" "nonsense")
-        ["rules.json", "not valid JSON"]
-    , fault
-        "an unknown key"
-        (overwrite "rules.json" (manifest (basic <> [("shape", "\"x\"")])))
-        ["rules.json", "unknown key \"shape\""]
-    , fault
-        "a key given twice"
-        ( overwrite
-            "rules.json"
-            (manifest (basic <> [("evidence", "[\"resolved-inputs\"]")]))
-        )
-        ["rules.json", "the key \"evidence\" is given twice"]
-    , fault
-        "an unknown version"
-        ( overwrite
-            "rules.json"
-            ( manifest
-                [("version", "2"), ("shapes", "\"shapes\""), ("evidence", "[]")]
-            )
-        )
-        ["rules.json", "version 2 is not supported"]
-    , fault
-        "an unknown evidence name"
-        ( overwrite
-            "rules.json"
-            ( manifest
-                [ ("version", "1")
-                , ("shapes", "\"shapes\"")
-                , ("evidence", "[\"resolved-input\"]")
-                ]
-            )
-        )
-        ["rules.json", "unknown evidence \"resolved-input\""]
-    , -- the overlay is there, so only the repetition can refuse
-      Fault
-        "an evidence name given twice"
-        overlayOnly
-        ( overwrite
-            "rules.json"
-            ( manifest
-                [ ("version", "1")
-                , ("shapes", "\"shapes\"")
-                , ("evidence", "[\"overlay\", \"overlay\"]")
-                , ("overlay", "\"operator.ttl\"")
-                ]
-            )
-        )
-        ["rules.json", "the evidence \"overlay\" is given twice"]
-    , fault
-        "a missing key"
-        ( overwrite
-            "rules.json"
-            (manifest [("version", "1"), ("evidence", "[]")])
-        )
-        ["rules.json", "missing key \"shapes\""]
-    , fault
-        "overlay evidence without an overlay file"
-        ( overwrite
-            "rules.json"
-            ( manifest
-                [ ("version", "1")
-                , ("shapes", "\"shapes\"")
-                , ("evidence", "[\"overlay\"]")
-                ]
-            )
-        )
-        ["rules.json", "needs an \"overlay\" file"]
-    , fault
-        "a shapes directory that is not there"
-        ( overwrite
-            "rules.json"
-            ( manifest
-                [("version", "1"), ("shapes", "\"nowhere\""), ("evidence", "[]")]
-            )
-        )
-        ["nowhere", "cannot read", "does not exist"]
-    , fault
-        "a shapes directory with no shape file"
-        (removeFile . (</> "shapes" </> "payment-minimum.shacl.ttl"))
-        ["set/shapes", "no *.shacl.ttl file"]
-    , fault
-        "a shape file that cannot be read"
-        (\dir -> createDirectory (dir </> "shapes" </> "blocked.shacl.ttl"))
-        ["blocked.shacl.ttl", "cannot read"]
-    , fault
-        "a shape file that is not Turtle"
-        (overwrite ("shapes" </> "broken.shacl.ttl") "this is not turtle")
-        ["broken.shacl.ttl:1:"]
-    , Fault
-        "an overlay that is not there"
-        overlayOnly
-        (removeFile . (</> "operator.ttl"))
-        ["operator.ttl", "cannot read", "does not exist"]
-    , Fault
-        "an unsupported construct in the overlay"
-        overlayOnly
-        ( overwrite
-            "operator.ttl"
-            "@prefix : <https://example.test/o#> .\n:a :b [ :c :d ] .\n"
-        )
-        ["operator.ttl", "blank-node property lists", "not supported"]
-    , Fault
-        "an overlay that imports another file"
-        overlayOnly
-        ( overwrite
-            "operator.ttl"
-            "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n<https://example.test/o> owl:imports <other.ttl> .\n"
-        )
-        ["operator.ttl", "owl:imports is not followed", "other.ttl"]
-    , Fault
-        "a script hash in the overlay that is not hex"
-        overlayOnly
-        ( overwrite
-            "operator.ttl"
-            "@prefix cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n@prefix : <https://example.test/o#> .\n:s a cardano:Entity ; rdfs:label \"s\" ; cardano:hasIdentifier _:i .\n_:i a cardano:Identifier ; cardano:leafType \"PaymentScript\" ; cardano:bytesHex \"zz\" .\n"
-        )
-        ["operator.ttl", "\"zz\" are not the lowercase hex"]
-    , Fault
-        "a governance action identifier that is not a transaction id and an index"
-        overlayOnly
-        (overwrite "operator.ttl" (identifierOverlay "GovActionId" "zz"))
-        ["operator.ttl", "the GovActionId \"zz\" is not a transaction id"]
-    , Fault
-        "a governance action identifier whose index is missing"
-        overlayOnly
-        ( overwrite
-            "operator.ttl"
-            (identifierOverlay "GovActionId" (txid <> ":"))
-        )
-        [ "operator.ttl"
-        , "the GovActionId \"" <> txid <> ":\" is not a transaction id"
-        ]
-    , Fault
-        "a governance action identifier whose index is written with a leading zero"
-        overlayOnly
-        ( overwrite
-            "operator.ttl"
-            (identifierOverlay "GovActionId" (txid <> ":01"))
-        )
-        [ "operator.ttl"
-        , "the GovActionId \"" <> txid <> ":01\" is not a transaction id"
-        ]
-    , Fault
-        "a governance action identifier whose index is out of range"
-        overlayOnly
-        ( overwrite
-            "operator.ttl"
-            (identifierOverlay "GovActionId" (txid <> ":65536"))
-        )
-        [ "operator.ttl"
-        , "the GovActionId \"" <> txid <> ":65536\" is not a transaction id"
-        ]
-    , Fault
-        "a governance action identifier whose index is not a number"
-        overlayOnly
-        ( overwrite
-            "operator.ttl"
-            (identifierOverlay "GovActionId" (txid <> ":x"))
-        )
-        [ "operator.ttl"
-        , "the GovActionId \"" <> txid <> ":x\" is not a transaction id"
-        ]
-    , Fault
-        "an asset class longer than a policy and a 32 byte name"
-        overlayOnly
-        ( overwrite
-            "operator.ttl"
-            (identifierOverlay "AssetClass" (replicate 122 'a'))
-        )
-        [ "operator.ttl"
-        , "the AssetClass \""
-            <> replicate 122 'a'
-            <> "\" is not a policy id and an asset name"
-        ]
-    , Fault
-        "a blueprint that is not there"
-        typedRules
-        (removeFile . (</> "order.cip57.json"))
-        ["order.cip57.json", "cannot read", "does not exist"]
-    , Fault
-        "a blueprint that is not CIP-57 JSON"
-        typedRules
-        (overwrite "order.cip57.json" "{}")
-        ["order.cip57.json", "not a CIP-57 blueprint"]
-    , Fault
-        "a blueprint script that is not a script hash"
-        typedRules{specBlueprints = [("zz", "blueprints/order.cip57.json")]}
-        (const (pure ()))
-        ["rules.json", "\"zz\" is not a script hash"]
-    , Fault
-        "a script given two blueprints"
-        typedRules
-            { specBlueprints =
-                replicate 2 (orderScriptHash, "blueprints/order.cip57.json")
-            }
-        (const (pure ()))
-        ["rules.json", orderScriptHash <> " is given two blueprints"]
-    , Fault
-        "an unknown key in a blueprint entry"
-        typedRules
-        ( overwrite
-            "rules.json"
-            ( manifest
-                ( basic
-                    <> [
-                           ( "blueprints"
-                           , "[{\"script\": "
-                                <> show orderScriptHash
-                                <> ", \"file\": \"order.cip57.json\", \"title\": \"x\"}]"
-                           )
-                       ]
-                )
-            )
-        )
-        ["rules.json", "unknown key \"title\""]
-    ]
-
--- | An overlay with one entity holding one identifier.
-identifierOverlay :: String -> String -> String
-identifierOverlay leaf bytes = identifiersOverlay [(leaf, bytes)]
-
 -- | An overlay with one entity for each identifier given.
 identifiersOverlay :: [(String, String)] -> String
 identifiersOverlay identifiers =
@@ -879,6 +528,98 @@ identifiersOverlay identifiers =
                 | (n, (leaf, bytes)) <- zip [1 :: Int ..] identifiers
                 ]
 
+{- | The scripts an overlay configures are the nodes it declares as
+identifiers of a script kind, whatever the form of the node; a script hash
+that a statement only mentions configures nothing. With @typed-datums@
+and no blueprint, a datum at a configured script is refused and a datum at
+any other script is not.
+-}
+configuredScripts :: Spec
+configuredScripts =
+    describe
+        "typed-datums sees the scripts an overlay declares as identifiers, in every form"
+        $ do
+            let prefixes =
+                    [ "@prefix cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#> ."
+                    , "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> ."
+                    , "@prefix op: <https://example.test/operator#> ."
+                    ]
+                -- an entity the overlay parser accepts: its identifier is blank
+                holder =
+                    [ "op:holder a cardano:Entity ; rdfs:label \"holder\" ;"
+                    , "    cardano:hasIdentifier _:holder_key ."
+                    , "_:holder_key a cardano:Identifier ;"
+                    , "    cardano:leafType \"PaymentKey\" ;"
+                    , "    cardano:bytesHex \"" <> replicate 56 'a' <> "\" ."
+                    ]
+                script node =
+                    [ node <> " a cardano:Identifier ;"
+                    , "    cardano:leafType \"PaymentScript\" ;"
+                    , "    cardano:bytesHex \"" <> orderScriptHash <> "\" ."
+                    ]
+                overlays =
+                    [
+                        ( "a blank identifier"
+                        , [ "op:order-script a cardano:Entity ; rdfs:label \"order script\" ;"
+                          , "    cardano:hasIdentifier _:order_script_id ."
+                          ]
+                            <> script "_:order_script_id"
+                        , True
+                        )
+                    ,
+                        ( "two blank identifiers declaring one script"
+                        , holder <> script "_:first" <> script "_:second"
+                        , True
+                        )
+                    ,
+                        ( "a blank and a named identifier declaring one script"
+                        , holder <> script "_:blank" <> script "op:order_script_id"
+                        , True
+                        )
+                    ,
+                        ( "a named identifier"
+                        , holder <> script "op:order_script_id"
+                        , True
+                        )
+                    ,
+                        ( "a script hash only mentioned by a statement"
+                        , holder
+                            <> [ "op:holder rdfs:seeAlso <urn:cardano:id:PaymentScript:"
+                                    <> orderScriptHash
+                                    <> "> ."
+                               ]
+                        , False
+                        )
+                    ]
+                tx = atScript 1 (inlineDatum goodOrder)
+            forM_ overlays $ \(label, overlay, configured) ->
+                it
+                    ( "with "
+                        <> label
+                        <> ", a datum no blueprint types is "
+                        <> (if configured then "refused" else "signed")
+                    )
+                    $ withStage [paying 2 20_000_000, tx]
+                    $ \dir -> do
+                        file <- writeRuleSet (dir </> "set") overlayOnly
+                        writeFile
+                            (file </> "overlay" </> "operator.ttl")
+                            (unlines (prefixes <> overlay))
+                        sign <- signRules file dir
+                        check <- checkRules file dir
+                        if configured
+                            then do
+                                refusedToSign dir sign
+                                refusedByCheck check
+                                forM_ [sign, check] $ \run ->
+                                    linesWith
+                                        [hexOf (identityOf tx), orderScriptHash, "no blueprint is registered"]
+                                        run
+                                        `shouldSatisfy` (not . null)
+                            else do
+                                signed dir 2 sign
+                                packagePassOf file check
+
 -- | A transaction id: 64 lowercase hex digits.
 txid :: String
 txid = replicate 64 'a'
@@ -892,26 +633,12 @@ refusedRuleSets =
             it "loads an overlay whose identifiers are well formed" $
                 withStage allKeep $ \dir -> do
                     rules <- writeRuleSet (dir </> "set") overlayOnly
-                    appendFile (dir </> "set" </> "operator.ttl") $
+                    appendFile (dir </> "set" </> "overlay" </> "operator.ttl") $
                         identifiersOverlay
                             [ ("GovActionId", txid <> ":65535")
                             , ("AssetClass", replicate 120 'a')
                             ]
                     signRules rules dir >>= signed dir 3
-            forM_ faults $ \f ->
-                it (faultName f) $
-                    withStage allKeep $ \dir -> do
-                        createDirectoryIfMissing True (dir </> "set")
-                        rules <- writeRuleSet (dir </> "set") (faultSpec f)
-                        faultBreak f (dir </> "set")
-                        sign <- signRules rules dir
-                        refusedToSign dir sign
-                        linesWith ("rule set refused" : faultNames f) sign
-                            `shouldSatisfy` (not . null)
-                        check <- checkRules rules dir
-                        refusedByCheck check
-                        linesWith ("rule set refused" : faultNames f) check
-                            `shouldSatisfy` (not . null)
 
 {- | The construct the refusal must name is the one the rule library names
 for the same bytes.
@@ -920,7 +647,7 @@ unsupportedShape :: Spec
 unsupportedShape =
     it "an unsupported construct in a shape" $
         withStage allKeep $ \dir -> do
-            let file = "unsupported/nested-constraint.shacl.ttl"
+            let file = nestedConstraintRule
             construct <- unsupportedConstruct file
             construct `shouldSatisfy` (not . null)
             rules <-
@@ -933,7 +660,7 @@ unsupportedShape =
                 linesWith
                     [ "rule set refused"
                     , "nested-constraint.shacl.ttl"
-                    , "unsupported construct: " <> construct
+                    , "unsupported construct: \"" <> construct <> "\""
                     ]
                     run
                     `shouldSatisfy` (not . null)
@@ -943,8 +670,9 @@ bounded = describe "the work of a check is bounded and the bound is named" $ do
     it "a query nested deeper than the limit, at load" $
         withStage allKeep $ \dir -> do
             rules <- writeRuleSet (dir </> "set") noRules
-            writeFile
-                (dir </> "set" </> "shapes" </> "deep.shacl.ttl")
+            addRuleFile
+                (dir </> "set")
+                "deep"
                 ( crossShape
                     ( concat (replicate 80 "{ ")
                         <> "$this <urn:p> ?x . "
@@ -958,8 +686,9 @@ bounded = describe "the work of a check is bounded and the bound is named" $ do
     it "a query with more results than the limit, naming the transaction" $
         withStage [manyOutputs] $ \dir -> do
             rules <- writeRuleSet (dir </> "set") noRules
-            writeFile
-                (dir </> "set" </> "shapes" </> "wide.shacl.ttl")
+            addRuleFile
+                (dir </> "set")
+                "wide"
                 ( crossShape
                     ( concat
                         [ "$this <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#hasOutput> ?o"
@@ -1059,7 +788,7 @@ bundleKeys = describe "a bundle cannot supply or change rules or profile" $ do
                     permissive <-
                         writeRuleSet
                             (dir </> "permissive")
-                            noRules{specShapes = ["notices/notices.shacl.ttl"]}
+                            noRules{specShapes = [noticesRule]}
                     rules <- writeRuleSet (dir </> "set") paymentRules
                     let environment = [("CWT_RULES", rules) | configured]
                         outcome = do
@@ -1207,22 +936,20 @@ assetFlow = describe "the signer's view shows the asset flow" $ do
 -- | The rule set of the documentation is one the program reads.
 documented :: Spec
 documented = describe "docs/bundle.md" $ do
-    it "has a Rules section whose example rule set cwt accepts" $
+    it "has a Rules section whose example manifest cwt accepts" $
         withStage [paying 1 20_000_000] $ \dir -> do
             page <- lines <$> readFile "docs/bundle.md"
             let section = dropWhile (/= "## Rules") page
                 documentedSet =
                     takeWhile (/= "```") (drop 1 (dropWhile (/= "```json") section))
             documentedSet `shouldSatisfy` (not . null)
-            _ <-
+            rules <-
                 writeRuleSet
                     (dir </> "set")
-                    typedRules{specOverlay = Just "overlay/operator.ttl"}
-            writeFile
-                (dir </> "set" </> "documented.json")
-                (unlines documentedSet)
-            run <- checkRules (dir </> "set" </> "documented.json") dir
-            (runExit run, runErr run) `shouldBe` (ExitSuccess, "")
+                    typedRules{specOverlay = Just operatorOverlay}
+            writeFile (manifestFile rules) (unlines documentedSet)
+            run <- checkRules rules dir
+            packagePassOf rules run
     forM_
         ["resolved-inputs", "overlay", "typed-datums", "--rules", "CWT_RULES"]
         $ \name ->

@@ -1,0 +1,20 @@
+# Payment rule over a transaction graph: every output must carry at
+# least 10 ada. Each smaller output is a violation.
+@prefix sh:  <http://www.w3.org/ns/shacl#> .
+@prefix pay: <https://example.test/rules/payment#> .
+
+pay:minimum
+    a sh:NodeShape ;
+    sh:targetSubjectsOf <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#hasOutput> ;
+    sh:severity sh:Violation ;
+    sh:sparql [
+        sh:message "Output {?value} of {$this} pays {?lovelace} lovelace, under 10 ada." ;
+        sh:select """
+            PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+            SELECT $this ?value ?lovelace WHERE {
+                $this cardano:hasOutput ?value .
+                ?value cardano:lovelace ?lovelace .
+                FILTER (?lovelace < 10000000)
+            }
+        """ ;
+    ] .
