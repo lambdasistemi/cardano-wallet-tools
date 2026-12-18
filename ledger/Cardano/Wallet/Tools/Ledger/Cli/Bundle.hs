@@ -5,13 +5,16 @@ Copyright   : (c) Paolo Veronelli, 2026
 License     : Apache-2.0
 
 @bundle check FILE@ reads one bundle v1 file and runs the offline
-checks, with no network. The runner returns the summary when every
-check passes, and otherwise one line per failed check; @cwt@ maps the
-second to a non-zero exit.
+checks, and the signer's rule set when one is given, with no network.
+The runner returns the summary when every check passes, and otherwise
+one line per failed check or violated rule; @cwt@ maps the second to a
+non-zero exit.
 -}
 module Cardano.Wallet.Tools.Ledger.Cli.Bundle
     ( BundleCheckOptions (..)
     , runBundleCheck
+    , runBundleCheckWith
+    , CheckPassed (..)
     ) where
 
 import Cardano.Wallet.Tools.Ledger.Bundle
@@ -20,7 +23,14 @@ import Cardano.Wallet.Tools.Ledger.Bundle
     , decodeBundle
     , renderBundleRefusal
     )
+import Cardano.Wallet.Tools.Ledger.Rules
+    ( RuleSet
+    , evaluateBundle
+    , renderBundleRulesRefusal
+    , renderTransactionReport
+    )
 import Data.ByteString qualified as BS
+import Data.Text qualified as T
 import System.IO.Error (ioeGetErrorString, tryIOError)
 
 -- | What @cwt bundle check@ was asked to do.
@@ -30,12 +40,31 @@ newtype BundleCheckOptions = BundleCheckOptions
     }
     deriving stock (Eq, Show)
 
+-- | A bundle that passes: the summary, and what the rules remark.
+data CheckPassed = CheckPassed
+    { checkSummary :: String
+    -- ^ the one line of the result
+    , checkNotices :: [String]
+    -- ^ the warnings and information of the rules
+    }
+    deriving stock (Eq, Show)
+
 {- | Read the file and run the offline checks: the summary when they all
 pass, otherwise one line per failed check, or the reason the file could
 not be read or decoded.
 -}
 runBundleCheck :: BundleCheckOptions -> IO (Either [String] String)
-runBundleCheck (BundleCheckOptions path) = do
+runBundleCheck options =
+    fmap checkSummary <$> runBundleCheckWith Nothing options
+
+{- | 'runBundleCheck', applying the signer's rule set after the offline
+checks when one is given.
+-}
+runBundleCheckWith
+    :: Maybe RuleSet
+    -> BundleCheckOptions
+    -> IO (Either [String] CheckPassed)
+runBundleCheckWith rules (BundleCheckOptions path) = do
     contents <- tryIOError (BS.readFile path)
     pure $ case contents of
         Left failure ->
@@ -48,8 +77,19 @@ runBundleCheck (BundleCheckOptions path) = do
         Right bytes -> case decodeBundle bytes of
             Left refusal -> Left [renderBundleRefusal refusal]
             Right bundle -> case bundleRefusals bundle of
-                [] -> Right (summary bundle)
+                [] -> ruled bundle
                 refusals -> Left (map renderBundleRefusal refusals)
+  where
+    ruled bundle = case maybe (Right []) (`evaluateBundle` bundle) rules of
+        Left refusal ->
+            Left (map T.unpack (renderBundleRulesRefusal refusal))
+        Right reports ->
+            Right
+                CheckPassed
+                    { checkSummary = summary bundle
+                    , checkNotices =
+                        map T.unpack (concatMap renderTransactionReport reports)
+                    }
 
 -- | The summary line of a bundle whose checks all pass.
 summary :: Bundle -> String

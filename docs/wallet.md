@@ -125,16 +125,16 @@ Available settings:
   switch: -h|--help
 
 Available commands:
-  check   Run the offline checks of a bundle v1 file: no network, no key
+  check   Run the offline checks and the rules of a bundle v1 file: no network, no key
 
 ```
 
 ## `cwt bundle check`
 
 ```text
-Usage: cwt bundle check FILE
+Usage: cwt bundle check FILE [--rules FILE]
 
-Run the offline checks of a bundle v1 file: no network, no key
+Run the offline checks and the rules of a bundle v1 file: no network, no key
 
 Available settings:
   Show this help text
@@ -145,6 +145,13 @@ Available settings:
   env: CWT_BUNDLE FILE
   config:
     bundle: # or null
+      <string>
+
+  Rule set every transaction of the bundle must satisfy (a JSON file naming SHACL shapes)
+  option: --rules FILE
+  env: CWT_RULES FILE
+  config:
+    rules: # or null
       <string>
 
 ```
@@ -255,7 +262,7 @@ cwt address --signing-key-vault alice.age --network-magic 42
 ## `cwt sign`
 
 ```text
-Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N]
+Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--rules FILE]
 
 Sign the transactions of a bundle offline into detached witness files
 
@@ -308,12 +315,20 @@ Available settings:
     network-magic: # or null
       <integer>
 
+  Rule set every transaction of the bundle must satisfy (a JSON file naming SHACL shapes)
+  option: --rules FILE
+  env: CWT_RULES FILE
+  config:
+    rules: # or null
+      <string>
+
 ```
 
 Example:
 
 ```sh
 cwt sign bundle.json --signing-key-vault alice.age --out witnesses
+cwt sign bundle.json --rules rules.json --signing-key-vault alice.age
 ```
 
 If another program replaces a witness file while `sign` is rolling back after a failure, the replacement may be removed: the file is checked to be the one this command wrote just before it is removed, and not at the instant of removal.
@@ -494,7 +509,7 @@ cwt send --to 'addr_test1... 5 ada' --signing-key-vault payment.age --koios-url 
 | 1 | the command line could not be read: opt-env-conf's own message on standard error, nothing done |
 | 20 | seal refused: no vault was created |
 | 21 | sign-tx refused: no signed transaction was written |
-| 22 | bundle check refused: the file could not be read, or a check failed; one line per failure on standard error |
+| 22 | bundle check refused: the file or the rule set could not be read, or a check or a rule failed; one line per failure on standard error |
 | 23 | create refused: no vault was made |
 | 24 | address refused: no address was printed |
 | 25 | sign refused: no witness file was written, or the witness files that standard error names were written and could not be removed |

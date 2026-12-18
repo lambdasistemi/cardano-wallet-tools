@@ -95,6 +95,13 @@ cases =
         workFactors
     , Case "bundle" ["bundle", "check"] [] Nothing "CWT_BUNDLE" anyText
     , Case
+        "rules"
+        ["bundle", "check"]
+        ["bundle.json"]
+        (Just "--rules")
+        "CWT_RULES"
+        anyText
+    , Case
         "network-magic"
         ["create"]
         ["--out", "v"]

@@ -1,6 +1,6 @@
-Usage: cwt bundle check FILE
+Usage: cwt bundle check FILE [--rules FILE]
 
-Run the offline checks of a bundle v1 file: no network, no key
+Run the offline checks and the rules of a bundle v1 file: no network, no key
 
 Available settings:
   Show this help text
@@ -11,5 +11,12 @@ Available settings:
   env: CWT_BUNDLE FILE
   config:
     bundle: # or null
+      <string>
+
+  Rule set every transaction of the bundle must satisfy (a JSON file naming SHACL shapes)
+  option: --rules FILE
+  env: CWT_RULES FILE
+  config:
+    rules: # or null
       <string>
 

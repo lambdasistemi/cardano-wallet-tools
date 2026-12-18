@@ -72,8 +72,7 @@ import Cardano.Wallet.Tools.Cli.Vault
     , runVaultSeal
     )
 import Cardano.Wallet.Tools.Ledger.Cli.Bundle
-    ( BundleCheckOptions
-    , runBundleCheck
+    ( CheckPassed (..)
     )
 import Cardano.Wallet.Tools.Sign
     ( attachWitnesses
@@ -92,7 +91,9 @@ import Cardano.Wallet.Tools.Wallet.Command.Address
     , runAddress
     )
 import Cardano.Wallet.Tools.Wallet.Command.BundleCheck
-    ( bundleCheckParser
+    ( BundleCheckCommand
+    , bundleCheckParser
+    , runBundleCheckCommand
     )
 import Cardano.Wallet.Tools.Wallet.Command.Create
     ( CreateOptions
@@ -187,7 +188,7 @@ walletSummary =
 data WalletCommand
     = Seal VaultSealOptions
     | SignTx SigningKeySource
-    | BundleCheck BundleCheckOptions
+    | BundleCheck BundleCheckCommand
     | Create CreateOptions
     | Address AddressOptions
     | Sign SignOptions
@@ -214,7 +215,7 @@ walletParser mount =
                 ( commands
                     [ command
                         "check"
-                        "Run the offline checks of a bundle v1 file: no network, no key"
+                        "Run the offline checks and the rules of a bundle v1 file: no network, no key"
                         (BundleCheck <$> bundleCheckParser)
                     ]
                 )
@@ -258,7 +259,7 @@ exitStatuses =
         )
     ,
         ( bundleCheckRefused
-        , "bundle check refused: the file could not be read, or a check failed; one line per failure on standard error"
+        , "bundle check refused: the file or the rule set could not be read, or a check or a rule failed; one line per failure on standard error"
         )
     , (createRefused, "create refused: no vault was made")
     , (addressRefused, "address refused: no address was printed")
@@ -298,8 +299,11 @@ runWallet mount backend = \case
             Right () -> pure ExitSuccess
             Left refusal -> refuse signTxRefused refusal
     BundleCheck options ->
-        runBundleCheck options >>= \case
-            Right summary -> putStrLn summary >> pure ExitSuccess
+        runBundleCheckCommand options >>= \case
+            Right passed -> do
+                mapM_ (hPutStrLn stderr) (checkNotices passed)
+                putStrLn (checkSummary passed)
+                pure ExitSuccess
             Left failures ->
                 hPutStr stderr (unlines failures)
                     >> pure (ExitFailure bundleCheckRefused)
@@ -444,6 +448,8 @@ walletExamples invocation =
         ,
             [ invocation
                 <> " sign bundle.json --signing-key-vault alice.age --out witnesses"
+            , invocation
+                <> " sign bundle.json --rules rules.json --signing-key-vault alice.age"
             ]
         )
     ,
