@@ -21,3 +21,8 @@ Also from lambdasistemi/cardano-ledger-rdf at commit
   `docs/case-studies/2026-05-amaru-treasury/shapes/self-swap.shacl.ttl`.
 - `blueprints/sundae-order-typed.cip57.json` is
   `docs/case-studies/2026-05-amaru-treasury/blueprints/sundae-order-typed.cip57.json`.
+
+Written for this repository, run by the devnet acceptance
+(`devnet/acceptance.sh`) and by nothing else: `devnet/input-ceiling` and
+`devnet/input-ceiling-conforming`, two rule sets over the resolved value of
+the spending inputs, joined through the producer of each input.

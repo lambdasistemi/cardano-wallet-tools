@@ -5,14 +5,15 @@
 # and signed by `cwt` and submitted by `cwt` to Singular's development
 # network, through the Koios-shaped facade its `devnet` program serves.
 #
-# usage: acceptance.sh CWT HOST MINT SINGULAR_BUNDLE_TARBALL
+# usage: acceptance.sh CWT HOST MINT SINGULAR_BUNDLE_TARBALL RULES
 #
 # CWT is the cwt executable. HOST is wallet-host-example, a program that
 # mounts the wallet tree under `wallet`. MINT is the test setup that makes a
 # native token for a throwaway wallet (devnet/mint-token.hs; test tooling, not
 # a product command). SINGULAR_BUNDLE_TARBALL is the relocatable
 # bundle of Singular (its singular, open-datum and devnet programs and the
-# compiled validators). Everything the run makes lives in one directory
+# compiled validators). RULES is the directory of the rule sets of the
+# devnet (test/fixtures/rules/devnet). Everything the run makes lives in one directory
 # under ${TMPDIR:-/tmp} and is removed on exit, except what
 # CWT_DEVNET_KEEP names: when it is set, the run directory is moved there
 # (it must not exist) with the receipts, the transaction identities and
@@ -35,16 +36,21 @@
 #                 refused with status 27 and moves nothing; the bundle that
 #                 send writes for an external signer is completed by cwt sign
 #                 and cwt submit
+#   rule refusal  a rule set that reads the resolved value of the inputs
+#                 refuses that version 2 bundle (check 22, sign 25, no
+#                 witness, the passphrase never read); a conforming rule
+#                 set passes it and signs
 set -euo pipefail
 
-[ "$#" -eq 4 ] || {
-  echo "usage: $0 CWT HOST MINT SINGULAR_BUNDLE_TARBALL" >&2
+[ "$#" -eq 5 ] || {
+  echo "usage: $0 CWT HOST MINT SINGULAR_BUNDLE_TARBALL RULES" >&2
   exit 2
 }
 cwt="$1"
 host="$2"
 mint="$3"
 tarball="$4"
+rules_dir="$5"
 magic=42
 
 root="$(mktemp -d "${TMPDIR:-/tmp}/cwt-devnet.XXXXXX")"
@@ -428,6 +434,53 @@ producers="$(jq '.producers | length' "$work/send-bundle.json")"
 [ "$(jq -r '.transactions[0].identity' "$work/send-bundle.json")" = "$txid" ] ||
   fail "the bundle does not carry the transaction send printed"
 [ "$(lovelace_to "$erin" "$txid")" = "0" ] || fail "send --bundle put something on the chain"
+# A rule set that reads the resolved value of the inputs: the bundle is
+# refused by check (22) and by sign (25), each naming the shape, with no
+# witness and the passphrase never read; the same bundle under a rule set
+# it conforms to passes the check and is signed.
+shape_message() { # RULE-SET-DIRECTORY -> the words of the shape's message before its first placeholder
+  sed -n 's/^ *sh:message "\([^"{]*\).*/\1/p' "$1"/shapes/*.shacl.ttl | head -n 1
+}
+# Sign with the passphrase on descriptor 3 and say how far it was read: the
+# bash that runs cwt shares the open file with it, so its position is the answer.
+sign_reading() { # LABEL OUT RULES -> $status and $passphrase_read
+  local label="$1" out="$2" rules="$3"
+  status=0
+  POSFILE="$work/evidence/$label.position" bash -c \
+    '"$@" ; code=$? ; awk "/^pos:/ {print \$2}" /proc/$$/fdinfo/3 >"$POSFILE" ; exit "$code"' \
+    _ "$cwt" sign "$work/send-bundle.json" "${carol_signer[@]}" --out "$out" --rules "$rules" \
+    >"$work/evidence/$label.out" 2>"$work/evidence/$label.err" 3<"$work/passphrase" || status=$?
+  passphrase_read="$(cat "$work/evidence/$label.position")"
+}
+violated="$rules_dir/input-ceiling"
+conforming="$rules_dir/input-ceiling-conforming"
+shape_says="$(shape_message "$violated")"
+[ -n "$shape_says" ] || fail "the violating rule set has no shape message to look for"
+status=0
+"$cwt" bundle check "$work/send-bundle.json" --rules "$violated/rules.json" \
+  >"$work/evidence/rule-check.out" 2>"$work/evidence/rule-check.err" || status=$?
+[ "$status" -eq 22 ] ||
+  fail "cwt bundle check ended with status $status under the violated rule set, expected 22: $(tail -n 3 "$work/evidence/rule-check.err")"
+grep -qF -- "$shape_says" "$work/evidence/rule-check.err" ||
+  fail "cwt bundle check does not name the shape '$shape_says': $(cat "$work/evidence/rule-check.err")"
+sign_reading rule-sign "$work/rule-refused-witnesses" "$violated/rules.json"
+[ "$status" -eq 25 ] ||
+  fail "cwt sign ended with status $status under the violated rule set, expected 25: $(tail -n 3 "$work/evidence/rule-sign.err")"
+grep -qF -- "$shape_says" "$work/evidence/rule-sign.err" ||
+  fail "cwt sign does not name the shape '$shape_says': $(cat "$work/evidence/rule-sign.err")"
+[ ! -e "$work/rule-refused-witnesses" ] || fail "cwt sign left an output behind after the refusal"
+[ ! -s "$work/evidence/rule-sign.out" ] || fail "cwt sign printed on standard output after the refusal"
+[ "$passphrase_read" = "0" ] || fail "cwt sign read $passphrase_read bytes of the passphrase before refusing"
+"$cwt" bundle check "$work/send-bundle.json" --rules "$conforming/rules.json" >/dev/null \
+  2>"$work/evidence/rule-control-check.err" ||
+  fail "cwt bundle check refused the bundle under the conforming rule set: $(tail -n 3 "$work/evidence/rule-control-check.err")"
+sign_reading rule-control-sign "$work/rule-signed-witnesses" "$conforming/rules.json"
+[ "$status" -eq 0 ] ||
+  fail "cwt sign ended with status $status under the conforming rule set: $(tail -n 3 "$work/evidence/rule-control-sign.err")"
+[ -n "$(find "$work/rule-signed-witnesses" -type f -name '*.witness' 2>/dev/null)" ] ||
+  fail "cwt sign wrote no witness under the conforming rule set"
+[ "$passphrase_read" -gt 0 ] || fail "the signer read nothing of the passphrase: the reading is not observed"
+say "rules: the version 2 bundle is refused by a rule on the resolved value of its inputs (check 22, sign 25, no witness, passphrase unread) and passes, signed, under a conforming rule set"
 "$cwt" sign "$work/send-bundle.json" "${carol_signer[@]}" --out "$work/send-witnesses" \
   3<"$work/passphrase" >/dev/null 2>"$work/evidence/send-sign.err" ||
   fail "cwt sign refused the bundle: $(tail -n 3 "$work/evidence/send-sign.err")"
@@ -437,4 +490,4 @@ producers="$(jq '.producers | length' "$work/send-bundle.json")"
 expect_paid send-bundle "$erin" "$txid" 7000000 "$no_token" 00 0
 say "send: the version 2 bundle for an external signer, checked, signed and submitted, is on the chain"
 
-say "OK: $count transactions landed, resumed after the first, and skipped on the rerun; send paid ada and a token, refused what it could not cover, and wrote a bundle for an external signer"
+say "OK: $count transactions landed, resumed after the first, and skipped on the rerun; send paid ada and a token, refused what it could not cover, and wrote a bundle for an external signer that a rule on the value of its inputs refuses"

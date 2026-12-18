@@ -15,4 +15,4 @@
 
 ## Slice devnet-rule-refusal
 
-- [ ] devnet-rule-refusal — devnet: the send bundle refused by an input-value rule (check 22, sign 25, no witness, vault unopened); conforming control passes and signs
+- [x] devnet-rule-refusal — devnet: the send bundle refused by an input-value rule (check 22, sign 25, no witness, vault unopened); conforming control passes and signs
