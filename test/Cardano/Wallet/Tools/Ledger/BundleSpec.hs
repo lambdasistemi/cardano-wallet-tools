@@ -28,17 +28,33 @@ that built them.
 -}
 module Cardano.Wallet.Tools.Ledger.BundleSpec (spec) where
 
+import Cardano.Crypto.DSIGN
+    ( Ed25519DSIGN
+    , SignKeyDSIGN
+    , deriveVerKeyDSIGN
+    )
+import Cardano.Ledger.Address
+    ( Addr (..)
+    , decodeAddrEither
+    , serialiseAddr
+    )
 import Cardano.Ledger.Api.Tx.Body
     ( ValidityInterval (..)
     , mkBasicTxBody
     , vldtTxBodyL
     )
-import Cardano.Ledger.BaseTypes (StrictMaybe (SNothing))
+import Cardano.Ledger.BaseTypes (Network (..), StrictMaybe (SNothing))
+import Cardano.Ledger.Credential
+    ( Credential (KeyHashObj)
+    , StakeReference (StakeRefBase)
+    )
+import Cardano.Ledger.Keys (VKey (..), coerceKeyRole, hashKey)
 import Cardano.Wallet.Tools.Ledger.Bundle
 import Cardano.Wallet.Tools.Ledger.Envelope
     ( TextEnvelope (..)
     , acceptedTransactionEnvelopeTypes
     )
+import Codec.Binary.Bech32 qualified as Bech32
 import Control.Monad (unless)
 import Data.Aeson (Value (..), eitherDecodeStrict)
 import Data.Aeson.Key qualified as Key
@@ -51,17 +67,26 @@ import Data.List (isInfixOf, isPrefixOf, nub, sort)
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.List.NonEmpty qualified as NE
 import Data.Set qualified as Set
+import Data.Text (Text)
+import Data.Text qualified as Text
 import Data.Vector qualified as V
+import Data.Word (Word8)
 import Lens.Micro ((&), (.~))
 import Support.Ledger
 import Support.LedgerScenario
 import Test.Hspec
 import Test.QuickCheck
-    ( Property
+    ( Gen
+    , Property
     , checkCoverage
+    , choose
+    , counterexample
     , cover
+    , elements
     , forAll
     , property
+    , suchThat
+    , (.&&.)
     , (===)
     )
 
@@ -72,6 +97,7 @@ spec = describe "the bundle of unsigned transactions" $ do
     theOfflineChecks
     everyFailureIsReported
     theIdentityIsTheBodyHash
+    theBaseAddressSigners
     theOfficialEnvelope
     theCommittedFixture
     theDocumentedExample
@@ -546,3 +572,155 @@ theOfficialEnvelope = describe "a bundle around the official envelope" $ do
                     }
         checkBundle wrapped
             `shouldBe` Left (BundleIdentityMismatch flipped (identityOf tx))
+
+-- * Base addresses among the signers
+
+{- | A base address of a payment key and a stake key, as the bech32 text
+with the prefix of its network. The text of a base address is over ninety
+characters, so it is spelled without the length limit.
+-}
+baseAddressText
+    :: Network
+    -> SignKeyDSIGN Ed25519DSIGN
+    -> SignKeyDSIGN Ed25519DSIGN
+    -> Text
+baseAddressText network payment stake =
+    either (error . ("Bundle spec: bech32: " <>) . show) id $ do
+        hrp <- Bech32.humanReadablePartFromText $ case network of
+            Mainnet -> "addr"
+            Testnet -> "addr_test"
+        pure $
+            Bech32.encodeLenient
+                hrp
+                ( Bech32.dataPartFromBytes . serialiseAddr $
+                    Addr
+                        network
+                        (KeyHashObj (hashKey (VKey (deriveVerKeyDSIGN payment))))
+                        ( StakeRefBase
+                            ( KeyHashObj
+                                (hashKey (VKey (deriveVerKeyDSIGN stake)))
+                            )
+                        )
+                )
+
+-- | Two different keys, as the payment and the stake key of an address.
+genKeyPair
+    :: Gen (SignKeyDSIGN Ed25519DSIGN, SignKeyDSIGN Ed25519DSIGN)
+genKeyPair = do
+    a <- choose (1, 200 :: Word8)
+    b <- choose (1, 200 :: Word8) `suchThat` (/= a)
+    pure (runtimeKey a, runtimeKey b)
+
+-- | The sample bundle, signed for by one spelling.
+signedBy :: Text -> Bundle
+signedBy spelling = sampleBundle{bundleSigners = spelling :| []}
+
+{- | One body requiring a key, in a bundle signed for by one spelling, with
+the body's transaction.
+-}
+requiringSignedBy
+    :: SignKeyDSIGN Ed25519DSIGN -> Text -> (ConwayTx, Bundle)
+requiringSignedBy required spelling =
+    ( requiring
+    , (signedBy spelling)
+        { bundleTransactions = bundleTxOf requiring [] :| []
+        }
+    )
+  where
+    requiring =
+        txOf
+            ( syntheticBodyRequiring
+                1000
+                (Set.singleton (requiredHashOf required))
+            )
+
+-- | The signers a bundle reads back as, or its refusal.
+signersRead :: Bundle -> Either BundleRefusal (NonEmpty Text)
+signersRead = fmap bundleSigners . decodeBundle . encodeBundle
+
+-- | A character of the bech32 alphabet that is not the given one.
+otherChar :: Char -> Char
+otherChar c = if c == 'q' then 'p' else 'q'
+
+theBaseAddressSigners :: Spec
+theBaseAddressSigners = describe "a base address among the signers" $ do
+    it "is accepted when the bundle is read, on either network" $
+        property $
+            forAll genKeyPair $ \(payment, stake) ->
+                forAll (elements [Mainnet, Testnet]) $ \network ->
+                    let spelling = baseAddressText network payment stake
+                    in  counterexample
+                            "a base address spelling is over 90 characters"
+                            (Text.length spelling > 90)
+                            .&&. signersRead (signedBy spelling)
+                                === Right (spelling :| [])
+                            .&&. checkBundle (signedBy spelling) === Right ()
+    it "covers a required signer by the payment key hash of its key" $
+        property $
+            forAll genKeyPair $ \(payment, stake) ->
+                forAll (elements [Mainnet, Testnet]) $ \network ->
+                    let spelling = baseAddressText network payment stake
+                        (_, covered) = requiringSignedBy payment spelling
+                    in  signersRead covered === Right (spelling :| [])
+                            .&&. checkBundle covered === Right ()
+    it "does not cover a required signer by the stake key of the address" $
+        property $
+            forAll genKeyPair $ \(payment, stake) ->
+                forAll (elements [Mainnet, Testnet]) $ \network ->
+                    let spelling = baseAddressText network payment stake
+                        (tx, uncovered) = requiringSignedBy stake spelling
+                    in  signersRead uncovered === Right (spelling :| [])
+                            .&&. checkBundle uncovered
+                                === Left
+                                    ( BundleSignerNotCovered
+                                        (keyHashBytes stake)
+                                        (identityOf tx)
+                                    )
+    it "refuses a spelling of that length whose checksum is broken" $
+        property $
+            forAll genKeyPair $ \(payment, stake) ->
+                forAll (elements "qpzry9x8gf2tvdw0s3jn54khce6mua7l") $ \c ->
+                    let spelling = baseAddressText Mainnet payment stake
+                        replacement
+                            | c == Text.last spelling = otherChar c
+                            | otherwise = c
+                        broken = Text.init spelling <> Text.singleton replacement
+                    in  signersRead (signedBy broken)
+                            === Left
+                                ( BundleField
+                                    "signers"
+                                    ( "is not a bech32 address: "
+                                        <> show (Text.unpack broken)
+                                    )
+                                )
+    it "refuses a spelling of that length that is not bech32" $ do
+        let spelling = Text.replicate 103 "x"
+        signersRead (signedBy spelling)
+            `shouldBe` Left
+                ( BundleField
+                    "signers"
+                    ("is not a bech32 address: " <> show (Text.unpack spelling))
+                )
+    it "is accepted and covers the key whose address the issue reports" $ do
+        let base =
+                "addr1q8u9wlaatrm7hrp3z57jac5r3ha24qe9w0xax2jysxsvy762yxduv3dm849vlvh5jrefgcvl2ps0p5rsd6chf9vsxq7sm55htl"
+            enterprise =
+                "addr1v8u9wlaatrm7hrp3z57jac5r3ha24qe9w0xax2jysxsvy7c9mln7q"
+        hash <- case Bech32.decode enterprise of
+            Right (_, dataPart)
+                | Just bytes <- Bech32.dataPartToBytes dataPart
+                , Right (Addr _ (KeyHashObj h) _) <- decodeAddrEither bytes ->
+                    pure h
+            other -> fail ("the issue's enterprise address: " <> show other)
+        let requiring =
+                txOf
+                    ( syntheticBodyRequiring
+                        1000
+                        (Set.singleton (coerceKeyRole hash))
+                    )
+            bundle' =
+                (signedBy base)
+                    { bundleTransactions = bundleTxOf requiring [] :| []
+                    }
+        signersRead bundle' `shouldBe` Right (base :| [])
+        checkBundle bundle' `shouldBe` Right ()

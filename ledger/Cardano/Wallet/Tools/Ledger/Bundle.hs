@@ -457,7 +457,7 @@ signerKeyHashes signers =
 -- | A signer's address, or the field refusal for its spelling.
 addressOfText :: String -> Text -> Either BundleRefusal Addr
 addressOfText fieldName spelling = do
-    (_, dataPart) <- first (const refused) (Bech32.decode spelling)
+    (_, dataPart) <- first (const refused) (Bech32.decodeLenient spelling)
     bytes <- maybe (Left refused) Right (Bech32.dataPartToBytes dataPart)
     first (const refused) (decodeAddrEither bytes)
   where
