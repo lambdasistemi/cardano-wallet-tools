@@ -13,6 +13,25 @@ passphrase from a descriptor, never from a terminal.
 module Cardano.Wallet.Tools.Wallet.SignBundleSpec (spec) where
 
 import Cardano.Crypto.DSIGN (rawDeserialiseSignKeyDSIGN)
+import Cardano.Crypto.Hash (hashToBytes)
+import Cardano.Ledger.Api.Tx (bodyTxL, witsTxL)
+import Cardano.Ledger.Api.Tx.AuxData (Metadatum (..))
+import Cardano.Ledger.Api.Tx.Body
+    ( collateralInputsTxBodyL
+    , inputsTxBodyL
+    , referenceInputsTxBodyL
+    )
+import Cardano.Ledger.Api.Tx.Wits
+    ( AsIx (..)
+    , rdmrsTxWitsL
+    , unRedeemers
+    )
+import Cardano.Ledger.BaseTypes (TxIx (..))
+import Cardano.Ledger.Conway.Scripts (ConwayPlutusPurpose (..))
+import Cardano.Ledger.Core (extractHash)
+import Cardano.Ledger.Plutus.Data (getPlutusData)
+import Cardano.Ledger.Plutus.ExUnits (ExUnits (..))
+import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , BundleTransaction (..)
@@ -31,13 +50,24 @@ import Cardano.Wallet.Tools.Sign
 import Control.Monad (forM, forM_)
 
 import Data.ByteString qualified as BS
-import Data.List (findIndex, isInfixOf, isPrefixOf)
+import Data.List
+    ( findIndex
+    , isInfixOf
+    , isPrefixOf
+    , nub
+    , partition
+    , sort
+    )
 import Data.List.NonEmpty (NonEmpty (..), toList)
+import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe, listToMaybe)
+import Data.Set qualified as Set
 import Data.Text qualified as T
+import Lens.Micro ((^.))
 import Support.Ledger
 import Support.Offline
 import Support.Rules (assetFlowRows)
+import Support.SignView
 import Support.Vault (publicOf, withTempDir)
 import Support.Wallet
 import System.Directory
@@ -74,6 +104,7 @@ spec =
             writes
             refuses
             seen
+            treasury
             signer
             crossReader
 
@@ -372,8 +403,19 @@ seen = describe "the network, and what the signer sees" $ do
                     block `shouldContain` ["  " <> row]
                 forM_ (btxEffects t) $ \effect ->
                     text `shouldSatisfy` (not . isInfixOf (T.unpack effect))
-                forM_ others $ \u ->
-                    text `shouldSatisfy` (not . isInfixOf (hexOf (btxIdentity u)))
+                -- another transaction of the bundle is named only as the
+                -- producer of a reference this one makes: the references
+                -- on rows that begin with its identity are exactly those
+                -- of this transaction's own decoded body that name it
+                forM_ others $ \u -> do
+                    let named = hexOf (btxIdentity u) <> "#"
+                        (rows, rest) =
+                            partition (isPrefixOf ("    " <> named)) block
+                        shown = map (takeWhile (\c -> c /= ' ' && c /= ':') . drop 4) rows
+                        owned = filter (isPrefixOf named) (ownReferences (btxTx t))
+                    sort (nub shown) `shouldBe` sort (nub owned)
+                    forM_ rest $ \row ->
+                        row `shouldSatisfy` (not . isInfixOf (hexOf (btxIdentity u)))
             -- the view comes before the refusal that the passphrase caused
             lines err `shouldSatisfy` viewThenRefusal
     it
@@ -514,3 +556,219 @@ viewThenRefusal ls =
          ) of
         (Just refusal, indented@(_ : _)) -> maximum indented < refusal
         _ -> False
+
+-- * The view of the treasury transaction
+
+{- | The standard error of @cwt sign@ on the treasury bundle and package:
+a version 2 bundle of a mainnet transaction that disburses, with its rule
+set. The process is run once; every row of the issue's table is looked for
+in what it wrote.
+-}
+treasury :: Spec
+treasury = beforeAll treasuryRun $
+    describe "the view of the treasury transaction" $ do
+        it
+            "is the whole of what sign writes on standard error before it asks for the passphrase"
+            $ \run -> do
+                runExit run `shouldBe` ExitFailure 25
+                runOut run `shouldBe` ""
+                golden <- readFile treasuryGoldenFile
+                runErr run `shouldBe` golden
+                -- the golden is not a record of a view that lost a section
+                forM_ viewSections $ \section ->
+                    lines golden `shouldSatisfy` any (isPrefixOf ("  " <> section <> ":"))
+                -- nor of one that lost a row of a table
+                tx <- treasuryTransaction
+                let held =
+                        map txRef (Set.toAscList (tx ^. bodyTxL . inputsTxBodyL))
+                            <> map txRef (Set.toAscList (tx ^. bodyTxL . collateralInputsTxBodyL))
+                            <> map txRef (Set.toAscList (tx ^. bodyTxL . referenceInputsTxBodyL))
+                length held `shouldBe` 16
+                forM_ held $ \ref ->
+                    lines golden `shouldSatisfy` any (isPrefixOf ("    " <> ref <> " "))
+        it "lists the label 1694 metadata the body commits to: the event" $
+            \run -> do
+                tx <- treasuryTransaction
+                let h = must "body hash" (bodyAuxHash tx)
+                carriedAuxHash tx `shouldBe` Just h
+                viewLines run
+                    `shouldContain` [ "  metadata: committed by the body (auxiliary data hash "
+                                        <> hexOf h
+                                        <> ")"
+                                    ]
+                viewLines run `shouldContain` ["    1694.body.event: disburse"]
+        it "joins the description and marks it joined" $
+            \run ->
+                viewLines run
+                    `shouldContain` [ "    1694.body.description: Disburse 409100 ADA to the Core Development scope to swap for USDM (joined from 2 items)"
+                                    ]
+        it "shows the destination" $
+            \run ->
+                viewLines run
+                    `shouldContain` ["    1694.body.destination.label: core_development"]
+        it "lists the two required signers" $
+            \run -> do
+                let signers = sectionOf "required signers" (viewLines run)
+                signers `shouldSatisfy` isPrefixOf ["  required signers: 2"]
+                signers
+                    `shouldContain` [ "    8bd03209d227956aaf9670751e0aa2057b51c1537a43f155b24fb1c1"
+                                    , "    f3ab64b0f97dcf0f91232754603283df5d75a1201337432c04d23e2e"
+                                    ]
+        it
+            "states the validity interval: no lower bound, invalid hereafter slot 206668799"
+            $ \run -> do
+                viewLines run `shouldContain` ["  invalid before: none"]
+                viewLines run `shouldContain` ["  invalid hereafter: slot 206668799"]
+        it "lists the 4 reference inputs, in the ledger's order" $
+            \run -> do
+                tx <- treasuryTransaction
+                let refs = map txRef (Set.toAscList (tx ^. bodyTxL . referenceInputsTxBodyL))
+                    rows = sectionOf "reference inputs" (viewLines run)
+                length refs `shouldBe` 4
+                take 1 rows `shouldBe` ["  reference inputs: 4"]
+                -- exactly one row for each of the four, each by its own
+                -- identity, in the ledger's order
+                length rows `shouldBe` 5
+                concatMap (take 1 . words) (drop 1 rows) `shouldBe` refs
+                forM_ refs $ \ref ->
+                    filter (isPrefixOf ("    " <> ref <> " ")) (viewLines run)
+                        `shouldSatisfy` ((== 1) . length)
+        it
+            "lists the collateral input, the total collateral and the collateral return"
+            $ \run -> do
+                sectionOf "collateral inputs" (viewLines run)
+                    `shouldSatisfy` \case
+                        [header, row] ->
+                            header == "  collateral inputs: 1"
+                                && isPrefixOf
+                                    "    862968f62cbf6a1da7745d71934609ef614dd9bc1184389cbb963cb4dff433b3#1 "
+                                    row
+                                && not ("(" `isInfixOf` row)
+                        _ -> False
+                viewLines run `shouldContain` ["  total collateral: 2171684 lovelace"]
+                sectionOf "collateral return" (viewLines run)
+                    `shouldSatisfy` \case
+                        [row] -> isInfixOf " 399986143455 lovelace" row
+                        _ -> False
+        it "names the inputs the overlay names, and only those" $
+            \run -> do
+                let rows = drop 1 (sectionOf "inputs" (viewLines run))
+                    named = filter (isInfixOf "(network_compliance treasury)") rows
+                -- the fee wallet's input is at an address no entity declares
+                length rows `shouldBe` 11
+                length named `shouldBe` 10
+                filter (isInfixOf "862968f6") rows
+                    `shouldSatisfy` not . any (isInfixOf "(")
+        it "lists 10 spend redeemers with their data and 1 reward redeemer" $
+            \run -> do
+                tx <- treasuryTransaction
+                let spent = map txRef (Set.toAscList (tx ^. bodyTxL . inputsTxBodyL))
+                    rows = sectionOf "redeemers" (viewLines run)
+                    spends = filter (isPrefixOf "    spend ") rows
+                    rewards = filter (isPrefixOf "    reward ") rows
+                take 1 rows `shouldSatisfy` all (isPrefixOf "  redeemers: 11 ")
+                length spends `shouldBe` 10
+                length rewards `shouldBe` 1
+                forM_ spends $ \row -> row `shouldSatisfy` isInfixOf "409100000000"
+                -- every row is the structure of the redeemer the body carries
+                let carried = tx ^. witsTxL . rdmrsTxWitsL
+                    expected =
+                        [ "    spend "
+                            <> ref
+                            <> ": "
+                            <> renderData (getPlutusData datum)
+                            <> " (mem "
+                            <> show mem
+                            <> ", steps "
+                            <> show steps
+                            <> ")"
+                        | (ConwaySpending (AsIx ix), (datum, ExUnits mem steps)) <-
+                            Map.toAscList (unRedeemers carried)
+                        , ref <- take 1 (drop (fromIntegral ix) spent)
+                        ]
+                length expected `shouldBe` 10
+                forM_ expected $ \row -> rows `shouldContain` [row]
+                let rewardData =
+                        [ renderData (getPlutusData datum)
+                            <> " (mem "
+                            <> show mem
+                            <> ", steps "
+                            <> show steps
+                            <> ")"
+                        | (ConwayRewarding _, (datum, ExUnits mem steps)) <-
+                            Map.toAscList (unRedeemers carried)
+                        ]
+                length rewardData `shouldBe` 1
+                forM_ rewardData $ \rest ->
+                    rows
+                        `shouldContain` [ "    reward stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3: "
+                                            <> rest
+                                        ]
+                -- each spend redeemer points at an input of the transaction
+                forM_ spends $ \row ->
+                    filter (\ref -> ("    spend " <> ref <> ": ") `isPrefixOf` row) spent
+                        `shouldSatisfy` ((== 1) . length)
+                rewards
+                    `shouldSatisfy` all
+                        ( isPrefixOf
+                            "    reward stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3: "
+                        )
+        it
+            "says that redeemers are shown as carried and not checked against the script integrity hash"
+            $ \run ->
+                sectionOf "redeemers" (viewLines run)
+                    `shouldSatisfy` \case
+                        header : _ -> "not checked against the script integrity hash" `isInfixOf` header
+                        [] -> False
+        it
+            "states a mismatch, and shows none of the metadata, when the metadata was altered after the body was built"
+            $ \_ -> withTempDir "treasury" $ \dir -> do
+                tx <- treasuryTransaction
+                altered <-
+                    treasuryBundleWith
+                        (withCarriedAux [(1694, S "claimed-as-committed-9137")])
+                let bundle = dir </> "altered.json"
+                    committed = must "body hash" (bodyAuxHash tx)
+                BS.writeFile bundle altered
+                run <-
+                    signViewRun (Just treasuryRulesDirectory) treasuryMagic bundle
+                runExit run `shouldBe` ExitFailure 25
+                let metadata = sectionOf "metadata" (lines (runErr run))
+                length metadata `shouldBe` 1
+                only metadata `shouldSatisfy` isInfixOf (hexOf committed)
+                only metadata
+                    `shouldSatisfy` (not . isInfixOf "committed by the body")
+                runErr run
+                    `shouldSatisfy` (not . isInfixOf "claimed-as-committed-9137")
+                runErr run `shouldSatisfy` (not . isInfixOf "1694.body")
+  where
+    viewLines = lines . runErr
+    txRef (TxIn (TxId h) (TxIx ix)) =
+        hexOf (hashToBytes (extractHash h)) <> "#" <> show ix
+
+{- | The sections the view of a transaction has, in the order it writes them.
+| The references the decoded body makes: inputs, collateral and reference inputs.
+-}
+ownReferences :: ConwayTx -> [String]
+ownReferences tx =
+    map refOf . concat $
+        [ Set.toAscList (body ^. inputsTxBodyL)
+        , Set.toAscList (body ^. collateralInputsTxBodyL)
+        , Set.toAscList (body ^. referenceInputsTxBodyL)
+        ]
+  where
+    body = tx ^. bodyTxL
+
+viewSections :: [String]
+viewSections =
+    [ "metadata"
+    , "required signers"
+    , "invalid before"
+    , "invalid hereafter"
+    , "inputs"
+    , "collateral inputs"
+    , "total collateral"
+    , "collateral return"
+    , "reference inputs"
+    , "redeemers"
+    ]

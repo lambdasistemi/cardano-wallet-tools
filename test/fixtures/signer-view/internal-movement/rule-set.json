@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "name": "amaru-treasury-internal-movement",
+  "version": "0.1.0",
+  "vocabulary": {
+    "iri": "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano/transactions",
+    "version": "0.1.0-phaseA"
+  },
+  "evidence": [
+    "resolved-inputs",
+    "overlay"
+  ],
+  "overlay": "overlay/treasury.ttl",
+  "rules": [
+    {
+      "file": "rules/internal-movement.shacl.ttl",
+      "examples": {
+        "violating": [
+          {
+            "transaction": "examples/violating/transaction.hex",
+            "producers": [
+              "examples/violating/11ace24a7b0caad4a68a38ef2fff18185dc9ea604e84425dab487cae94e4cf54.hex",
+              "examples/violating/1296fd57bd8b52495d23acd6eaa2fc727e961894faba29e331b122336a54993e.hex",
+              "examples/violating/25ba96f5deb14bb5c56e7542d6a9ba8450f52cc698ebd74574e1a0525d861095.hex",
+              "examples/violating/559ac05b39826991026a9b011f0ce380d9b9919fbc0118ddce043e2185c6b556.hex",
+              "examples/violating/810bfcbde85ae72f27d7e8cd154c03c802de15d3fa0dd83a32a4b0fdba330b3c.hex",
+              "examples/violating/e7b395a93d49a17994d66df0e4778a01dee05e7711e6612f28d97b63e4e6311c.hex"
+            ]
+          }
+        ],
+        "satisfying": [
+          {
+            "transaction": "examples/satisfying/transaction.hex",
+            "producers": [
+              "examples/satisfying/0a4f1bb91d03acf8b4eeab70037970f9f24aed1d8dea47cdf50e63f31d6ba564.hex",
+              "examples/satisfying/11ace24a7b0caad4a68a38ef2fff18185dc9ea604e84425dab487cae94e4cf54.hex",
+              "examples/satisfying/1defcad59b4b67572d0bd6f82d98a35217261e2203bdca6179ff67b8d0ae3df2.hex",
+              "examples/satisfying/25ba96f5deb14bb5c56e7542d6a9ba8450f52cc698ebd74574e1a0525d861095.hex",
+              "examples/satisfying/282bebe2ec58fbf28dc9f410e954f577ba2c055b9878d6a46eeac3352b369abf.hex",
+              "examples/satisfying/455310f37032447467dbea62dc63cea8f064880930eb8e0ac118638744f765b9.hex",
+              "examples/satisfying/4f64f292d2b8d74f9bade3bdcafb92302b79b6589208147c995e55057b7696b4.hex",
+              "examples/satisfying/810bfcbde85ae72f27d7e8cd154c03c802de15d3fa0dd83a32a4b0fdba330b3c.hex",
+              "examples/satisfying/862968f62cbf6a1da7745d71934609ef614dd9bc1184389cbb963cb4dff433b3.hex",
+              "examples/satisfying/bbc15f8aef9047bb0585f7da13fbf6a25db8e3e0ba2e04ed68e0dd3e798d3c01.hex",
+              "examples/satisfying/c4bb8f0a23ee7819058da2e3efb52cea0d619ac938e9cbac83bcf7c34d41b364.hex",
+              "examples/satisfying/c68daf5d1dca04dbcf55f13290b2ab0f17633d5b4d649df4cb4b5ead499b7853.hex",
+              "examples/satisfying/db6516918cf6466d9aab7da2772cc9cbb3b5c2f319211e46ddec1ea1a34ebc90.hex",
+              "examples/satisfying/e7b395a93d49a17994d66df0e4778a01dee05e7711e6612f28d97b63e4e6311c.hex",
+              "examples/satisfying/eef0331268a024513f2fedb7b9d415590dc5860840b3ca868a3a27ecdad8d1f9.hex"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -36,6 +36,12 @@ extra-source-files:
   test/fixtures/rules/**/*.md
   test/fixtures/rules/**/*.ttl
   test/fixtures/rules/*.md
+  test/fixtures/signer-view/**/*.hex
+  test/fixtures/signer-view/**/*.json
+  test/fixtures/signer-view/**/*.ttl
+  test/fixtures/signer-view/*.json
+  test/fixtures/signer-view/*.md
+  test/fixtures/signer-view/*.txt
   test/fixtures/vault/*.md
   test/fixtures/vault/*.skey
   test/fixtures/vault/*.vkey
@@ -123,6 +129,7 @@ library ledger
     Cardano.Wallet.Tools.Ledger.Resolution
     Cardano.Wallet.Tools.Ledger.Rules
     Cardano.Wallet.Tools.Ledger.SignBundle
+    Cardano.Wallet.Tools.Ledger.SignView
     Cardano.Wallet.Tools.Ledger.Submit
     Cardano.Wallet.Tools.Ledger.Witness
 
@@ -255,6 +262,7 @@ test-suite spec
     Cardano.Wallet.Tools.Ledger.Cli.BundleSpec
     Cardano.Wallet.Tools.Ledger.EnvelopeSpec
     Cardano.Wallet.Tools.Ledger.PaymentSpec
+    Cardano.Wallet.Tools.Ledger.SignViewSpec
     Cardano.Wallet.Tools.Ledger.SubmitSpec
     Cardano.Wallet.Tools.Ledger.WitnessSpec
     Cardano.Wallet.Tools.Selection.CollateralSpec
@@ -314,6 +322,7 @@ test-suite spec
     Support.Rules
     Support.Selection
     Support.Send
+    Support.SignView
     Support.Terminal
     Support.Vault
     Support.Wallet

@@ -252,7 +252,26 @@ is removed and not at the instant of removal.
 
 The view is computed from the decoded bodies: for each transaction its
 identity, its fee, each output's address, lovelace and number of assets,
-and its asset flow, with the names the rule set's overlay gives. For a
+its metadata, required signers, validity interval, inputs, collateral
+(inputs, total, return), reference inputs and redeemers, and its asset
+flow, with the names the rule set's overlay gives. A section with nothing
+in it says `none`, so its absence cannot be mistaken for an omission.
+Input, collateral, reference and return rows, and required signers, carry
+the label of the overlay entity that declares the payment credential (a
+key or a script, matched by kind and bytes, never by the name of a node);
+an input the bundle does not resolve says `unresolved`. The metadata is
+shown as the transaction's only when the hash of the auxiliary data as
+carried equals the hash the body commits to; when it does not, when the
+body commits to data that is not carried, or when data is carried that
+the body does not commit to, one line names the hashes and none of the
+data is shown. A list of text in the metadata is shown as one text, marked
+with the number of items it was joined from, and every text goes through
+the same filter as the rest of the view, which replaces control and
+format characters other than a tab. Each redeemer shows its purpose and
+the item it points at (the input, the policy or the reward account found
+by the index the ledger gives it), its data as constructors, lists, maps,
+integers and bytes, and its execution units; they are shown as carried
+and are not checked against the script integrity hash. For a
 version 2 bundle the asset flow includes the inputs: one row for each
 asset an input holds, ada and each token, carrying the input's reference,
 address and quantity, with trust `resolved`, whether or not a rule set is

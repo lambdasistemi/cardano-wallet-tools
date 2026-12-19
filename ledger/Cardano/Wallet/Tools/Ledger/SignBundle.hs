@@ -23,7 +23,6 @@ module Cardano.Wallet.Tools.Ledger.SignBundle
     , renderSignRefusal
     ) where
 
-import Cardano.Ledger.Address (Addr (..), serialiseAddr)
 import Cardano.Ledger.Api.Tx (bodyTxL)
 import Cardano.Ledger.Api.Tx.Body (feeTxBodyL, outputsTxBodyL)
 import Cardano.Ledger.Api.Tx.Out (addrTxOutL, valueTxOutL)
@@ -31,11 +30,10 @@ import Cardano.Ledger.Binary (serialize')
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Core (eraProtVerHigh)
-import Cardano.Ledger.Mary.Value (MaryValue (..), MultiAsset (..))
+import Cardano.Ledger.Mary.Value (MaryValue (..))
 import Cardano.Tx.RuleSet (RuleSetPackage)
 import Cardano.Wallet.Tools.Ledger.Address
-    ( addressText
-    , keyHashOfVerificationKey
+    ( keyHashOfVerificationKey
     )
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
@@ -58,6 +56,11 @@ import Cardano.Wallet.Tools.Ledger.Rules
     , byronInputLines
     , identityLine
     )
+import Cardano.Wallet.Tools.Ledger.SignView
+    ( addressSpelling
+    , assetsText
+    , transactionSections
+    )
 import Cardano.Wallet.Tools.Sign
     ( DetachedWitness (..)
     , Signer (..)
@@ -66,7 +69,6 @@ import Cardano.Wallet.Tools.Sign
 import Data.ByteString (ByteString)
 import Data.Either (fromRight)
 import Data.Foldable (toList)
-import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Lens.Micro ((^.))
@@ -138,24 +140,16 @@ signerView rules bundle =
                     : [ "  output "
                         <> Text.pack (show index)
                         <> ": "
-                        <> spelled (out ^. addrTxOutL)
+                        <> addressSpelling (out ^. addrTxOutL)
                         <> " "
                         <> Text.pack (show lovelace)
                         <> " lovelace, "
-                        <> assets (assetCount (out ^. valueTxOutL))
+                        <> assetsText (out ^. valueTxOutL)
                       | (index, out) <-
                             zip [0 :: Int ..] (toList (body ^. outputsTxBodyL))
                       , let MaryValue (Coin lovelace) _ = out ^. valueTxOutL
                       ]
-    spelled address = case address of
-        Addr{} -> addressText address
-        AddrBootstrap{} ->
-            "byron:" <> Text.pack (hexText (serialiseAddr address))
-    assetCount :: MaryValue -> Int
-    assetCount (MaryValue _ (MultiAsset byPolicy)) =
-        sum (map Map.size (Map.elems byPolicy))
-    assets k =
-        Text.pack (show k) <> if k == 1 then " asset" else " assets"
+                        <> transactionSections rules resolution tx transaction
 
 {- | The witness of every transaction of the bundle, in order, with the
 identity it is for: the bundle is checked, each body is signed over the
