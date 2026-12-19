@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.3.0...v0.4.0) (2026-12-19)
+
+
+### Features
+
+* cwt reads rule set packages and pins their identity ([608e0f6](https://github.com/lambdasistemi/cardano-wallet-tools/commit/608e0f6666667c6d9158b86bb945f80036b84a73))
+* cwt reads rule set packages and pins their identity ([0ff71a2](https://github.com/lambdasistemi/cardano-wallet-tools/commit/0ff71a2d3ce2cfb865d6d9643d737f577093db04))
+
+
+### Bug Fixes
+
+* bundle signers accept base addresses ([7ebd3a5](https://github.com/lambdasistemi/cardano-wallet-tools/commit/7ebd3a5fc645a932a393ef7480de22c6502c037f))
+* bundle signers accept base addresses ([cf2a484](https://github.com/lambdasistemi/cardano-wallet-tools/commit/cf2a48408e50e77aab9935e973225862e0fea2f6)), closes [#43](https://github.com/lambdasistemi/cardano-wallet-tools/issues/43)
+
 ## [0.3.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.2.0...v0.3.0) (2026-12-18)
 
 
