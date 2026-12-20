@@ -404,6 +404,24 @@ addOnly =
                 [ "<urn:ckeri:rule#NothingButPayments> <http://www.w3.org/ns/shacl#deactivated> true ."
                 ]
             )
+        ,
+            ( "an entity of the package overlay retyped as an identifier, which is also malformed"
+            , application
+            , [(rdfTypeIri, vocab "Identifier")]
+            , ["<" <> application <> "> a cardano:Identifier ."]
+            )
+        ,
+            ( "a shape of a rule retyped as an identifier, which is also malformed"
+            , "urn:ckeri:rule#NothingButPayments"
+            , [(rdfTypeIri, vocab "Identifier")]
+            , ["<urn:ckeri:rule#NothingButPayments> a cardano:Identifier ."]
+            )
+        ,
+            ( "a term of the vocabulary retyped as an identifier, which is also malformed"
+            , vocab "Entity"
+            , [(rdfTypeIri, vocab "Identifier")]
+            , ["cardano:Entity a cardano:Identifier ."]
+            )
         ]
 
 -- | Whether the pieces occur in the text in that order.

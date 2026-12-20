@@ -20,6 +20,7 @@ module Cardano.Wallet.Tools.Ledger.LocalOverlay
       LocalOverlay
     , loadLocalOverlay
     , refuseRedefinitions
+    , refuseMalformed
 
       -- * The keys it declares
     , declaredPaymentKeys
@@ -56,10 +57,11 @@ import Cardano.Tx.Shacl.Shapes
     , ShapeSet (..)
     )
 import Cardano.Wallet.Tools.Ledger.Rules (visible)
-import Control.Monad (forM, unless)
+import Control.Monad (unless)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.ByteString.Base16 qualified as B16
+import Data.Either (lefts, rights)
 import Data.List (nub, sort)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -78,6 +80,10 @@ data LocalOverlay = LocalOverlay
     { localFile :: FilePath
     , localDigest :: Text
     , localStatements :: [Triple]
+    , localDefect :: Maybe Text
+    -- ^ the first identifier that is not well formed, refused after the
+    -- statements about the package were looked at, so a statement about a
+    -- term of the package is never refused for another reason first
     }
     deriving stock (Eq, Show)
 
@@ -96,7 +102,7 @@ loadLocalOverlay path bytes = do
         first (refused path . renderRefusal) $
             readTurtleGraph defaultLimits path bytes
     let statements = graphTriples graph
-    identifiers <- first (refused path) (identifierNodes statements)
+    let (identifiers, defects) = identifierNodes statements
     let rename = \case
             Blank label ->
                 Map.findWithDefault
@@ -110,6 +116,7 @@ loadLocalOverlay path bytes = do
             , localDigest = digestOf bytes
             , localStatements =
                 [Triple (rename s) p (rename o) | Triple s p o <- statements]
+            , localDefect = refused path <$> listToMaybe defects
             }
 
 digestOf :: ByteString -> Text
@@ -119,9 +126,12 @@ digestOf = TE.decodeUtf8 . B16.encode . hashToBytes . hashWith @SHA256 id
 @urn:cardano:id:\<leaf type\>:\<hex\>@. A value that is not the lowercase
 hex of its leaf type would match nothing, so it is refused.
 -}
-identifierNodes :: [Triple] -> Either Text (Map Term Term)
+identifierNodes :: [Triple] -> (Map Term Term, [Text])
 identifierNodes statements =
-    fmap Map.fromList . forM nodes $ \node -> do
+    (Map.fromList (rights results), lefts results)
+  where
+    results = map identifier nodes
+    identifier node = do
         leaf <- literal node "leafType"
         hex <- literal node "bytesHex"
         unless (validBytes leaf hex) . Left $
@@ -131,7 +141,6 @@ identifierNodes statements =
                 <> visible hex
                 <> "\" are not the lowercase hex of that identifier"
         pure (node, Iri ("urn:cardano:id:" <> leaf <> ":" <> hex))
-  where
     nodes =
         nub
             [ s
@@ -225,6 +234,12 @@ refuseRedefinitions package overlay =
             iri `Set.member` packageTerms package
                 || any (`T.isPrefixOf` iri) vocabularies
         _ -> False
+
+{- | An identifier of the overlay that is not well formed is refused. It is
+checked after the statements about the package, which are refused first.
+-}
+refuseMalformed :: LocalOverlay -> Either Text ()
+refuseMalformed = maybe (Right ()) Left . localDefect
 
 -- | The words after the statement in a refusal.
 redefinition :: Text
@@ -349,7 +364,6 @@ declaredPaymentKeys :: LocalOverlay -> [(ByteString, [Text])]
 declaredPaymentKeys overlay =
     [ (bytes, labels)
     | hex <- nub (mapMaybe keyOf (localStatements overlay))
-    , Right bytes <- [B16.decode (TE.encodeUtf8 hex)]
     , let labels =
             sort . nub $
                 [ literalLexical label
@@ -360,6 +374,7 @@ declaredPaymentKeys overlay =
                 , s == entity
                 , q == Iri rdfsLabel
                 ]
+    , Right bytes <- [B16.decode (TE.encodeUtf8 hex)]
     ]
   where
     keyOf (Triple (Iri iri) _ _) = T.stripPrefix "urn:cardano:id:PaymentKey:" iri

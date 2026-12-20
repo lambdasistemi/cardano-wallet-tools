@@ -34,6 +34,7 @@ import Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( joinedLocal
     , markedLocal
     , refuseForeignPayers
+    , refuseMalformed
     , refuseRedefinitions
     )
 import Cardano.Wallet.Tools.Ledger.Rules
@@ -139,6 +140,7 @@ runSign label variables options = runExceptT $ do
         shown = maybe id markedLocal local <$> package
     forM_ ((,) <$> package <*> local) $
         except . uncurry refuseRedefinitions
+    forM_ local (except . refuseMalformed)
     bytes <-
         ExceptT . fmap (first (const unreadable)) $
             tryIOError (BS.readFile (signBundlePath options))
