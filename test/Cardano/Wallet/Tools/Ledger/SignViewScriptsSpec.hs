@@ -571,12 +571,12 @@ namedFromTheOverlay = describe
 -- * terminal-safe
 
 hostile :: String
-hostile = "Evil\x202E\x200B\x07name"
+hostile = "Evil\x202E\x200B\x07\x1b[2J\tname"
 
 terminalSafe :: Spec
 terminalSafe = describe "no new line can move the terminal"
     $ it
-        "shows every label with control and format characters replaced, and every line safe"
+        "shows every label with control and format characters replaced, the tab too, and every new line is free of them"
     $ withTempDir "hostile"
     $ \dir -> do
         package <-
@@ -593,21 +593,27 @@ terminalSafe = describe "no new line can move the terminal"
                     (scriptHashBytes witnessScript)
                     Nothing
                 , Declared (T.pack hostile) StakeKey (BS.replicate 28 0x67) Nothing
+                , Declared (T.pack hostile) StakeKey (BS.replicate 28 0x61) Nothing
+                , Declared (T.pack hostile) StakeScript (BS.replicate 28 0x62) Nothing
                 , Declared (T.pack hostile) PoolId (BS.replicate 28 0x63) Nothing
+                , Declared (T.pack hostile) DRepKey (BS.replicate 28 0x64) Nothing
                 ]
         let ls = bundleView (Just package) (v1Bundle [namedTx])
-            safe = T.unpack (independentVisible (T.pack hostile))
+            safe = T.unpack (strictlyVisible (T.pack hostile))
             block = blockOf' ls
             labelled = "(" <> safe <> ")"
+            newLines =
+                underneath "  output 0:" block
+                    <> sectionOf "witness scripts" block
+                    <> sectionOf "certificates" block
+                    <> sectionOf "withdrawals" block
+        -- the labels are there, so the absence of a control character means something
+        length (filter (isInfixOf labelled) newLines) `shouldSatisfy` (>= 8)
+        -- no new line carries a control or format character, a tab included
+        filter unsafeChar (concat newLines) `shouldBe` []
+        -- and the view as a whole is as safe as it ever was (its tab-separated rows excepted)
         all (\l -> T.unpack (independentVisible (T.pack l)) == l) ls
             `shouldBe` True
-        forM_
-            [ underneath "  output 0:" block
-            , sectionOf "witness scripts" block
-            , sectionOf "certificates" block
-            , sectionOf "withdrawals" block
-            ]
-            $ \rows -> concat rows `shouldSatisfy` isInfixOf labelled
 
 -- * the recorded bundle
 

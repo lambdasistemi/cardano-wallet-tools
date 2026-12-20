@@ -39,6 +39,10 @@ module Support.SignViewScripts
     , accountOf
     , accountBech32
 
+      -- * Text
+    , strictlyVisible
+    , unsafeChar
+
       -- * The recorded bundle of the scripts view
     , scriptsTransaction
     , scriptsBundleFile
@@ -109,12 +113,18 @@ import Data.Aeson (Value)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Short qualified as SBS
+import Data.Char
+    ( GeneralCategory (Format)
+    , generalCategory
+    , isControl
+    )
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Ratio ((%))
 import Data.Sequence.Strict qualified as StrictSeq
 import Data.Set qualified as Set
 import Data.Text (Text)
+import Data.Text qualified as T
 import Data.Word (Word8)
 import Lens.Micro ((&), (.~))
 import Support.Ledger
@@ -320,3 +330,14 @@ poolRegistrationParams operator =
         , sppRelays = StrictSeq.empty
         , sppMetadata = SNothing
         }
+
+{- | A text with every control and format character replaced by a space,
+the tab included: what a new line of the view may carry of a label. Written
+here and not taken from the code under test.
+-}
+strictlyVisible :: Text -> Text
+strictlyVisible = T.map $ \c -> if unsafeChar c then ' ' else c
+
+-- | A control or format character, whatever it is, the tab included.
+unsafeChar :: Char -> Bool
+unsafeChar c = isControl c || generalCategory c == Format
