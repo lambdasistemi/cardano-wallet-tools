@@ -1,0 +1,38 @@
+transaction 1 of 1: 837d40952f66daf1b570452ba1b31649cd219128e3207ba2d88b977d6f679326
+  fee 1000000 lovelace
+  output 0: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck 5000000 lovelace, 0 assets
+    reference script: b56aba8396d1aea7ae6fbca638212e6fabe5ab0f538f3d0e71dc96de Plutus V2, 120 bytes
+  output 1: addr_test1vr0mwh3cjw00wree8ezhmqsrckrdwm260v9pfckxgh99ujqkx9e00 6000000 lovelace, 0 assets
+    reference script: 718efdb2af370530607d70f6e774135c020a2ad46a6d9b44bf9f5bd9 Plutus V3, 200 bytes
+  output 2: addr_test1vqmpksym3td2dmfz4wh8jrwj7xf2jlwvrq75qzrmz7lk20gg5s467 7000000 lovelace, 0 assets
+  metadata: none
+  required signers: none
+  invalid before: none
+  invalid hereafter: slot 5000
+  inputs: 1
+    6666666666666666666666666666666666666666666666666666666666666631#0: unresolved
+  collateral inputs: none
+  total collateral: none
+  collateral return: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck 3000000 lovelace, 0 assets
+    reference script: 3a3e3fa4f4c58e08dad834d6a8d0662c703a5d72e0ccb9583dc6abab native, 32 bytes
+  reference inputs: none
+  certificates: 4
+    0: registration key 31313131313131313131313131313131313131313131313131313131, deposit 2000000 lovelace
+    1: deregistration script 32323232323232323232323232323232323232323232323232323232, refund 2000000 lovelace
+    2: delegation key 33333333333333333333333333333333333333333333333333333333, to pool 34343434343434343434343434343434343434343434343434343434
+    3: pool retirement 35353535353535353535353535353535353535353535353535353535, epoch 580
+  withdrawals: 2
+    stake_test17ppyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyyssjnuehj 25000000 lovelace
+    stake_test1upq5zs2pg9q5zs2pg9q5zs2pg9q5zs2pg9q5zs2pg9q5zsgg4ud87 1500000 lovelace
+  witness scripts: 2
+    455de21cf707c4bc68bd7c2b3919e843adde5dc5ee6cc9662daf32c7 native
+    56cc8b588ef488e413e2f7496395d195c23ed125a96e6f7d02094c6d Plutus V1
+  redeemers: none
+  fee	837d40952f66daf1b570452ba1b31649cd219128e3207ba2d88b977d6f679326	-	ada	-	1000000	-	body
+  input	837d40952f66daf1b570452ba1b31649cd219128e3207ba2d88b977d6f679326	6666666666666666666666666666666666666666666666666666666666666631#0	-	-	<unresolved>	<unresolved>	unresolved
+  output	837d40952f66daf1b570452ba1b31649cd219128e3207ba2d88b977d6f679326	0	ada	-	5000000	addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck	body
+  output	837d40952f66daf1b570452ba1b31649cd219128e3207ba2d88b977d6f679326	1	ada	-	6000000	addr_test1vr0mwh3cjw00wree8ezhmqsrckrdwm260v9pfckxgh99ujqkx9e00	body
+  output	837d40952f66daf1b570452ba1b31649cd219128e3207ba2d88b977d6f679326	2	ada	-	7000000	addr_test1vqmpksym3td2dmfz4wh8jrwj7xf2jlwvrq75qzrmz7lk20gg5s467	body
+  withdrawal	837d40952f66daf1b570452ba1b31649cd219128e3207ba2d88b977d6f679326	stake_test17ppyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyyssjnuehj	ada	-	25000000	42424242424242424242424242424242424242424242424242424242	body
+  withdrawal	837d40952f66daf1b570452ba1b31649cd219128e3207ba2d88b977d6f679326	stake_test1upq5zs2pg9q5zs2pg9q5zs2pg9q5zs2pg9q5zs2pg9q5zsgg4ud87	ada	-	1500000	41414141414141414141414141414141414141414141414141414141	body
+cwt: cannot read the passphrase from descriptor 900
