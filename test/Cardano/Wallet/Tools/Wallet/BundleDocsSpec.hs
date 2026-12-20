@@ -129,19 +129,20 @@ spec = do
                 it ("says " <> show needle) $
                     page `shouldSatisfy` isInfixOf needle
         it
-            "shows an example that is what the command writes for the key it names" $ do
-            let key = "test/fixtures/vault/payment.skey"
-                section = snd (T.breakOn "\n## Local overlay" (T.pack page))
-                example =
-                    T.unpack
-                        . fst
-                        . T.breakOn "```"
-                        . T.drop (T.length "```turtle\n")
-                        . snd
-                        $ T.breakOn "```turtle\n" section
-            run <-
-                viaCwt
-                    ["local-overlay", "--signing-key", key, "--network-magic", "42"]
-                    ""
-            runExit run `shouldBe` ExitSuccess
-            example `shouldBe` runOut run
+            "shows an example that is what the command writes for the key it names"
+            $ do
+                let key = "test/fixtures/vault/payment.skey"
+                    section = snd (T.breakOn "\n## Local overlay" (T.pack page))
+                    documented =
+                        T.unpack
+                            . fst
+                            . T.breakOn "```"
+                            . T.drop (T.length "```turtle\n")
+                            . snd
+                            $ T.breakOn "```turtle\n" section
+                run <-
+                    viaCwt
+                        ["local-overlay", "--signing-key", key, "--network-magic", "42"]
+                        ""
+                runExit run `shouldBe` ExitSuccess
+                documented `shouldBe` runOut run

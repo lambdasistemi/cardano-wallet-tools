@@ -16,16 +16,14 @@ module Cardano.Wallet.Tools.Wallet.LocalOverlaySpec (spec) where
 
 import Control.Monad (forM_)
 import Data.ByteString qualified as BS
-import Data.List (isInfixOf, isPrefixOf, sort)
+import Data.List (isInfixOf, isPrefixOf, sort, tails)
 import Data.Text qualified as T
 import Support.Ledger
 import Support.LocalOverlay
 import Support.Offline
 import Support.RuleRuns
 import Support.Rules
-import Support.Vault (withTempDir)
 import Support.Wallet
-import System.Directory (createDirectory)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import Test.Hspec
@@ -72,119 +70,122 @@ errLines = lines . runErr
 identityUnchanged :: Spec
 identityUnchanged =
     describe
-        "identity-unchanged: the package is pinned and checked as today" $ do
-        it
-            "the rule set line is the package's, whether the local overlay is absent, present or edited"
-            $ withStage [paysApplication]
-            $ \dir -> do
-                rules <- applicationPackage dir
-                facts <- packageFacts rules
-                local <- writeLocal dir "local.ttl" honest
-                edited <-
-                    writeLocal dir "edited.ttl" $
-                        alsoDeclaring
-                            honest
-                            [ ":other a cardano:Entity ;"
-                            , "  rdfs:label \"my.script\" ;"
-                            , "  cardano:hasIdentifier _:other ."
-                            , "_:other a cardano:Identifier ;"
-                            , "  cardano:leafType \"PaymentScript\" ;"
-                            , "  cardano:bytesHex \"" <> concat (replicate 28 "09") <> "\" ."
+        "identity-unchanged: the package is pinned and checked as today"
+        $ do
+            it
+                "the rule set line is the package's, whether the local overlay is absent, present or edited"
+                $ withStage [paysApplication]
+                $ \dir -> do
+                    rules <- applicationPackage dir
+                    facts <- packageFacts rules
+                    local <- writeLocal dir "local.ttl" honest
+                    edited <-
+                        writeLocal dir "edited.ttl" $
+                            alsoDeclaring
+                                honest
+                                [ ":other a cardano:Entity ;"
+                                , "  rdfs:label \"my.script\" ;"
+                                , "  cardano:hasIdentifier _:other ."
+                                , "_:other a cardano:Identifier ;"
+                                , "  cardano:leafType \"PaymentScript\" ;"
+                                , "  cardano:bytesHex \"" <> concat (replicate 28 "09") <> "\" ."
+                                ]
+                    runs <-
+                        sequence
+                            [ signedWith dir rules (["--out", dir </> name] <> extra)
+                            | (name, extra) <-
+                                [ ("none", [])
+                                , ("local", localArg local)
+                                , ("edited", localArg edited)
+                                ]
                             ]
-                runs <-
-                    sequence
-                        [ signedWith dir rules (["--out", dir </> name] <> extra)
-                        | (name, extra) <-
-                            [ ("none", [])
-                            , ("local", localArg local)
-                            , ("edited", localArg edited)
-                            ]
-                        ]
-                forM_ runs $ \run -> do
+                    forM_ runs $ \run -> do
+                        runExit run `shouldBe` ExitSuccess
+                        take 1 (errLines run)
+                            `shouldBe` ["rule set: " <> unwords (take 3 facts)]
+            it "the pinned identity is accepted beside a local overlay" $
+                withStage [paysApplication] $ \dir -> do
+                    rules <- applicationPackage dir
+                    [_, _, identity, _, _] <- packageFacts rules
+                    local <- writeLocal dir "local.ttl" honest
+                    run <-
+                        signedWith
+                            dir
+                            rules
+                            (["--rules-identity", identity] <> localArg local)
                     runExit run `shouldBe` ExitSuccess
-                    take 1 (errLines run)
-                        `shouldBe` ["rule set: " <> unwords (take 3 facts)]
-        it "the pinned identity is accepted beside a local overlay" $
-            withStage [paysApplication] $ \dir -> do
-                rules <- applicationPackage dir
-                [_, _, identity, _, _] <- packageFacts rules
-                local <- writeLocal dir "local.ttl" honest
-                run <-
-                    signedWith
-                        dir
-                        rules
-                        (["--rules-identity", identity] <> localArg local)
-                runExit run `shouldBe` ExitSuccess
-        it
-            "another identity is refused beside a local overlay, as it is without" $
-            withStage [paysApplication] $ \dir -> do
-                rules <- applicationPackage dir
-                [_, _, identity, _, _] <- packageFacts rules
-                local <- writeLocal dir "local.ttl" honest
-                run <-
-                    signedWith
-                        dir
-                        rules
-                        ( ["--rules-identity", otherIdentity identity]
-                            <> localArg local
-                        )
-                refusedToSign dir run
-                runErr run `shouldSatisfy` isInfixOf "identity mismatch"
+            it
+                "another identity is refused beside a local overlay, as it is without"
+                $ withStage [paysApplication]
+                $ \dir -> do
+                    rules <- applicationPackage dir
+                    [_, _, identity, _, _] <- packageFacts rules
+                    local <- writeLocal dir "local.ttl" honest
+                    run <-
+                        signedWith
+                            dir
+                            rules
+                            ( ["--rules-identity", otherIdentity identity]
+                                <> localArg local
+                            )
+                    refusedToSign dir run
+                    runErr run `shouldSatisfy` isInfixOf "identity mismatch"
 
 -- * local-overlay-joins-graph
 
 joinsGraph :: Spec
 joinsGraph =
     describe
-        "local-overlay-joins-graph: the rules see the payer the overlay declares" $ do
-        it "the payment passes with the overlay and is reported without it" $
-            withStage [paysPayer] $ \dir -> do
-                rules <- applicationPackage dir
-                local <- writeLocal dir "local.ttl" honest
-                without <- signedWith dir rules []
-                refusedToSign dir without
-                runErr without
-                    `shouldSatisfy` isInfixOf
-                        "neither the payer nor the application script"
-                with <- signedWith dir rules (localArg local)
-                signed dir 1 with
-        it "an overlay that names another payer does not pass the payment" $
-            withStage [paysPayer] $ \dir -> do
-                rules <- applicationPackage dir
-                local <-
-                    writeLocal dir "local.ttl" $
-                        payerOverlay
-                            (keyHashBytes strangerKey)
-                            (addressText (addressOf strangerKey))
-                run <- signedWith dir rules (localArg local)
-                refusedToSign dir run
-                runErr run
-                    `shouldSatisfy` isInfixOf
-                        "neither the payer nor the application script"
-        it "the option is a setting: the variable names the file too" $
-            withStage [paysPayer] $ \dir -> do
-                rules <- applicationPackage dir
-                local <- writeLocal dir "local.ttl" honest
-                secret <- passphraseFile dir secretText
-                run <-
-                    cwtWith
-                        [("CWT_RULES", rules), ("CWT_LOCAL_OVERLAY", local)]
-                        secret
-                        (["sign", dir </> "bundle.json"] <> vaultArgs dir)
-                signed dir 1 run
-        it "an overlay with no rule set package is refused as a command line" $
-            withStage [paysPayer] $ \dir -> do
-                local <- writeLocal dir "local.ttl" honest
-                secret <- passphraseFile dir secretText
-                run <-
-                    cwtWith
-                        []
-                        secret
-                        (["sign", dir </> "bundle.json"] <> vaultArgs dir <> localArg local)
-                runExit run `shouldBe` ExitFailure 1
-                runErr run `shouldSatisfy` isInfixOf "local-overlay"
-                runErr run `shouldSatisfy` isInfixOf "no rule set package"
-                witnesses dir `shouldReturn` []
+        "local-overlay-joins-graph: the rules see the payer the overlay declares"
+        $ do
+            it "the payment passes with the overlay and is reported without it" $
+                withStage [paysPayer] $ \dir -> do
+                    rules <- applicationPackage dir
+                    local <- writeLocal dir "local.ttl" honest
+                    without <- signedWith dir rules []
+                    refusedToSign dir without
+                    runErr without
+                        `shouldSatisfy` isInfixOf
+                            "neither the payer nor the application script"
+                    with <- signedWith dir rules (localArg local)
+                    signed dir 1 with
+            it "an overlay that names another payer does not pass the payment" $
+                withStage [paysPayer] $ \dir -> do
+                    rules <- applicationPackage dir
+                    local <-
+                        writeLocal dir "local.ttl" $
+                            payerOverlay
+                                (keyHashBytes strangerKey)
+                                (addressText (addressOf strangerKey))
+                    run <- signedWith dir rules (localArg local)
+                    refusedToSign dir run
+                    runErr run
+                        `shouldSatisfy` isInfixOf
+                            "neither the payer nor the application script"
+            it "the option is a setting: the variable names the file too" $
+                withStage [paysPayer] $ \dir -> do
+                    rules <- applicationPackage dir
+                    local <- writeLocal dir "local.ttl" honest
+                    secret <- passphraseFile dir secretText
+                    run <-
+                        cwtWith
+                            [("CWT_RULES", rules), ("CWT_LOCAL_OVERLAY", local)]
+                            secret
+                            (["sign", dir </> "bundle.json"] <> vaultArgs dir)
+                    signed dir 1 run
+            it "an overlay with no rule set package is refused as a command line" $
+                withStage [paysPayer] $ \dir -> do
+                    local <- writeLocal dir "local.ttl" honest
+                    secret <- passphraseFile dir secretText
+                    run <-
+                        cwtWith
+                            []
+                            secret
+                            (["sign", dir </> "bundle.json"] <> vaultArgs dir <> localArg local)
+                    runExit run `shouldBe` ExitFailure 1
+                    runErr run `shouldSatisfy` isInfixOf "local-overlay"
+                    runErr run `shouldSatisfy` isInfixOf "no rule set package"
+                    witnesses dir `shouldReturn` []
 
 -- * local-overlay-shown
 
@@ -192,8 +193,9 @@ shown :: Spec
 shown =
     describe "local-overlay-shown: the view says what is local" $ do
         it
-            "prints the path and the sha256 of the file, after the rule set line and before the transactions" $
-            withStage [paysPayer] $ \dir -> do
+            "prints the path and the sha256 of the file, after the rule set line and before the transactions"
+            $ withStage [paysPayer]
+            $ \dir -> do
                 rules <- inertPackage dir
                 local <- writeLocal dir "local.ttl" honest
                 digest <- sha256Hex <$> BS.readFile local
@@ -207,27 +209,31 @@ shown =
                 errLines run
                     `shouldSatisfy` (\ls -> length (filter ("local overlay: " `isPrefixOf`) ls) == 1)
         it
-            "is printed before any passphrase: a wrong passphrase still has the line above it" $
-            withStage [paysPayer] $ \dir -> do
+            "is printed before any passphrase: with a passphrase that is never given, the whole view is out and the program waits"
+            $ withStage [paysPayer]
+            $ \dir -> do
                 rules <- inertPackage dir
                 local <- writeLocal dir "local.ttl" honest
                 digest <- sha256Hex <$> BS.readFile local
-                createDirectory (dir </> "wrong")
-                wrong <- passphraseFile (dir </> "wrong") "not the passphrase"
-                run <-
-                    cwtWith
+                (printed, waiting) <-
+                    viewBeforePassphrase
+                        dir
                         [("CWT_RULES", rules)]
-                        wrong
                         ( ["sign", dir </> "bundle.json"]
                             <> vaultArgs dir
                             <> localArg local
                         )
-                refusedToSign dir run
-                errLines run
+                waiting `shouldBe` True
+                printed
                     `shouldSatisfy` elem ("local overlay: " <> local <> " sha256:" <> digest)
+                printed
+                    `shouldSatisfy` elem ("transaction 1 of 1: " <> hexOf (identityOf paysPayer))
+                printed `shouldSatisfy` any ("  output\t" `isPrefixOf`)
+                printed `shouldNotSatisfy` any (": signing with" `isInfixOf`)
         it
-            "the view with the option is the committed golden, every local name marked" $
-            withStage [paysPayer] $ \dir -> do
+            "the view with the option is the committed golden, every local name marked"
+            $ withStage [paysPayer]
+            $ \dir -> do
                 rules <- inertPackage dir
                 local <- writeLocal dir "local.ttl" honest
                 digest <- sha256Hex <$> BS.readFile local
@@ -271,114 +277,163 @@ shown =
 addOnly :: Spec
 addOnly =
     describe
-        "add-only: a local overlay never redefines a term of the package" $ do
-        it "accepts the valid overlay" $
-            withStage [paysPayer] $ \dir -> do
-                rules <- applicationPackage dir
-                local <- writeLocal dir "local.ttl" honest
-                run <- signedWith dir rules (localArg local)
-                signed dir 1 run
-        forM_ redefinitions $ \(name, subject, statements) ->
-            it ("refuses " <> name <> ", naming the statement and the file") $
+        "add-only: a local overlay never redefines a term of the package"
+        $ do
+            it "accepts the valid overlay" $
                 withStage [paysPayer] $ \dir -> do
                     rules <- applicationPackage dir
-                    local <-
-                        writeLocal dir "local.ttl" (alsoDeclaring honest statements)
+                    local <- writeLocal dir "local.ttl" honest
                     run <- signedWith dir rules (localArg local)
-                    refusedToSign dir run
-                    runErr run `shouldSatisfy` isInfixOf local
-                    runErr run `shouldSatisfy` isInfixOf subject
-                    runErr run `shouldSatisfy` isInfixOf addOnlyRefusal
+                    signed dir 1 run
+            forM_ redefinitions $ \(name, subject, offending, statements) ->
+                it ("refuses " <> name <> ", naming the whole statement and the file") $
+                    withStage [paysPayer] $ \dir -> do
+                        rules <- applicationPackage dir
+                        local <-
+                            writeLocal dir "local.ttl" (alsoDeclaring honest statements)
+                        run <- signedWith dir rules (localArg local)
+                        refusedToSign dir run
+                        runErr run `shouldSatisfy` isInfixOf local
+                        runErr run `shouldSatisfy` isInfixOf addOnlyRefusal
+                        -- one line says subject, predicate and object, in that order
+                        let refusals = filter (isInfixOf addOnlyRefusal) (errLines run)
+                            names line =
+                                any
+                                    ( \(predicate, object) ->
+                                        inOrder [subject, predicate, object] line
+                                    )
+                                    offending
+                        refusals `shouldSatisfy` any names
+            it
+                "names the statement that is offending: two statements on one term give two refusals"
+                $ forM_ [("alpha", "beta"), ("beta", "alpha")]
+                $ \(named, other) ->
+                    withStage [paysPayer] $ \dir -> do
+                        rules <- applicationPackage dir
+                        local <-
+                            writeLocal dir "local.ttl" $
+                                alsoDeclaring
+                                    honest
+                                    [ "<urn:ckeri:overlay#ckeri_application> rdfs:label \""
+                                        <> named
+                                        <> "\" ."
+                                    ]
+                        run <- signedWith dir rules (localArg local)
+                        refusedToSign dir run
+                        runErr run `shouldSatisfy` isInfixOf ("\"" <> named <> "\"")
+                        runErr run `shouldNotSatisfy` isInfixOf ("\"" <> other <> "\"")
   where
+    label = "http://www.w3.org/2000/01/rdf-schema#label"
+    rdfTypeIri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+    vocab =
+        ( "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#" <>
+        )
+    application = "urn:ckeri:overlay#ckeri_application"
+    applicationScript = concat (replicate 28 "07")
+    -- name, the term, the statements about it that the file holds as the
+    -- predicate and object a refusal may name, and the text added to the file
     redefinitions =
         [
             ( "a label on an entity of the package overlay"
-            , "urn:ckeri:overlay#ckeri_application"
-            ,
-                [ "<urn:ckeri:overlay#ckeri_application> rdfs:label \"signer.payer\" ."
-                ]
+            , application
+            , [(label, "signer.payer")]
+            , ["<" <> application <> "> rdfs:label \"signer.payer\" ."]
             )
         ,
             ( "a new type for an entity of the package overlay"
-            , "urn:ckeri:overlay#ckeri_application"
-            ,
-                [ "<urn:ckeri:overlay#ckeri_application> a cardano:Transaction ."
-                ]
+            , application
+            , [(rdfTypeIri, vocab "Transaction")]
+            , ["<" <> application <> "> a cardano:Transaction ."]
             )
         ,
             ( "a statement about the identifier of the application script"
-            , "urn:cardano:id:PaymentScript:07070707070707070707070707070707070707070707070707070707"
+            , "urn:cardano:id:PaymentScript:" <> applicationScript
+            ,
+                [ (rdfTypeIri, vocab "Identifier")
+                , (vocab "leafType", "PaymentScript")
+                , (vocab "bytesHex", applicationScript)
+                ]
             ,
                 [ ":mine a cardano:Entity ;"
                 , "  rdfs:label \"signer.payer\" ;"
                 , "  cardano:hasIdentifier _:mine ."
                 , "_:mine a cardano:Identifier ;"
                 , "  cardano:leafType \"PaymentScript\" ;"
-                , "  cardano:bytesHex \"07070707070707070707070707070707070707070707070707070707\" ."
+                , "  cardano:bytesHex \"" <> applicationScript <> "\" ."
                 ]
             )
         ,
             ( "a statement about a term of the vocabulary"
-            , "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#Entity"
-            ,
-                [ "cardano:Entity rdfs:label \"payer\" ."
-                ]
+            , vocab "Entity"
+            , [(label, "payer")]
+            , ["cardano:Entity rdfs:label \"payer\" ."]
             )
         ,
             ( "a statement about a shape of a rule"
             , "urn:ckeri:rule#NothingButPayments"
+            , [("http://www.w3.org/ns/shacl#deactivated", "true")]
             ,
                 [ "<urn:ckeri:rule#NothingButPayments> <http://www.w3.org/ns/shacl#deactivated> true ."
                 ]
             )
         ]
 
+-- | Whether the pieces occur in the text in that order.
+inOrder :: [String] -> String -> Bool
+inOrder [] _ = True
+inOrder (piece : more) text =
+    case [rest | rest <- tails text, piece `isPrefixOf` rest] of
+        rest : _ -> inOrder more (drop (length piece) rest)
+        [] -> False
+
 -- * payer-is-signer
 
 payerIsSigner :: Spec
 payerIsSigner =
     describe
-        "payer-is-signer: every payment key the overlay declares signs" $ do
-        forM_ signers $ \(how, signerArgs) -> do
-            it ("accepts the overlay written for the key, " <> how) $
-                withStage [paysApplication] $ \dir -> do
-                    rules <- applicationPackage dir
-                    local <- writeLocal dir "local.ttl" honest
-                    run <-
-                        signWith [("CWT_RULES", rules)] dir (signerArgs dir) (localArg local)
-                    signed dir 1 run
-            it ("refuses a changed key hash for that reason alone, " <> how) $
-                withStage [paysApplication] $ \dir -> do
-                    rules <- applicationPackage dir
-                    let text = withHexChanged (keyHashBytes fixedKey) honest
-                        changed = changedHex
-                    local <- writeLocal dir "local.ttl" text
-                    run <-
-                        signWith [("CWT_RULES", rules)] dir (signerArgs dir) (localArg local)
-                    refusedToSign dir run
-                    runErr run `shouldSatisfy` isInfixOf changed
-                    runErr run `shouldSatisfy` isInfixOf payerRefusal
-                    runErr run `shouldSatisfy` isInfixOf local
-                    -- nothing else refused it: the rules passed and the view was shown
-                    runErr run `shouldSatisfy` isInfixOf "transaction 1 of 1"
-                    runErr run `shouldNotSatisfy` isInfixOf addOnlyRefusal
-                    runErr run `shouldNotSatisfy` isInfixOf "neither the payer"
-            it
-                ( "refuses an overlay that declares another key beside the signer's, "
-                    <> how
-                ) $
-                withStage [paysApplication] $ \dir -> do
-                    rules <- applicationPackage dir
-                    local <-
-                        writeLocal dir "local.ttl" $
-                            overlayFor "second.payer" "PaymentKey" (keyHashBytes strangerKey)
-                                <> honestBody
-                    run <-
-                        signWith [("CWT_RULES", rules)] dir (signerArgs dir) (localArg local)
-                    refusedToSign dir run
-                    runErr run
-                        `shouldSatisfy` isInfixOf (hexOf (keyHashBytes strangerKey))
-                    runErr run `shouldSatisfy` isInfixOf payerRefusal
+        "payer-is-signer: every payment key the overlay declares signs"
+        $ do
+            forM_ signers $ \(how, signerArgs) -> do
+                it ("accepts the overlay written for the key, " <> how) $
+                    withStage [paysApplication] $ \dir -> do
+                        rules <- applicationPackage dir
+                        local <- writeLocal dir "local.ttl" honest
+                        run <-
+                            signWith [("CWT_RULES", rules)] dir (signerArgs dir) (localArg local)
+                        signed dir 1 run
+                it ("refuses a changed key hash for that reason alone, " <> how) $
+                    withStage [paysApplication] $ \dir -> do
+                        rules <- applicationPackage dir
+                        let text = withHexChanged (keyHashBytes fixedKey) honest
+                            changed = changedHex
+                        local <- writeLocal dir "local.ttl" text
+                        run <-
+                            signWith [("CWT_RULES", rules)] dir (signerArgs dir) (localArg local)
+                        refusedToSign dir run
+                        runErr run `shouldSatisfy` isInfixOf changed
+                        runErr run `shouldSatisfy` isInfixOf payerRefusal
+                        runErr run `shouldSatisfy` isInfixOf local
+                        -- nothing else refused it: the rules passed and the view was shown
+                        runErr run `shouldSatisfy` isInfixOf "transaction 1 of 1"
+                        runErr run `shouldNotSatisfy` isInfixOf addOnlyRefusal
+                        runErr run `shouldNotSatisfy` isInfixOf "neither the payer"
+                it
+                    ( "refuses an overlay that declares another key beside the signer's, "
+                        <> how
+                    )
+                    $ withStage [paysApplication]
+                    $ \dir -> do
+                        rules <- applicationPackage dir
+                        local <-
+                            writeLocal dir "local.ttl" $
+                                overlayFor "second.payer" "PaymentKey" (keyHashBytes strangerKey)
+                                    <> honestBody
+                        run <-
+                            signWith [("CWT_RULES", rules)] dir (signerArgs dir) (localArg local)
+                        refusedToSign dir run
+                        runErr run
+                            `shouldSatisfy` isInfixOf (hexOf (keyHashBytes strangerKey))
+                        runErr run `shouldSatisfy` isInfixOf payerRefusal
   where
     signers =
         [ ("with the vault", vaultArgs)
@@ -395,72 +450,85 @@ payerIsSigner =
 overlayWriting :: Spec
 overlayWriting =
     describe
-        "overlay-command: cwt local-overlay writes the overlay from the signer's key" $ do
-        it "has a one-screen help of its own" $ do
-            run <- viaCwt ["local-overlay", "--help"] ""
-            runExit run `shouldBe` ExitSuccess
-            take 1 (lines (runOut run))
-                `shouldSatisfy` all ("Usage: cwt local-overlay" `isPrefixOf`)
-            length (lines (runOut run)) `shouldSatisfy` (<= 40)
-        forM_ [42, 1, 764824073] $ \magic ->
+        "overlay-command: cwt local-overlay writes the overlay from the signer's key"
+        $ do
             it
-                ( "writes the payer and the address of the key on network "
-                    <> show magic
-                ) $
-                withStage [paysApplication] $ \dir -> do
-                    run <- overlayCommand dir (keyFile dir <> magicArgs magic)
+                "has a one-screen help of its own that says what it is for and what it takes"
+                $ do
+                    run <- viaCwt ["local-overlay", "--help"] ""
                     runExit run `shouldBe` ExitSuccess
                     runErr run `shouldBe` ""
-                    entities <-
-                        entitiesOf (BS.pack (map (fromIntegral . fromEnum) (runOut run)))
-                    address <- viaCwt (["address"] <> keyFile dir <> magicArgs magic) ""
-                    runExit address `shouldBe` ExitSuccess
-                    let addressLabel =
-                            T.strip (T.pack (runOut address))
-                        expectedLabel = expectedAddress magic (verKeyBytes fixedKey)
-                        hash = T.pack (hexOf (keyHashBytes fixedKey))
-                    addressLabel `shouldBe` expectedLabel
-                    sort entities
-                        `shouldBe` sort
-                            [ Entity "signer.payer" [("PaymentKey", hash)]
-                            , Entity expectedLabel [("PaymentKey", hash)]
-                            ]
-        it "writes the same overlay for the vault as for the key file" $
-            withStage [paysApplication] $ \dir -> do
-                fromKey <- overlayCommand dir (keyFile dir <> magicArgs 42)
-                fromVault <-
-                    overlayCommand
-                        dir
-                        ( [ "--signing-key-vault"
-                          , dir </> "fixed.age"
-                          , "--passphrase-fd"
-                          , "3"
-                          ]
-                            <> magicArgs 42
-                        )
-                runExit fromVault `shouldBe` ExitSuccess
-                runOut fromVault `shouldBe` runOut fromKey
-        it "is accepted by sign for that key" $
-            withStage [paysPayer] $ \dir -> do
-                rules <- applicationPackage dir
-                written <- overlayCommand dir (keyFile dir <> magicArgs 42)
-                runExit written `shouldBe` ExitSuccess
-                local <- writeLocal dir "local.ttl" (runOut written)
-                run <- signedWith dir rules (localArg local)
-                signed dir 1 run
-        it "writes an overlay another key's signing refuses" $
-            withStage [paysApplication] $ \dir -> do
-                rules <- applicationPackage dir
-                BS.writeFile (dir </> "stranger.skey") (skeyEnvelope strangerKey)
-                written <-
-                    overlayCommand
-                        dir
-                        (["--signing-key", dir </> "stranger.skey"] <> magicArgs 42)
-                runExit written `shouldBe` ExitSuccess
-                local <- writeLocal dir "local.ttl" (runOut written)
-                run <- signedWith dir rules (localArg local)
-                refusedToSign dir run
-                runErr run `shouldSatisfy` isInfixOf payerRefusal
+                    case lines (runOut run) of
+                        usage : _ -> usage `shouldSatisfy` isPrefixOf "Usage: cwt local-overlay"
+                        [] -> expectationFailure "the help is empty"
+                    forM_
+                        [ "--local-overlay"
+                        , "--signing-key FILE"
+                        , "--signing-key-vault FILE"
+                        , "--network-magic N"
+                        ]
+                        $ \piece -> runOut run `shouldSatisfy` isInfixOf piece
+                    length (lines (runOut run)) `shouldSatisfy` (<= 40)
+            forM_ [42, 1, 764824073] $ \network ->
+                it
+                    ( "writes the payer and the address of the key on network "
+                        <> show network
+                    )
+                    $ withStage [paysApplication]
+                    $ \dir -> do
+                        run <- overlayCommand dir (keyFile dir <> magicArgs network)
+                        runExit run `shouldBe` ExitSuccess
+                        runErr run `shouldBe` ""
+                        entities <-
+                            entitiesOf (BS.pack (map (fromIntegral . fromEnum) (runOut run)))
+                        address <- viaCwt (["address"] <> keyFile dir <> magicArgs network) ""
+                        runExit address `shouldBe` ExitSuccess
+                        let addressLabel =
+                                T.strip (T.pack (runOut address))
+                            expectedLabel = expectedAddress network (verKeyBytes fixedKey)
+                            hash = T.pack (hexOf (keyHashBytes fixedKey))
+                        addressLabel `shouldBe` expectedLabel
+                        sort entities
+                            `shouldBe` sort
+                                [ Entity "signer.payer" [("PaymentKey", hash)]
+                                , Entity expectedLabel [("PaymentKey", hash)]
+                                ]
+            it "writes the same overlay for the vault as for the key file" $
+                withStage [paysApplication] $ \dir -> do
+                    fromKey <- overlayCommand dir (keyFile dir <> magicArgs 42)
+                    fromVault <-
+                        overlayCommand
+                            dir
+                            ( [ "--signing-key-vault"
+                              , dir </> "fixed.age"
+                              , "--passphrase-fd"
+                              , "3"
+                              ]
+                                <> magicArgs 42
+                            )
+                    runExit fromVault `shouldBe` ExitSuccess
+                    runOut fromVault `shouldBe` runOut fromKey
+            it "is accepted by sign for that key" $
+                withStage [paysPayer] $ \dir -> do
+                    rules <- applicationPackage dir
+                    written <- overlayCommand dir (keyFile dir <> magicArgs 42)
+                    runExit written `shouldBe` ExitSuccess
+                    local <- writeLocal dir "local.ttl" (runOut written)
+                    run <- signedWith dir rules (localArg local)
+                    signed dir 1 run
+            it "writes an overlay another key's signing refuses" $
+                withStage [paysApplication] $ \dir -> do
+                    rules <- applicationPackage dir
+                    BS.writeFile (dir </> "stranger.skey") (skeyEnvelope strangerKey)
+                    written <-
+                        overlayCommand
+                            dir
+                            (["--signing-key", dir </> "stranger.skey"] <> magicArgs 42)
+                    runExit written `shouldBe` ExitSuccess
+                    local <- writeLocal dir "local.ttl" (runOut written)
+                    run <- signedWith dir rules (localArg local)
+                    refusedToSign dir run
+                    runErr run `shouldSatisfy` isInfixOf payerRefusal
   where
     keyFile dir = ["--signing-key", dir </> "fixed.skey"]
 
@@ -472,8 +540,9 @@ sameNames =
         "same-names-as-package-overlay: the labels and the identifier form the package's rules match"
         $ do
             it
-                "uses the labels, the leaf type and the statements of the registry's package overlay" $
-                withStage [paysApplication] $ \dir -> do
+                "uses the labels, the leaf type and the statements of the registry's package overlay"
+                $ withStage [paysApplication]
+                $ \dir -> do
                     registry <- BS.readFile registryOverlayFixture >>= entitiesOf
                     registryPredicates <-
                         BS.readFile registryOverlayFixture >>= predicatesOf
@@ -496,7 +565,7 @@ sameNames =
                     let bytes = BS.pack (map (fromIntegral . fromEnum) (runOut run))
                     written <- entitiesOf bytes
                     writtenPredicates <- predicatesOf bytes
-                    map entityLabel written `shouldSatisfy` elem (head labelOfPayer)
+                    map entityLabel written `shouldSatisfy` elem "signer.payer"
                     -- the same kind of identifier, over the same statements
                     forM_ written $ \e ->
                         map fst (entityIdentifiers e)

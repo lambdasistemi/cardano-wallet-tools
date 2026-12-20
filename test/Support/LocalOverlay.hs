@@ -36,6 +36,7 @@ module Support.LocalOverlay
     , normalised
     , golden
     , overlayCommand
+    , viewBeforePassphrase
 
       -- * What the program says
     , addOnlyRefusal
@@ -51,6 +52,7 @@ import Cardano.Tx.Shacl
     , graphTriples
     , readTurtleGraph
     )
+import Control.Exception (IOException, try)
 import Crypto.Hash (SHA256 (..), hashWith)
 import Data.ByteArray qualified as BA
 import Data.ByteString (ByteString)
@@ -68,7 +70,27 @@ import Support.Rules
     , writeRuleSet
     )
 import Support.Wallet (Run)
+import System.Directory (findExecutable)
+import System.Environment (getEnvironment)
 import System.FilePath ((</>))
+import System.IO (hGetLine)
+import System.Posix.Files (createNamedPipe)
+import System.Posix.IO
+    ( OpenMode (ReadWrite)
+    , closeFd
+    , defaultFileFlags
+    , openFd
+    )
+import System.Process
+    ( CreateProcess (..)
+    , StdStream (..)
+    , createProcess
+    , getProcessExitCode
+    , proc
+    , terminateProcess
+    , waitForProcess
+    )
+import System.Timeout (timeout)
 
 -- * Rule set packages
 
@@ -292,3 +314,44 @@ payerRefusal = "is not the key hash of a key this command signs with"
 -- | What the view appends to a name that comes from the local overlay.
 localMark :: String
 localMark = " [local]"
+
+{- | @cwt@ run with a passphrase descriptor that nothing ever writes to: the
+lines it printed on standard error until it said nothing more for three
+seconds, and whether it was still running then, which is a program waiting
+for the passphrase. Every line in the first part was printed before the
+passphrase was asked for, because the program could not go past it.
+-}
+viewBeforePassphrase
+    :: FilePath -> [(String, String)] -> [String] -> IO ([String], Bool)
+viewBeforePassphrase dir added args = do
+    let fifo = dir </> "never-written"
+    createNamedPipe fifo 0o600
+    -- held open for reading and writing, so that opening it for reading
+    -- does not wait and reading from it never ends
+    held <- openFd fifo ReadWrite defaultFileFlags
+    Just exe <- findExecutable "cwt"
+    inherited <- getEnvironment
+    (_, _, Just err, handle) <-
+        createProcess
+            ( proc
+                "sh"
+                ( ["-c", "exec \"$0\" \"$@\" 3<" <> fifo, exe]
+                    <> args
+                )
+            )
+                { env = Just (added <> inherited)
+                , std_in = NoStream
+                , std_out = NoStream
+                , std_err = CreatePipe
+                }
+    let readLines =
+            timeout 3_000_000 (try @IOException (hGetLine err)) >>= \case
+                Just (Right line) -> (line :) <$> readLines
+                Just (Left failure) -> failure `seq` pure []
+                Nothing -> pure []
+    printed <- readLines
+    waiting <- (== Nothing) <$> getProcessExitCode handle
+    terminateProcess handle
+    _ <- waitForProcess handle
+    closeFd held
+    pure (printed, waiting)
