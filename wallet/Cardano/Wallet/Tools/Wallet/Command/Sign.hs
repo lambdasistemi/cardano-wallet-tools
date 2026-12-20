@@ -29,7 +29,10 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     , hexText
     , witnessEnvelope
     )
-import Cardano.Wallet.Tools.Ledger.LocalOverlay (joinedLocal)
+import Cardano.Wallet.Tools.Ledger.LocalOverlay
+    ( joinedLocal
+    , markedLocal
+    )
 import Cardano.Wallet.Tools.Ledger.Rules
     ( evaluateBundle
     , renderBundleRulesRefusal
@@ -127,6 +130,7 @@ runSign label variables options = runExceptT $ do
     package <- ExceptT (loadRules (signRules options))
     local <- traverse (ExceptT . loadLocal) (signLocalOverlay options)
     let rules = maybe id joinedLocal local <$> package
+        shown = maybe id markedLocal local <$> package
     bytes <-
         ExceptT . fmap (first (const unreadable)) $
             tryIOError (BS.readFile (signBundlePath options))
@@ -169,7 +173,7 @@ runSign label variables options = runExceptT $ do
         when taken . throwE $
             "the witness file already exists: " <> T.pack path
     liftIO . mapM_ (TIO.hPutStrLn stderr) $
-        signerView rules bundle
+        signerView shown local bundle
             <> concatMap renderTransactionReport reports
     (key, used) <- ExceptT (openSigner resolved)
     liftIO
