@@ -22,6 +22,7 @@ module Cardano.Wallet.Tools.Ledger.SignView
       -- * Spelling shared with the payments
     , addressSpelling
     , assetsText
+    , outputScriptLines
     ) where
 
 import Cardano.Crypto.Hash (hashToBytes)
@@ -50,7 +51,12 @@ import Cardano.Ledger.Api.Tx.Body
     , vldtTxBodyL
     , withdrawalsTxBodyL
     )
-import Cardano.Ledger.Api.Tx.Out (TxOut, addrTxOutL, valueTxOutL)
+import Cardano.Ledger.Api.Tx.Out
+    ( TxOut
+    , addrTxOutL
+    , referenceScriptTxOutL
+    , valueTxOutL
+    )
 import Cardano.Ledger.Api.Tx.Wits
     ( AsIx (..)
     , Redeemers
@@ -66,12 +72,19 @@ import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Binary (Term (..), decodeFull', serialize')
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
-import Cardano.Ledger.Conway.Scripts (ConwayPlutusPurpose (..))
+import Cardano.Ledger.Conway.Scripts
+    ( AlonzoScript (..)
+    , ConwayPlutusPurpose (..)
+    , PlutusScript (..)
+    )
 import Cardano.Ledger.Core
-    ( TxBody
+    ( Script
+    , TxBody
     , TxLevel (TopTx)
     , eraProtVerHigh
+    , hashScript
     , hashTxAuxData
+    , originalBytesSize
     )
 import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.Hashes
@@ -199,7 +212,72 @@ transactionSections rules resolution entry tx =
         SJust (SlotNo slot) -> "slot " <> showT slot
     collateralReturnSection = case body ^. collateralReturnTxBodyL of
         SNothing -> ["  collateral return: none"]
-        SJust out -> ["  collateral return: " <> outputText names out]
+        SJust out ->
+            ("  collateral return: " <> outputText names out)
+                : referenceScriptLines names out
+
+{- | The row under an output, or under the collateral return, that carries
+a reference script: the script's hash, the label of an overlay entity that
+declares the hash, its language and its size in bytes as the ledger counts
+it. An output with no reference script has no row.
+-}
+outputScriptLines :: Maybe RuleSetPackage -> TxOut ConwayEra -> [Text]
+outputScriptLines rules =
+    referenceScriptLines
+        (maybe Map.empty overlayNames (rules >>= packageOverlay))
+
+referenceScriptLines :: Names -> TxOut ConwayEra -> [Text]
+referenceScriptLines names out = case out ^. referenceScriptTxOutL of
+    SNothing -> []
+    SJust script ->
+        [ "    reference script: "
+            <> scriptText names script
+            <> ", "
+            <> showT (originalBytesSize script)
+            <> " bytes"
+        ]
+
+-- | A script by its hash, the label an overlay gives the hash, and its language.
+scriptText :: Names -> Script ConwayEra -> Text
+scriptText names script =
+    hexBytes bytes
+        <> labelsText (scriptLabels names bytes)
+        <> " "
+        <> languageText script
+  where
+    bytes = case hashScript @ConwayEra script of
+        ScriptHash hash -> hashToBytes hash
+
+-- | The language of a script, spelled as the view spells it.
+languageText :: Script ConwayEra -> Text
+languageText = \case
+    NativeScript _ -> "native"
+    PlutusScript (ConwayPlutusV1 _) -> "Plutus V1"
+    PlutusScript (ConwayPlutusV2 _) -> "Plutus V2"
+    PlutusScript (ConwayPlutusV3 _) -> "Plutus V3"
+
+{- | The labels of the entities that declare the hash of a script, whatever
+the use the overlay says the script is for: an address, a stake address, a
+DRep, a committee member or a policy. A key of the same bytes names nothing.
+-}
+scriptLabels :: Names -> ByteString -> Maybe [Text]
+scriptLabels names bytes =
+    case sort . nub $
+        concat
+            [ Map.findWithDefault [] (kind, bytes) names
+            | kind <- scriptKinds
+            ] of
+        [] -> Nothing
+        labels -> Just labels
+  where
+    scriptKinds =
+        [ "PaymentScript"
+        , "StakeScript"
+        , "DRepScript"
+        , "CommitteeColdScript"
+        , "CommitteeHotScript"
+        , "Policy"
+        ]
 
 {- | The redeemers the transaction carries, as carried: the purpose and the
 item the redeemer points at, found in the body by the index the ledger

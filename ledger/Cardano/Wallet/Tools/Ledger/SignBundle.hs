@@ -59,6 +59,7 @@ import Cardano.Wallet.Tools.Ledger.Rules
 import Cardano.Wallet.Tools.Ledger.SignView
     ( addressSpelling
     , assetsText
+    , outputScriptLines
     , transactionSections
     )
 import Cardano.Wallet.Tools.Sign
@@ -137,18 +138,21 @@ signerView rules bundle =
             let body = transaction ^. bodyTxL
                 Coin fee = body ^. feeTxBodyL
             in  ("  fee " <> Text.pack (show fee) <> " lovelace")
-                    : [ "  output "
-                        <> Text.pack (show index)
-                        <> ": "
-                        <> addressSpelling (out ^. addrTxOutL)
-                        <> " "
-                        <> Text.pack (show lovelace)
-                        <> " lovelace, "
-                        <> assetsText (out ^. valueTxOutL)
-                      | (index, out) <-
+                    : concat
+                        [ ( "  output "
+                                <> Text.pack (show index)
+                                <> ": "
+                                <> addressSpelling (out ^. addrTxOutL)
+                                <> " "
+                                <> Text.pack (show lovelace)
+                                <> " lovelace, "
+                                <> assetsText (out ^. valueTxOutL)
+                          )
+                            : outputScriptLines rules out
+                        | (index, out) <-
                             zip [0 :: Int ..] (toList (body ^. outputsTxBodyL))
-                      , let MaryValue (Coin lovelace) _ = out ^. valueTxOutL
-                      ]
+                        , let MaryValue (Coin lovelace) _ = out ^. valueTxOutL
+                        ]
                         <> transactionSections rules resolution tx transaction
 
 {- | The witness of every transaction of the bundle, in order, with the
