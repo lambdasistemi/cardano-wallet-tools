@@ -82,13 +82,13 @@ at the base commit.
 
 ## The pin of cardano-ledger-rdf (`LedgerPinSpec`)
 
-`cabal.project` pins the library at the commit of its tag `v0.6.1.1`:
-`30654706a000005b4eb4e41007ddc6235aaa92f0`, from
-`git rev-parse 'v0.6.1.1^{commit}'` in the library's repository, and
-`git ls-remote` of its origin names the same commit for `v0.6.1.1^{}`. The
+`cabal.project` pins the library at the commit of its tag `v0.6.2.0`:
+`cdd5808da2af25b20fb96d69fdf3a06cc5246955`, from
+`git rev-parse 'v0.6.2.0^{commit}'` in the library's repository, and
+`git ls-remote` of its origin names the same commit for `v0.6.2.0^{}`. The
 `--sha256` is the base32 hash `nix-prefetch-git` gives for that commit; the
 same command gives `195qkrflbg47q54fpyaxgbjqqa57vxsp0rv8gycn6pwr4zhmj0ac` for
-the previous pin, which is the value the file held, so the method is the one
+the pin of v0.6.0.0, the value the file held before, so the method is the one
 the file uses.
 
 ## The donation specs (`SignViewDonationSpec`)
