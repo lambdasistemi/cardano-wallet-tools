@@ -114,17 +114,18 @@ donationLine = describe
             ( "shows one donation line of "
                 <> show d
                 <> " lovelace after the fee line"
-            ) $ do
-            donatedBy tx `shouldBe` d
-            lineAfter (bodyLine "fee" (feeOf tx)) block
-                `shouldBe` Just (bodyLine "donation" d)
-            length (filter (isPrefixOf "  donation ") block) `shouldBe` 1
+            )
+            $ do
+                donatedBy tx `shouldBe` d
+                lineAfter (bodyLine "fee" (feeOf tx)) block
+                    `shouldBe` Just (bodyLine "donation" d)
+                length (filter (isPrefixOf "  donation ") block) `shouldBe` 1
         it
             ( "shows the library's donation row of "
                 <> show d
                 <> " lovelace after the fee row"
-            ) $
-            afterPrefix "  fee\t" block
+            )
+            $ afterPrefix "  fee\t" block
                 `shouldBe` Just (flowRow "donation" tx d)
 
 -- * no-donation-no-line
@@ -231,15 +232,16 @@ donationCopyDiffers = describe
             honestView = viewOfTarget honestProducer honest
             copyView = viewOfTarget copyProducer copy
         it
-            "differ once the identities, which a body change always moves, are set aside" $
-            honestView `shouldNotBe` copyView
+            "differ once the identities, which a body change always moves, are set aside"
+            $ honestView `shouldNotBe` copyView
         it
-            "differ in the donation line and the donation row, and nowhere else" $ do
-            filter (`notElem` honestView) copyView
-                `shouldBe` [ bodyLine "donation" 23_200_000
-                           , "  donation\t<id>\t-\tada\t-\t23200000\t-\tbody"
-                           ]
-            filter (`notElem` copyView) honestView
-                `shouldBe` [ bodyLine "donation" 13_200_000
-                           , "  donation\t<id>\t-\tada\t-\t13200000\t-\tbody"
-                           ]
+            "differ in the donation line and the donation row, and nowhere else"
+            $ do
+                filter (`notElem` honestView) copyView
+                    `shouldBe` [ bodyLine "donation" 23_200_000
+                               , "  donation\t<id>\t-\tada\t-\t23200000\t-\tbody"
+                               ]
+                filter (`notElem` copyView) honestView
+                    `shouldBe` [ bodyLine "donation" 13_200_000
+                               , "  donation\t<id>\t-\tada\t-\t13200000\t-\tbody"
+                               ]
