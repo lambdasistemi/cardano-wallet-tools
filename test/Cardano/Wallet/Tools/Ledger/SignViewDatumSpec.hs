@@ -401,23 +401,24 @@ byHash = describe
                 `shouldBe` [hashLine (datumHashHex two), witnessLine (orderTyped 2)]
             underOutput 2 block `shouldBe` [hashLine (datumHashHex three)]
         it
-            "attributes a witness to the output whose hash it matches, whatever the order" $ do
-            let one = dataOf (PLC.Constr 0 [PLC.I 1])
-                two = dataOf (PLC.Constr 0 [PLC.I 2])
-            block <-
-                blockUnder
-                    (Just orderRules)
-                    ( withDatumWitnesses [one, two] $
-                        withOutputs
-                            26
-                            [ scriptOutput 7 & datumTxOutL .~ hashedDatum two
-                            , scriptOutput 7 & datumTxOutL .~ hashedDatum one
-                            ]
-                    )
-            underOutput 0 block
-                `shouldBe` [hashLine (datumHashHex two), witnessLine (orderTyped 2)]
-            underOutput 1 block
-                `shouldBe` [hashLine (datumHashHex one), witnessLine (orderTyped 1)]
+            "attributes a witness to the output whose hash it matches, whatever the order"
+            $ do
+                let one = dataOf (PLC.Constr 0 [PLC.I 1])
+                    two = dataOf (PLC.Constr 0 [PLC.I 2])
+                block <-
+                    blockUnder
+                        (Just orderRules)
+                        ( withDatumWitnesses [one, two] $
+                            withOutputs
+                                26
+                                [ scriptOutput 7 & datumTxOutL .~ hashedDatum two
+                                , scriptOutput 7 & datumTxOutL .~ hashedDatum one
+                                ]
+                        )
+                underOutput 0 block
+                    `shouldBe` [hashLine (datumHashHex two), witnessLine (orderTyped 2)]
+                underOutput 1 block
+                    `shouldBe` [hashLine (datumHashHex one), witnessLine (orderTyped 1)]
         it "shows the datum hash of the collateral return" $ do
             block <-
                 blockUnder
