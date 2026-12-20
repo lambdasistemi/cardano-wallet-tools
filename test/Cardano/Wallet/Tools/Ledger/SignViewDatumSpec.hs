@@ -67,6 +67,7 @@ spec :: Spec
 spec = describe "the signer's view shows the datum of each output" $ do
     inlineRaw
     inlineTyped
+    mismatchedFlow
     byHash
     absent
     terminalSafe
@@ -343,6 +344,46 @@ inlineTyped = describe
                         )
                 underOutput 0 block `shouldBe` [rawLine (PLC.I 1), mismatchLine]
                 underOutput 1 block `shouldBe` ["    datum: " <> orderTyped 42]
+
+-- * mismatched-datum-flow-shown
+
+{- | A datum that does not match the blueprint of its script leaves the
+asset flow shown: the signer reads the flow of the transaction as for
+any other, and under the output the datum raw with the line saying it
+does not match.
+-}
+mismatchedFlow :: Spec
+mismatchedFlow = describe
+    "a datum that does not match its blueprint still shows the asset flow"
+    $ do
+        let flowOf datum = do
+                block <-
+                    blockUnder
+                        (Just orderRules)
+                        (atScript 15 (inlineDatum (dataOf datum)))
+                pure (underOutput 0 block, block)
+            flowShown block = do
+                filter (isPrefixOf "  asset flow cannot be shown") block
+                    `shouldBe` []
+                block `shouldSatisfy` any (isPrefixOf "  fee\t")
+                block `shouldSatisfy` any (isPrefixOf "  output\t")
+        forM_
+            [ ("an integer where the blueprint has a constructor", PLC.I 1)
+            , ("a constructor of another index", PLC.Constr 1 [PLC.I 42])
+            ,
+                ( "a constructor with another number of fields"
+                , PLC.Constr 0 [PLC.I 42, PLC.I 43]
+                )
+            , ("a field of the wrong kind", PLC.Constr 0 [PLC.B (BS.pack [1, 2])])
+            ]
+            $ \(what, datum) ->
+                it ("shows the flow rows beside the mismatch: " <> what) $ do
+                    (underDatum, block) <- flowOf datum
+                    underDatum `shouldBe` [rawLine datum, mismatchLine]
+                    flowShown block
+        it "shows the same rows under a datum that matches" $ do
+            (_, block) <- flowOf (PLC.Constr 0 [PLC.I 42])
+            flowShown block
 
 -- * datum-hash-shown
 

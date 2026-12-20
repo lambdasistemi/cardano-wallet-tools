@@ -48,6 +48,8 @@ module Support.SignView
     , withReferenceInputs
     , withTotalCollateral
     , withCollateralReturn
+    , withDonation
+    , withFee
     , withMint
     , withWithdrawal
     , withRedeemers
@@ -102,11 +104,13 @@ import Cardano.Ledger.Api.Tx.Body
     , auxDataHashTxBodyL
     , collateralInputsTxBodyL
     , collateralReturnTxBodyL
+    , feeTxBodyL
     , inputsTxBodyL
     , mintTxBodyL
     , referenceInputsTxBodyL
     , reqSignerHashesTxBodyL
     , totalCollateralTxBodyL
+    , treasuryDonationTxBodyL
     , vldtTxBodyL
     , withdrawalsTxBodyL
     )
@@ -424,6 +428,15 @@ withInputs refs tx = tx & bodyTxL . inputsTxBodyL .~ Set.fromList refs
 withCollateralInputs :: [TxIn] -> ConwayTx -> ConwayTx
 withCollateralInputs refs tx =
     tx & bodyTxL . collateralInputsTxBodyL .~ Set.fromList refs
+
+-- | The transaction donating the lovelace given to the treasury (body field 22).
+withDonation :: Integer -> ConwayTx -> ConwayTx
+withDonation lovelace tx =
+    tx & bodyTxL . treasuryDonationTxBodyL .~ Coin lovelace
+
+-- | The transaction paying the fee given.
+withFee :: Integer -> ConwayTx -> ConwayTx
+withFee lovelace tx = tx & bodyTxL . feeTxBodyL .~ Coin lovelace
 
 -- | The transaction with the reference inputs given.
 withReferenceInputs :: [TxIn] -> ConwayTx -> ConwayTx

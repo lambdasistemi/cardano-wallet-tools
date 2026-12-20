@@ -61,6 +61,14 @@ spec = do
             , "the names the blueprint gives"
             , "no line when an output has no datum"
             ]
+        -- the donation is described where the view is
+        mapM_
+            saysInView
+            [ "`donation N lovelace`"
+            , "right after the fee line"
+            , "treasury donation"
+            , "counted with the fee"
+            ]
 
     describe "docs/bundle.md names the constructs a rule may use" $ do
         page <- runIO (readFile "docs/bundle.md")
