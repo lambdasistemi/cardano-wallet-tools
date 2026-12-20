@@ -335,6 +335,25 @@ certificatesShown = describe
                         (viewBlock (plainTx & withCertificates [RegPoolTxCert params]))
             row
                 `shouldSatisfy` any (isInfixOf ("pool registration " <> hex (BS.replicate 28 0x18)))
+        it "shows a pool by its hash alone, with no key or script marker" $ do
+            let rows =
+                    sectionOf
+                        "certificates"
+                        ( viewBlock
+                            ( plainTx
+                                & withCertificates
+                                    [ RegPoolTxCert (poolRegistrationParams (poolOf 0x18))
+                                    , RetirePoolTxCert (poolOf 0x19) (EpochNo 7)
+                                    ]
+                            )
+                        )
+            rows
+                `shouldBe` [ "  certificates: 2"
+                           , "    0: pool registration " <> hex (BS.replicate 28 0x18)
+                           , "    1: pool retirement "
+                                <> hex (BS.replicate 28 0x19)
+                                <> ", epoch 7"
+                           ]
 
 -- * withdrawals-shown
 
