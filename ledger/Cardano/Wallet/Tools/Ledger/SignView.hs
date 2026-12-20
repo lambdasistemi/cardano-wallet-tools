@@ -428,8 +428,8 @@ rule set package has a blueprint for the script at the output's address
 and the blueprint decodes the datum: then it is shown by the names the
 blueprint gives its fields, with the constructor index the datum has. A
 datum the blueprint does not decode is shown raw, with one line saying
-so. The names a blueprint gives pass through the terminal-safe filter;
-bytes are hex.
+so. The names a blueprint gives pass through the terminal-safe filter and
+have no tab; bytes are hex.
 -}
 outputDatumLines
     :: Maybe RuleSetPackage
@@ -471,15 +471,17 @@ typedText datum value = case (constructorIndex datum, value) of
             "{"
                 <> T.intercalate
                     ", "
-                    [ visible name <> ": " <> openText field
+                    [ plain name <> ": " <> openText field
                     | (name, field) <- Map.toAscList fields
                     ]
                 <> "}"
         OpenArray items ->
             "[" <> T.intercalate ", " (map openText items) <> "]"
         OpenInteger n -> showT n
-        OpenText text -> visible text
-        OpenBytes hex -> "0x" <> visible hex
+        OpenText text -> plain text
+        OpenBytes hex -> "0x" <> plain hex
+    -- a tab would move the columns of the line it is in
+    plain = T.map (\c -> if c == '\t' then ' ' else c) . visible
 
 -- * Names
 

@@ -400,6 +400,24 @@ byHash = describe
             underOutput 1 block
                 `shouldBe` [hashLine (datumHashHex two), witnessLine (orderTyped 2)]
             underOutput 2 block `shouldBe` [hashLine (datumHashHex three)]
+        it
+            "attributes a witness to the output whose hash it matches, whatever the order" $ do
+            let one = dataOf (PLC.Constr 0 [PLC.I 1])
+                two = dataOf (PLC.Constr 0 [PLC.I 2])
+            block <-
+                blockUnder
+                    (Just orderRules)
+                    ( withDatumWitnesses [one, two] $
+                        withOutputs
+                            26
+                            [ scriptOutput 7 & datumTxOutL .~ hashedDatum two
+                            , scriptOutput 7 & datumTxOutL .~ hashedDatum one
+                            ]
+                    )
+            underOutput 0 block
+                `shouldBe` [hashLine (datumHashHex two), witnessLine (orderTyped 2)]
+            underOutput 1 block
+                `shouldBe` [hashLine (datumHashHex one), witnessLine (orderTyped 1)]
         it "shows the datum hash of the collateral return" $ do
             block <-
                 blockUnder
@@ -461,9 +479,11 @@ terminalSafe = describe "no datum text moves the terminal" $ do
                 [raw, plain] -> do
                     -- the raw title does carry what the filter must remove
                     T.unpack (independentVisible (T.pack raw)) `shouldNotBe` raw
+                    -- the title carries a tab, which the filter keeps and a datum line must not
+                    raw `shouldSatisfy` elem '\t'
                     underOutput 0 block
                         `shouldBe` [ "    datum: Constr 0 {"
-                                        <> T.unpack (independentVisible (T.pack raw))
+                                        <> map noTab (T.unpack (independentVisible (T.pack raw)))
                                         <> ": 5, "
                                         <> plain
                                         <> ": 0x"
@@ -473,6 +493,9 @@ terminalSafe = describe "no datum text moves the terminal" $ do
                 other -> expectationFailure ("not the two titles: " <> show other)
             forM_ block $ \line ->
                 T.unpack (independentVisible (T.pack line)) `shouldBe` line
+            concat (underOutput 0 block) `shouldNotSatisfy` elem '\t'
+  where
+    noTab c = if c == '\t' then ' ' else c
 
 -- * the process
 
