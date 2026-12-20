@@ -51,9 +51,9 @@ spec =
                     viewSection `shouldSatisfy` isInfixOf needle
         mapM_
             saysInView
-            [ "`datum: `"
-            , "`datum hash: `"
-            , "`datum (from the witnesses): `"
+            [ "`datum:`"
+            , "`datum hash:`"
+            , "`datum (from the witnesses):`"
             , "`datum does not match the blueprint of its script`"
             , "an inline datum"
             , "a datum given by hash"

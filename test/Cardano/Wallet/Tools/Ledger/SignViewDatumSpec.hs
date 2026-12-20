@@ -19,8 +19,10 @@ the process @cwt sign@ writes it.
 -}
 module Cardano.Wallet.Tools.Ledger.SignViewDatumSpec (spec) where
 
-import Cardano.Ledger.Api.Scripts.Data (Data (..))
+import Cardano.Ledger.Api.Scripts.Data (Data (..), hashData)
+import Cardano.Ledger.Api.Tx (witsTxL)
 import Cardano.Ledger.Api.Tx.Out (datumTxOutL)
+import Cardano.Ledger.Api.Tx.Wits (TxDats (..), datsTxWitsL)
 import Cardano.Ledger.Conway (ConwayEra)
 import Control.Monad (forM_)
 import Data.Aeson (Value (..), eitherDecodeFileStrict)
@@ -29,6 +31,7 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString qualified as BS
 import Data.Foldable (toList)
 import Data.List (intercalate, isInfixOf, isPrefixOf, sortOn)
+import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Lens.Micro ((&), (.~))
 import PlutusCore.Data qualified as PLC
@@ -204,193 +207,205 @@ bookingTyped titles seed =
 
 inlineRaw :: Spec
 inlineRaw = describe
-    "an inline datum with no blueprint is shown as raw plutus data" $ do
-    let first =
-            PLC.Constr
-                0
-                [PLC.I 7, PLC.B (BS.pack [0xde, 0xad, 0xbe, 0xef])]
-        second =
-            PLC.Constr
-                9
-                [ PLC.List [PLC.I (-5), PLC.I 123_456_789_012_345_678_901_234_567_890]
-                , PLC.Map [(PLC.I 1, PLC.B BS.empty)]
-                ]
-    it
-        "shows each datum under its own output, at a script the package has no blueprint for" $ do
-        block <-
-            blockUnder
-                (Just orderRules)
-                ( withOutputs
-                    1
-                    [ scriptOutput 9 & datumTxOutL .~ inlineDatum (dataOf first)
-                    , scriptOutput 9 & datumTxOutL .~ inlineDatum (dataOf second)
+    "an inline datum with no blueprint is shown as raw plutus data"
+    $ do
+        let first =
+                PLC.Constr
+                    0
+                    [PLC.I 7, PLC.B (BS.pack [0xde, 0xad, 0xbe, 0xef])]
+            second =
+                PLC.Constr
+                    9
+                    [ PLC.List [PLC.I (-5), PLC.I 123_456_789_012_345_678_901_234_567_890]
+                    , PLC.Map [(PLC.I 1, PLC.B BS.empty)]
                     ]
-                )
-        underOutput 0 block `shouldBe` [rawLine first]
-        underOutput 1 block `shouldBe` [rawLine second]
-    it "shows it at a key address too" $ do
-        block <-
-            blockUnder
-                (Just orderRules)
-                ( withOutputs
-                    2
-                    [ keyOutputOf fixedKey 20_000_000
-                        & datumTxOutL .~ inlineDatum (dataOf first)
-                    , keyOutputOf strangerKey 30_000_000
-                        & datumTxOutL .~ inlineDatum (dataOf second)
-                    ]
-                )
-        underOutput 0 block `shouldBe` [rawLine first]
-        underOutput 1 block `shouldBe` [rawLine second]
-    it
-        "shows it when there is no package at all, even at the script a blueprint would type" $ do
-        block <-
-            blockUnder
-                Nothing
-                (atScript 3 (inlineDatum goodOrder))
-        underOutput 0 block `shouldBe` [rawLine (plutus goodOrder)]
-    it "shows it at the collateral return" $ do
-        block <-
-            blockUnder
-                Nothing
-                (collateralReturnAt 4 (inlineDatum goodOrder))
-        underCollateralReturn block `shouldBe` [rawLine (plutus goodOrder)]
-    it
-        "shows it at a script the package's blueprint is not registered for, though another blueprint is" $ do
-        block <-
-            blockUnder
-                (Just noRules{specBlueprints = [(orderScriptHash, bareBlueprint)]})
-                ( withOutputs
-                    5
-                    [scriptOutput 9 & datumTxOutL .~ inlineDatum (dataOf first)]
-                )
-        underOutput 0 block `shouldBe` [rawLine first]
+        it
+            "shows each datum under its own output, at a script the package has no blueprint for"
+            $ do
+                block <-
+                    blockUnder
+                        (Just orderRules)
+                        ( withOutputs
+                            1
+                            [ scriptOutput 9 & datumTxOutL .~ inlineDatum (dataOf first)
+                            , scriptOutput 9 & datumTxOutL .~ inlineDatum (dataOf second)
+                            ]
+                        )
+                underOutput 0 block `shouldBe` [rawLine first]
+                underOutput 1 block `shouldBe` [rawLine second]
+        it "shows it at a key address too" $ do
+            block <-
+                blockUnder
+                    (Just orderRules)
+                    ( withOutputs
+                        2
+                        [ keyOutputOf fixedKey 20_000_000
+                            & datumTxOutL .~ inlineDatum (dataOf first)
+                        , keyOutputOf strangerKey 30_000_000
+                            & datumTxOutL .~ inlineDatum (dataOf second)
+                        ]
+                    )
+            underOutput 0 block `shouldBe` [rawLine first]
+            underOutput 1 block `shouldBe` [rawLine second]
+        it
+            "shows it when there is no package at all, even at the script a blueprint would type"
+            $ do
+                block <-
+                    blockUnder
+                        Nothing
+                        (atScript 3 (inlineDatum goodOrder))
+                underOutput 0 block `shouldBe` [rawLine (plutus goodOrder)]
+        it "shows it at the collateral return" $ do
+            block <-
+                blockUnder
+                    Nothing
+                    (collateralReturnAt 4 (inlineDatum goodOrder))
+            underCollateralReturn block `shouldBe` [rawLine (plutus goodOrder)]
+        it
+            "shows it at a script the package's blueprint is not registered for, though another blueprint is"
+            $ do
+                block <-
+                    blockUnder
+                        (Just noRules{specBlueprints = [(orderScriptHash, bareBlueprint)]})
+                        ( withOutputs
+                            5
+                            [scriptOutput 9 & datumTxOutL .~ inlineDatum (dataOf first)]
+                        )
+                underOutput 0 block `shouldBe` [rawLine first]
 
 -- * inline-datum-typed
 
 inlineTyped :: Spec
 inlineTyped = describe
-    "an inline datum at a script the package types is shown by the blueprint's field names" $ do
-    it
-        "names the fields of the order and keeps the constructor of the datum" $ do
-        block <-
-            blockUnder (Just orderRules) (atScript 10 (inlineDatum goodOrder))
-        underOutput 0 block `shouldBe` ["    datum: " <> orderTyped 42]
-    it
-        "types each of two bookings by the titles of the blueprint, every kind of field" $ do
-        titles <- fieldTitles bookingBlueprint "Booking"
-        length titles `shouldBe` 7
-        block <-
-            blockUnder
-                (Just bookingRules)
-                ( withOutputs
-                    11
-                    [ scriptOutput 7 & datumTxOutL .~ inlineDatum (dataOf (booking 1))
-                    , scriptOutput 7 & datumTxOutL .~ inlineDatum (dataOf (booking 2))
-                    ]
+    "an inline datum at a script the package types is shown by the blueprint's field names"
+    $ do
+        it
+            "names the fields of the order and keeps the constructor of the datum"
+            $ do
+                block <-
+                    blockUnder (Just orderRules) (atScript 10 (inlineDatum goodOrder))
+                underOutput 0 block `shouldBe` ["    datum: " <> orderTyped 42]
+        it
+            "types each of two bookings by the titles of the blueprint, every kind of field"
+            $ do
+                titles <- fieldTitles bookingBlueprint "Booking"
+                length titles `shouldBe` 7
+                block <-
+                    blockUnder
+                        (Just bookingRules)
+                        ( withOutputs
+                            11
+                            [ scriptOutput 7 & datumTxOutL .~ inlineDatum (dataOf (booking 1))
+                            , scriptOutput 7 & datumTxOutL .~ inlineDatum (dataOf (booking 2))
+                            ]
+                        )
+                underOutput 0 block
+                    `shouldBe` ["    datum: " <> bookingTyped titles 1]
+                underOutput 1 block
+                    `shouldBe` ["    datum: " <> bookingTyped titles 2]
+        it "types the datum of the collateral return" $ do
+            block <-
+                blockUnder
+                    (Just orderRules)
+                    (collateralReturnAt 12 (inlineDatum goodOrder))
+            underCollateralReturn block
+                `shouldBe` ["    datum: " <> orderTyped 42]
+        forM_
+            [ ("an integer where the blueprint has a constructor", PLC.I 1)
+            , ("a constructor of another index", PLC.Constr 1 [PLC.I 42])
+            ,
+                ( "a constructor with another number of fields"
+                , PLC.Constr 0 [PLC.I 42, PLC.I 43]
                 )
-        underOutput 0 block
-            `shouldBe` ["    datum: " <> bookingTyped titles 1]
-        underOutput 1 block
-            `shouldBe` ["    datum: " <> bookingTyped titles 2]
-    it "types the datum of the collateral return" $ do
-        block <-
-            blockUnder
-                (Just orderRules)
-                (collateralReturnAt 12 (inlineDatum goodOrder))
-        underCollateralReturn block
-            `shouldBe` ["    datum: " <> orderTyped 42]
-    forM_
-        [ ("an integer where the blueprint has a constructor", PLC.I 1)
-        , ("a constructor of another index", PLC.Constr 1 [PLC.I 42])
-        ,
-            ( "a constructor with another number of fields"
-            , PLC.Constr 0 [PLC.I 42, PLC.I 43]
-            )
-        , ("a field of the wrong kind", PLC.Constr 0 [PLC.B (BS.pack [1, 2])])
-        ]
-        $ \(what, datum) ->
-            it
-                ( "shows the datum raw with one line saying it does not match: " <> what
-                ) $ do
+            , ("a field of the wrong kind", PLC.Constr 0 [PLC.B (BS.pack [1, 2])])
+            ]
+            $ \(what, datum) ->
+                it
+                    ( "shows the datum raw with one line saying it does not match: " <> what
+                    )
+                    $ do
+                        block <-
+                            blockUnder
+                                (Just orderRules)
+                                (atScript 13 (inlineDatum (dataOf datum)))
+                        underOutput 0 block `shouldBe` [rawLine datum, mismatchLine]
+        it
+            "says the mismatch under the output it concerns and not under the one that matches"
+            $ do
                 block <-
                     blockUnder
                         (Just orderRules)
-                        (atScript 13 (inlineDatum (dataOf datum)))
-                underOutput 0 block `shouldBe` [rawLine datum, mismatchLine]
-    it
-        "says the mismatch under the output it concerns and not under the one that matches" $ do
-        block <-
-            blockUnder
-                (Just orderRules)
-                ( withOutputs
-                    14
-                    [ scriptOutput 7 & datumTxOutL .~ inlineDatum (dataOf (PLC.I 1))
-                    , scriptOutput 7 & datumTxOutL .~ inlineDatum goodOrder
-                    ]
-                )
-        underOutput 0 block `shouldBe` [rawLine (PLC.I 1), mismatchLine]
-        underOutput 1 block `shouldBe` ["    datum: " <> orderTyped 42]
+                        ( withOutputs
+                            14
+                            [ scriptOutput 7 & datumTxOutL .~ inlineDatum (dataOf (PLC.I 1))
+                            , scriptOutput 7 & datumTxOutL .~ inlineDatum goodOrder
+                            ]
+                        )
+                underOutput 0 block `shouldBe` [rawLine (PLC.I 1), mismatchLine]
+                underOutput 1 block `shouldBe` ["    datum: " <> orderTyped 42]
 
 -- * datum-hash-shown
 
 byHash :: Spec
 byHash = describe
-    "a datum by hash shows the hash, and the datum when the witnesses carry it" $ do
-    let hash = datumHashHex goodOrder
-    it
-        "shows the hash the ledger computes, and nothing else, when the witnesses do not carry it" $ do
-        block <-
-            blockUnder (Just orderRules) (atScript 20 (hashedDatum goodOrder))
-        underOutput 0 block `shouldBe` [hashLine hash]
-    it "shows the datum of the witnesses typed, marked as taken from them" $ do
-        block <-
-            blockUnder
-                (Just orderRules)
-                (withDatumWitness goodOrder (atScript 21 (hashedDatum goodOrder)))
-        underOutput 0 block
-            `shouldBe` [hashLine hash, witnessLine (orderTyped 42)]
-    it
-        "shows the datum of the witnesses raw when the package types nothing there" $ do
-        block <-
-            blockUnder
-                Nothing
-                (withDatumWitness goodOrder (atScript 22 (hashedDatum goodOrder)))
-        underOutput 0 block
-            `shouldBe` [hashLine hash, witnessLine (renderData (plutus goodOrder))]
-    it "shows only the hash when the witnesses carry another datum" $ do
-        let other = dataOf (PLC.I 99)
-        block <-
-            blockUnder
-                (Just orderRules)
-                (withDatumWitness other (atScript 23 (hashedDatum goodOrder)))
-        underOutput 0 block `shouldBe` [hashLine hash]
-    it "gives each of two outputs its own hash and its own datum" $ do
-        let one = dataOf (PLC.Constr 0 [PLC.I 1])
-            two = dataOf (PLC.Constr 0 [PLC.I 2])
-            three = dataOf (PLC.Constr 0 [PLC.I 3])
-        block <-
-            blockUnder
-                (Just orderRules)
-                ( withDatumWitness two . withDatumWitness one $
-                    withOutputs
-                        24
-                        [ scriptOutput 7 & datumTxOutL .~ hashedDatum one
-                        , scriptOutput 7 & datumTxOutL .~ hashedDatum two
-                        , scriptOutput 7 & datumTxOutL .~ hashedDatum three
-                        ]
-                )
-        underOutput 0 block
-            `shouldBe` [hashLine (datumHashHex one), witnessLine (orderTyped 1)]
-        underOutput 1 block
-            `shouldBe` [hashLine (datumHashHex two), witnessLine (orderTyped 2)]
-        underOutput 2 block `shouldBe` [hashLine (datumHashHex three)]
-    it "shows the datum hash of the collateral return" $ do
-        block <-
-            blockUnder
-                (Just orderRules)
-                (collateralReturnAt 25 (hashedDatum goodOrder))
-        underCollateralReturn block `shouldBe` [hashLine hash]
+    "a datum by hash shows the hash, and the datum when the witnesses carry it"
+    $ do
+        let hash = datumHashHex goodOrder
+        it
+            "shows the hash the ledger computes, and nothing else, when the witnesses do not carry it"
+            $ do
+                block <-
+                    blockUnder (Just orderRules) (atScript 20 (hashedDatum goodOrder))
+                underOutput 0 block `shouldBe` [hashLine hash]
+        it "shows the datum of the witnesses typed, marked as taken from them" $ do
+            block <-
+                blockUnder
+                    (Just orderRules)
+                    (withDatumWitness goodOrder (atScript 21 (hashedDatum goodOrder)))
+            underOutput 0 block
+                `shouldBe` [hashLine hash, witnessLine (orderTyped 42)]
+        it
+            "shows the datum of the witnesses raw when the package types nothing there"
+            $ do
+                block <-
+                    blockUnder
+                        Nothing
+                        (withDatumWitness goodOrder (atScript 22 (hashedDatum goodOrder)))
+                underOutput 0 block
+                    `shouldBe` [hashLine hash, witnessLine (renderData (plutus goodOrder))]
+        it "shows only the hash when the witnesses carry another datum" $ do
+            let other = dataOf (PLC.I 99)
+            block <-
+                blockUnder
+                    (Just orderRules)
+                    (withDatumWitness other (atScript 23 (hashedDatum goodOrder)))
+            underOutput 0 block `shouldBe` [hashLine hash]
+        it "gives each of two outputs its own hash and its own datum" $ do
+            let one = dataOf (PLC.Constr 0 [PLC.I 1])
+                two = dataOf (PLC.Constr 0 [PLC.I 2])
+                three = dataOf (PLC.Constr 0 [PLC.I 3])
+            block <-
+                blockUnder
+                    (Just orderRules)
+                    ( withDatumWitnesses [one, two] $
+                        withOutputs
+                            24
+                            [ scriptOutput 7 & datumTxOutL .~ hashedDatum one
+                            , scriptOutput 7 & datumTxOutL .~ hashedDatum two
+                            , scriptOutput 7 & datumTxOutL .~ hashedDatum three
+                            ]
+                    )
+            underOutput 0 block
+                `shouldBe` [hashLine (datumHashHex one), witnessLine (orderTyped 1)]
+            underOutput 1 block
+                `shouldBe` [hashLine (datumHashHex two), witnessLine (orderTyped 2)]
+            underOutput 2 block `shouldBe` [hashLine (datumHashHex three)]
+        it "shows the datum hash of the collateral return" $ do
+            block <-
+                blockUnder
+                    (Just orderRules)
+                    (collateralReturnAt 25 (hashedDatum goodOrder))
+            underCollateralReturn block `shouldBe` [hashLine hash]
 
 -- * no-datum-stated
 
@@ -433,30 +448,31 @@ terminalSafe = describe "no datum text moves the terminal" $ do
         forM_ block $ \line ->
             T.unpack (independentVisible (T.pack line)) `shouldBe` line
     it
-        "filters the field names a blueprint gives, and shows the values in hex" $ do
-        titles <- fieldTitles hostileBlueprint "Hostile"
-        let secret = BS.pack [0x1b, 0x07, 0xe2, 0x80, 0xae]
-            datum = PLC.Constr 0 [PLC.I 5, PLC.B secret]
-        block <-
-            blockUnder
-                (Just hostileRules)
-                (atScript 41 (inlineDatum (dataOf datum)))
-        case titles of
-            [raw, plain] -> do
-                -- the raw title does carry what the filter must remove
-                T.unpack (independentVisible (T.pack raw)) `shouldNotBe` raw
-                underOutput 0 block
-                    `shouldBe` [ "    datum: Constr 0 {"
-                                    <> T.unpack (independentVisible (T.pack raw))
-                                    <> ": 5, "
-                                    <> plain
-                                    <> ": 0x"
-                                    <> hexOf secret
-                                    <> "}"
-                               ]
-            other -> expectationFailure ("not the two titles: " <> show other)
-        forM_ block $ \line ->
-            T.unpack (independentVisible (T.pack line)) `shouldBe` line
+        "filters the field names a blueprint gives, and shows the values in hex"
+        $ do
+            titles <- fieldTitles hostileBlueprint "Hostile"
+            let secret = BS.pack [0x1b, 0x07, 0xe2, 0x80, 0xae]
+                datum = PLC.Constr 0 [PLC.I 5, PLC.B secret]
+            block <-
+                blockUnder
+                    (Just hostileRules)
+                    (atScript 41 (inlineDatum (dataOf datum)))
+            case titles of
+                [raw, plain] -> do
+                    -- the raw title does carry what the filter must remove
+                    T.unpack (independentVisible (T.pack raw)) `shouldNotBe` raw
+                    underOutput 0 block
+                        `shouldBe` [ "    datum: Constr 0 {"
+                                        <> T.unpack (independentVisible (T.pack raw))
+                                        <> ": 5, "
+                                        <> plain
+                                        <> ": 0x"
+                                        <> hexOf secret
+                                        <> "}"
+                                   ]
+                other -> expectationFailure ("not the two titles: " <> show other)
+            forM_ block $ \line ->
+                T.unpack (independentVisible (T.pack line)) `shouldBe` line
 
 -- * the process
 
@@ -466,18 +482,19 @@ writes it on standard error, compared with the recorded golden.
 processView :: Spec
 processView = describe "the view cwt sign writes" $ do
     it
-        "is the recorded view of a transaction whose outputs cover every datum case" $ do
-        run <- datumRun
-        runExit run `shouldBe` ExitFailure 25
-        runOut run `shouldBe` ""
-        golden <- readFile datumGoldenFile
-        runErr run `shouldBe` golden
-        -- the golden is not a record of a view that lost a case
-        let ls = lines golden
-        ls `shouldSatisfy` any (isPrefixOf "    datum: Constr 0 {deadline: ")
-        ls `shouldSatisfy` any (isPrefixOf "    datum: Constr 9 [")
-        ls `shouldSatisfy` any (isPrefixOf "    datum hash: ")
-        ls `shouldSatisfy` any (isPrefixOf "    datum (from the witnesses): ")
+        "is the recorded view of a transaction whose outputs cover every datum case"
+        $ do
+            run <- datumRun
+            runExit run `shouldBe` ExitFailure 25
+            runOut run `shouldBe` ""
+            golden <- readFile datumGoldenFile
+            runErr run `shouldBe` golden
+            -- the golden is not a record of a view that lost a case
+            let ls = lines golden
+            ls `shouldSatisfy` any (isPrefixOf "    datum: Constr 0 {deadline: ")
+            ls `shouldSatisfy` any (isPrefixOf "    datum: Constr 9 [")
+            ls `shouldSatisfy` any (isPrefixOf "    datum hash: ")
+            ls `shouldSatisfy` any (isPrefixOf "    datum (from the witnesses): ")
 
 -- | The golden of the view of the datum transaction.
 datumGoldenFile :: FilePath
@@ -524,3 +541,10 @@ dataOf = Data
 -- | The plutus data a ledger datum carries.
 plutus :: Data ConwayEra -> PLC.Data
 plutus (Data datum) = datum
+
+-- | The transaction carrying exactly the datums given among its witnesses.
+withDatumWitnesses :: [Data ConwayEra] -> ConwayTx -> ConwayTx
+withDatumWitnesses datums tx =
+    tx
+        & witsTxL . datsTxWitsL
+            .~ TxDats (Map.fromList [(hashData d, d) | d <- datums])
