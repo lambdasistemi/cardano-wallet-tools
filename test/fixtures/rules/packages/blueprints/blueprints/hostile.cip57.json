@@ -1,0 +1,20 @@
+{
+  "preamble": { "title": "hostile", "plutusVersion": "v3" },
+  "validators": [
+    {
+      "title": "hostile.spend",
+      "datum": { "title": "hostile", "schema": { "$ref": "#/definitions/Hostile" } }
+    }
+  ],
+  "definitions": {
+    "Hostile": {
+      "title": "Hostile",
+      "dataType": "constructor",
+      "index": 0,
+      "fields": [
+        { "title": "amount\u001b[31m\u0007red‮flipped", "dataType": "integer" },
+        { "title": "secret", "dataType": "bytes" }
+      ]
+    }
+  }
+}

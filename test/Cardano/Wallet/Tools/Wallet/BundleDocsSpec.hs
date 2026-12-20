@@ -13,6 +13,7 @@ module Cardano.Wallet.Tools.Wallet.BundleDocsSpec (spec) where
 
 import Control.Monad (forM_)
 import Data.List (isInfixOf)
+import Data.Text qualified as T
 import Support.Resolution (checkName, producerChecks)
 import Test.Hspec
 
@@ -38,4 +39,25 @@ spec =
             , "focus is producer evidence, not a signing target"
             , "Byron address: cannot enter the rule graph"
             , "`$this a cardano:Transaction`"
+            ]
+        -- the datum lines are described where the view is
+        let viewSection =
+                T.unpack . fst . T.breakOn "\n## Rules" . snd $
+                    T.breakOn
+                        "The view is computed from the decoded bodies"
+                        (T.pack page)
+            saysInView needle =
+                it ("describes in the view section: " <> show needle) $
+                    viewSection `shouldSatisfy` isInfixOf needle
+        mapM_
+            saysInView
+            [ "`datum: `"
+            , "`datum hash: `"
+            , "`datum (from the witnesses): `"
+            , "`datum does not match the blueprint of its script`"
+            , "an inline datum"
+            , "a datum given by hash"
+            , "the witnesses carry"
+            , "the names the blueprint gives"
+            , "no line when an output has no datum"
             ]

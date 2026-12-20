@@ -1,0 +1,32 @@
+rule set: rules-under-test 1.0.0 sha256:e7e6f48e651dd6e53f4e6a0a192b392b5fed2396a3f10b8b1786f962bdb07e79
+transaction 1 of 1: a90f62a92fb7d9461397c18513e7fe6b921b8d816d44aa9a855e72956e7914b9
+  fee 1000000 lovelace
+  output 0: addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua 2000000000 lovelace, 0 assets
+    datum: Constr 0 {deadline: 1700000001, deposit: 5000001, holder: {key: 0x0202020202020202020202020202020202020202020202020202020202020202}, notes: [{key: 101, value: 0xcafe01}], refund: 0x01010101010101010101010101010101010101010101010101010101, steps: [1, -1], tip: 200001}
+  output 1: addr_test1wqysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgsevk5u 2000000000 lovelace, 0 assets
+    datum: Constr 9 [7, 0xdead]
+  output 2: addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua 2000000000 lovelace, 0 assets
+    datum hash: d38b8acab54be990f67ae5d67bf78f4f70829005879a1ca9d19d54adb54785e7
+    datum (from the witnesses): Constr 0 {deadline: 1700000003, deposit: 5000003, holder: {key: 0x0404040404040404040404040404040404040404040404040404040404040404}, notes: [{key: 103, value: 0xcafe03}], refund: 0x03030303030303030303030303030303030303030303030303030303, steps: [3, -3], tip: 200003}
+  output 3: addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua 2000000000 lovelace, 0 assets
+    datum hash: f004f4c1013c9a8a1e28d0f01c450101d5f32c5cdf95ef8b3121290334478ae9
+  output 4: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck 20000000 lovelace, 0 assets
+  metadata: none
+  required signers: none
+  invalid before: none
+  invalid hereafter: slot 5000
+  inputs: 1
+    6666666666666666666666666666666666666666666666666666666666666635#0: unresolved
+  collateral inputs: none
+  total collateral: none
+  collateral return: none
+  reference inputs: none
+  redeemers: none
+  fee	a90f62a92fb7d9461397c18513e7fe6b921b8d816d44aa9a855e72956e7914b9	-	ada	-	1000000	-	body
+  input	a90f62a92fb7d9461397c18513e7fe6b921b8d816d44aa9a855e72956e7914b9	6666666666666666666666666666666666666666666666666666666666666635#0	-	-	<unresolved>	<unresolved>	unresolved
+  output	a90f62a92fb7d9461397c18513e7fe6b921b8d816d44aa9a855e72956e7914b9	0	ada	-	2000000000	addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua	body
+  output	a90f62a92fb7d9461397c18513e7fe6b921b8d816d44aa9a855e72956e7914b9	1	ada	-	2000000000	addr_test1wqysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgsevk5u	body
+  output	a90f62a92fb7d9461397c18513e7fe6b921b8d816d44aa9a855e72956e7914b9	2	ada	-	2000000000	addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua	body
+  output	a90f62a92fb7d9461397c18513e7fe6b921b8d816d44aa9a855e72956e7914b9	3	ada	-	2000000000	addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua	body
+  output	a90f62a92fb7d9461397c18513e7fe6b921b8d816d44aa9a855e72956e7914b9	4	ada	-	20000000	addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck	body
+cwt: cannot read the passphrase from descriptor 900
