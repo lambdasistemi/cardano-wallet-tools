@@ -29,6 +29,7 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     , hexText
     , witnessEnvelope
     )
+import Cardano.Wallet.Tools.Ledger.LocalOverlay (joinedLocal)
 import Cardano.Wallet.Tools.Ledger.Rules
     ( evaluateBundle
     , renderBundleRulesRefusal
@@ -41,11 +42,12 @@ import Cardano.Wallet.Tools.Ledger.SignBundle
     )
 import Cardano.Wallet.Tools.Vault.Payload (signerFromKey)
 import Cardano.Wallet.Tools.Wallet.Passphrase (variableRefusal)
-import Cardano.Wallet.Tools.Wallet.RulePackage (loadRules)
+import Cardano.Wallet.Tools.Wallet.RulePackage (loadLocal, loadRules)
 import Cardano.Wallet.Tools.Wallet.Settings
     ( RuleSetting
     , SignerSource
     , bundleFile
+    , localOverlayFile
     , networkMagicSetting
     , rulesSetting
     , signerSourceParser
@@ -75,7 +77,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
 import Data.Word (Word32)
-import OptEnvConf (Parser, optional)
+import OptEnvConf (Parser, checkMapEither, optional)
 import System.FilePath (takeDirectory, (</>))
 import System.IO (hPutStrLn, stderr)
 import System.IO.Error (tryIOError)
@@ -93,18 +95,27 @@ data SignOptions = SignOptions
     -- ^ the network the command is told it is on, when it is told
     , signRules :: Maybe RuleSetting
     -- ^ the rule set package the transactions must satisfy, and its pin
+    , signLocalOverlay :: Maybe FilePath
+    -- ^ the signer's own overlay, joined to the package's
     }
     deriving stock (Eq, Show)
 
 -- | The settings @sign@ reads, from the shared group.
 signParser :: Parser SignOptions
 signParser =
-    SignOptions
+    ( \bundle out signer magic (rules, local) -> SignOptions bundle out signer magic rules local
+    )
         <$> bundleFile
         <*> witnessDirectory
         <*> signerSourceParser
         <*> optional networkMagicSetting
-        <*> rulesSetting
+        <*> checkMapEither joined ((,) <$> rulesSetting <*> localOverlayFile)
+  where
+    joined = \case
+        (Nothing, Just _) ->
+            Left
+                "local-overlay is set and there is no rule set package to join it to: name one with --rules, CWT_RULES or rules"
+        both -> Right both
 
 {- | Sign the bundle and write the witnesses; the paths written, in the
 order of the transactions, or the refusal. Standard error carries the
@@ -113,7 +124,9 @@ signer's view and the signer that was used; the label starts its lines.
 runSign
     :: String -> [String] -> SignOptions -> IO (Either Text [FilePath])
 runSign label variables options = runExceptT $ do
-    rules <- ExceptT (loadRules (signRules options))
+    package <- ExceptT (loadRules (signRules options))
+    local <- traverse (ExceptT . loadLocal) (signLocalOverlay options)
+    let rules = maybe id joinedLocal local <$> package
     bytes <-
         ExceptT . fmap (first (const unreadable)) $
             tryIOError (BS.readFile (signBundlePath options))

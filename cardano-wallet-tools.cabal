@@ -124,6 +124,7 @@ library ledger
     Cardano.Wallet.Tools.Ledger.Bundle.Types
     Cardano.Wallet.Tools.Ledger.Cli.Bundle
     Cardano.Wallet.Tools.Ledger.Envelope
+    Cardano.Wallet.Tools.Ledger.LocalOverlay
     Cardano.Wallet.Tools.Ledger.Payment
     Cardano.Wallet.Tools.Ledger.Recipient
     Cardano.Wallet.Tools.Ledger.Resolution

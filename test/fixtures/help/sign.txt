@@ -1,4 +1,4 @@
-Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--rules DIR] [--rules-identity IDENTITY]
+Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--rules DIR] [--rules-identity IDENTITY] [--local-overlay FILE]
 
 Sign the transactions of a bundle offline into detached witness files
 
@@ -63,5 +63,12 @@ Available settings:
   env: CWT_RULES_IDENTITY IDENTITY
   config:
     rules-identity: # or null
+      <string>
+
+  The signer's own overlay (Turtle) joined to the rule set package's; it only adds names, and every payment key it declares must be the key that signs
+  option: --local-overlay FILE
+  env: CWT_LOCAL_OVERLAY FILE
+  config:
+    local-overlay: # or null
       <string>
 

@@ -109,6 +109,13 @@ cases =
         "CWT_RULES_IDENTITY"
         identities
     , Case
+        "local-overlay"
+        ["sign"]
+        ["bundle.json", "--signing-key", "k", "--rules", "d"]
+        (Just "--local-overlay")
+        "CWT_LOCAL_OVERLAY"
+        anyText
+    , Case
         "network-magic"
         ["create"]
         ["--out", "v"]
