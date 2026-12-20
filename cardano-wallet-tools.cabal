@@ -263,6 +263,7 @@ test-suite spec
     Cardano.Wallet.Tools.Ledger.EnvelopeSpec
     Cardano.Wallet.Tools.Ledger.PaymentSpec
     Cardano.Wallet.Tools.Ledger.SignViewDatumSpec
+    Cardano.Wallet.Tools.Ledger.SignViewScriptsSpec
     Cardano.Wallet.Tools.Ledger.SignViewSpec
     Cardano.Wallet.Tools.Ledger.SubmitSpec
     Cardano.Wallet.Tools.Ledger.WitnessSpec
@@ -324,6 +325,7 @@ test-suite spec
     Support.Selection
     Support.Send
     Support.SignView
+    Support.SignViewScripts
     Support.Terminal
     Support.Vault
     Support.Wallet
@@ -346,6 +348,7 @@ test-suite spec
     , cardano-ledger-conway
     , cardano-ledger-core
     , cardano-ledger-mary
+    , cardano-ledger-shelley
     , cardano-strict-containers
     , cardano-wallet-tools
     , cardano-wallet-tools:ledger

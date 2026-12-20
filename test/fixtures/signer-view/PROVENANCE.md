@@ -29,6 +29,42 @@ before any passphrase is asked. No key is read. The spec runs the same
 command as a process and compares the whole of its standard error with
 this file.
 
+## `scripts-bundle.json`, `scripts-view.golden.txt`
+
+`scripts-bundle.json` is a version 1 bundle of one transaction built by the
+ledger with `Support.SignViewScripts.scriptsTransaction`: an output with a
+Plutus V2 reference script, an output with a Plutus V3 one, a collateral
+return with a native one, two scripts in the witness set (Plutus V1 and
+native), four certificates (a registration and a deregistration with
+their deposit and refund, a delegation to a pool, a pool retirement) and
+two withdrawals. It is synthetic: no recorded chain transaction carries all
+of these, and the cardano-keri registry deploy transactions are built at
+test time by its own suite and are not recorded as data there. It was
+written once with
+
+    Data.ByteString.Lazy.writeFile scriptsBundleFile
+        (Data.Aeson.encode scriptsBundleValue <> "\n")
+
+and the spec checks that the file decodes to what the producer writes.
+
+`scripts-view.golden.txt` is the standard error of
+
+    cwt sign scripts-bundle.json --signing-key-vault <a file> \
+        --network-magic 42 --passphrase-fd 900
+
+up to the refusal on the passphrase (status 25). Every line of the new
+sections in it is written from the producers of `Support.SignViewScripts`
+(the ledger's script hash and size, the bech32 spelling of the reward
+accounts), not copied from the output of the program.
+
+## `treasury-view.golden.txt`, sections of scripts, certificates and withdrawals
+
+The golden of the treasury transaction gained exactly four lines, after
+`reference inputs` and before `redeemers`: `certificates: none`, the one
+withdrawal the transaction carries (the stake script account the redeemer
+points at, zero lovelace) and `witness scripts: none`. The transaction has
+no certificate, no witness-set script and no output with a reference
+script; every other line is as it was.
 ## `datum-view.golden.txt`
 
 The standard error of `cwt sign` on a version 1 bundle of one transaction

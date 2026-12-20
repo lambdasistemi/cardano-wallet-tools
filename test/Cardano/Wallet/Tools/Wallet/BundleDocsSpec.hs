@@ -80,3 +80,21 @@ spec = do
                     page `shouldSatisfy` isInfixOf needle
         it "no longer says the loader reads no sh:targetClass" $
             page `shouldNotSatisfy` isInfixOf "reads no `sh:targetClass`"
+
+    describe
+        "docs/bundle.md describes the scripts, certificates and withdrawals of the view"
+        $ do
+            page <- runIO (readFile "docs/bundle.md")
+            forM_
+                [ "`reference script`"
+                , "`witness scripts`"
+                , "`certificates`"
+                , "`withdrawals`"
+                , "native, Plutus V1, V2 or V3"
+                , "in the order of the body"
+                , "the deposit or refund"
+                , "stated as `none`"
+                ]
+                $ \needle ->
+                    it ("says " <> show needle) $
+                        page `shouldSatisfy` isInfixOf needle

@@ -61,6 +61,7 @@ import Cardano.Wallet.Tools.Ledger.SignView
     ( addressSpelling
     , assetsText
     , outputDatumLines
+    , outputScriptLines
     , transactionSections
     )
 import Cardano.Wallet.Tools.Sign
@@ -150,7 +151,9 @@ signerView rules bundle =
                                 <> " lovelace, "
                                 <> assetsText (out ^. valueTxOutL)
                           )
-                            : outputDatumLines rules transaction out
+                            : ( outputDatumLines rules transaction out
+                                    <> outputScriptLines rules out
+                              )
                         | (index, out) <-
                             zip [0 :: Int ..] (toList (body ^. outputsTxBodyL))
                         , let MaryValue (Coin lovelace) _ = out ^. valueTxOutL

@@ -40,6 +40,10 @@ transaction 1 of 1: a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5b
     25ba96f5deb14bb5c56e7542d6a9ba8450f52cc698ebd74574e1a0525d861095#2 addr1qynp8deap9slff3796s92x5k38uwggfpkhchqhcmwts4j4pr53mwt2xmll7nld0fqfhm5dkpjkh94v8anhujk2rxagrqczakmh 25000000 lovelace, 0 assets
     810bfcbde85ae72f27d7e8cd154c03c802de15d3fa0dd83a32a4b0fdba330b3c#0 addr1qynp8deap9slff3796s92x5k38uwggfpkhchqhcmwts4j4pr53mwt2xmll7nld0fqfhm5dkpjkh94v8anhujk2rxagrqczakmh 25000000 lovelace, 0 assets
     e7b395a93d49a17994d66df0e4778a01dee05e7711e6612f28d97b63e4e6311c#2 addr1wyuvvf75tq6hgj3dd3e8zf8jkkzju4ty464n7cywp6zw5mg2e4ckz 2000000 lovelace, 1 asset
+  certificates: none
+  withdrawals: 1
+    stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3 0 lovelace
+  witness scripts: none
   redeemers: 11 (shown as carried, not checked against the script integrity hash)
     spend 0a4f1bb91d03acf8b4eeab70037970f9f24aed1d8dea47cdf50e63f31d6ba564#0: Constr 3 [{0x: {0x: 409100000000}}] (mem 1205952, steps 406321291)
     spend 1defcad59b4b67572d0bd6f82d98a35217261e2203bdca6179ff67b8d0ae3df2#0: Constr 3 [{0x: {0x: 409100000000}}] (mem 1210146, steps 408946768)
