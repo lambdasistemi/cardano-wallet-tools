@@ -10,11 +10,15 @@ local overlay is a Turtle file of the signer that joins the graph the
 rules run over, as the overlay of the package does, and is shown in the
 view as local. It does not change the package: the identity the loader
 computed stays the identity of the package.
+
+The overlay adds only: a statement about a term the package defines is
+refused.
 -}
 module Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( -- * Reading one
       LocalOverlay
     , loadLocalOverlay
+    , refuseRedefinitions
 
       -- * What the signer reads
     , localLine
@@ -27,6 +31,7 @@ module Cardano.Wallet.Tools.Ledger.LocalOverlay
 import Cardano.Crypto.Hash (SHA256, hashToBytes, hashWith)
 import Cardano.Tx.RuleSet
     ( PackageOverlay (..)
+    , PackageRule (..)
     , RuleSetPackage (..)
     )
 import Cardano.Tx.Shacl
@@ -37,8 +42,14 @@ import Cardano.Tx.Shacl
     , graphTriples
     , readTurtleGraph
     , renderRefusal
+    , renderTerm
     )
 import Cardano.Tx.Shacl.Rdf (rdfType)
+import Cardano.Tx.Shacl.Shapes
+    ( Constraint (..)
+    , Shape (..)
+    , ShapeSet (..)
+    )
 import Cardano.Wallet.Tools.Ledger.Rules (visible)
 import Control.Monad (forM, unless)
 import Data.Bifunctor (first)
@@ -47,6 +58,9 @@ import Data.ByteString.Base16 qualified as B16
 import Data.List (nub, sort)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (mapMaybe)
+import Data.Set (Set)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
@@ -178,6 +192,66 @@ cardano :: Text -> Text
 cardano =
     ( "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#" <>
     )
+
+-- * Adding only
+
+{- | A statement about a term the package defines is refused: a term of its
+overlay, of the shapes of its rules, or of the vocabularies the rules are
+written in. Retyping such a term is a statement about it. The refusal
+names the first such statement, in the order of the terms, and the file.
+-}
+refuseRedefinitions
+    :: RuleSetPackage -> LocalOverlay -> Either Text ()
+refuseRedefinitions package overlay =
+    case [ statement
+         | statement@(Triple subject _ _) <- localStatements overlay
+         , defines subject
+         ] of
+        [] -> Right ()
+        Triple s p o : _ ->
+            Left . refused (localFile overlay) $
+                "the statement "
+                    <> visible (T.unwords (map renderTerm [s, p, o]))
+                    <> " "
+                    <> redefinition
+  where
+    defines = \case
+        Iri iri ->
+            iri `Set.member` packageTerms package
+                || any (`T.isPrefixOf` iri) vocabularies
+        _ -> False
+
+-- | The words after the statement in a refusal.
+redefinition :: Text
+redefinition = "redefines a term the rule set package defines"
+
+-- | The IRIs the overlay and the shapes of the package are about.
+packageTerms :: RuleSetPackage -> Set Text
+packageTerms package =
+    Set.fromList . mapMaybe iriOf $
+        [ s | Just o <- [packageOverlay package], Triple s _ _ <- overlayTriples o
+        ]
+            <> concat
+                [ shapeNode shape : map constraintNode (shapeConstraints shape)
+                | rule <- packageRules package
+                , let ShapeSet shapes = ruleShapes rule
+                , shape <- shapes
+                ]
+  where
+    iriOf = \case
+        Iri iri -> Just iri
+        _ -> Nothing
+
+-- | The namespaces of the vocabulary the rules and the graph use.
+vocabularies :: [Text]
+vocabularies =
+    [ "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/"
+    , "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    , "http://www.w3.org/2000/01/rdf-schema#"
+    , "http://www.w3.org/2002/07/owl#"
+    , "http://www.w3.org/ns/shacl#"
+    , "http://www.w3.org/2001/XMLSchema#"
+    ]
 
 -- * What the signer reads and what the rules see
 
