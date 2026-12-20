@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.6.0...v0.7.0) (2026-12-20)
+
+
+### Features
+
+* the signer view shows scripts, certificates and withdrawals ([44fc30e](https://github.com/lambdasistemi/cardano-wallet-tools/commit/44fc30e4e52f366f669937ecfdf2d447ed56ca5a))
+* the signer view shows the treasury donation (cardano-ledger-rdf v0.6.1.1) ([c614c3e](https://github.com/lambdasistemi/cardano-wallet-tools/commit/c614c3ee166558d1e982d0eb329af041e49dfea4))
+* the signer view shows the treasury donation line ([a8f3f95](https://github.com/lambdasistemi/cardano-wallet-tools/commit/a8f3f951440b8b71e86d00efc5fbdf8e530e251a))
+
 ## [0.6.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.5.0...v0.6.0) (2026-12-20)
 
 
