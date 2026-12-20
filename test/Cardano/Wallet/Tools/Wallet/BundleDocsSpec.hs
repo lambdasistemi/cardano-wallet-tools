@@ -17,7 +17,7 @@ import Support.Resolution (checkName, producerChecks)
 import Test.Hspec
 
 spec :: Spec
-spec =
+spec = do
     describe "docs/bundle.md specifies bundle version 2" $ do
         page <- runIO (readFile "docs/bundle.md")
         let says needle =
@@ -39,3 +39,18 @@ spec =
             , "Byron address: cannot enter the rule graph"
             , "`$this a cardano:Transaction`"
             ]
+
+    describe "docs/bundle.md names the constructs a rule may use" $ do
+        page <- runIO (readFile "docs/bundle.md")
+        forM_
+            [ "`SELECT DISTINCT`"
+            , "`SUM`"
+            , "`GROUP BY`"
+            , "subqueries"
+            , "integer expressions"
+            , "value conservation"
+            , "value-conservation.shacl.ttl"
+            ]
+            $ \needle ->
+                it ("says " <> show needle) $
+                    page `shouldSatisfy` isInfixOf needle

@@ -442,6 +442,24 @@ Every violation of every transaction of the bundle is reported. A result
 of severity `sh:Warning` or `sh:Info` is shown on standard error and does
 not refuse.
 
+A rule may use `SELECT` or `SELECT DISTINCT` over triple patterns,
+`FILTER` comparing integer expressions made of `+`, `-`, `*` and
+brackets, `FILTER NOT EXISTS`, subqueries, and totals with `SUM` and
+`GROUP BY`. A subquery projects `$this`, which is the only variable bound
+when it runs, and is joined on the variables it projects. That makes a
+rule that checks value conservation possible: it sums the lovelace of the
+outputs and of the resolved inputs by payment credential, each in its own
+subquery, and compares the totals with arithmetic. This one reports a
+credential that gets back less than it spent, minus the fee:
+
+```turtle
+--8<-- "test/fixtures/rules/packages/value-conservation/rules/value-conservation.shacl.ttl"
+```
+
+The other aggregates (`COUNT`, `AVG`, `MIN`, `MAX`), division, `HAVING`,
+`OPTIONAL`, `UNION`, property paths and function calls are outside the
+subset, and a package that uses one is refused whole.
+
 A version 1 bundle does not carry the outputs its inputs spend, so the
 graph holds each input only as a reference: a rule cannot judge the value
 or the address of what is spent. A version 2 bundle gives the graph the
