@@ -61,6 +61,7 @@ import Cardano.Ledger.Api.Tx.Wits
     ( AsIx (..)
     , Redeemers
     , rdmrsTxWitsL
+    , scriptTxWitsL
     , unRedeemers
     )
 import Cardano.Ledger.BaseTypes
@@ -122,7 +123,7 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as B16
 import Data.ByteString.Lazy qualified as BL
 import Data.Foldable (toList)
-import Data.List (nub, sort)
+import Data.List (nub, sort, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe)
@@ -171,6 +172,7 @@ transactionSections rules resolution entry tx =
         <> referencesSection
             "reference inputs"
             (toList (body ^. referenceInputsTxBodyL))
+        <> witnessScriptsSection names tx
         <> redeemersSection body (tx ^. witsTxL . rdmrsTxWitsL)
   where
     body = tx ^. bodyTxL
@@ -245,8 +247,12 @@ scriptText names script =
         <> " "
         <> languageText script
   where
-    bytes = case hashScript @ConwayEra script of
-        ScriptHash hash -> hashToBytes hash
+    bytes = scriptHashBytes script
+
+-- | The hash of a script, as the ledger computes it.
+scriptHashBytes :: Script ConwayEra -> ByteString
+scriptHashBytes script = case hashScript @ConwayEra script of
+    ScriptHash hash -> hashToBytes hash
 
 -- | The language of a script, spelled as the view spells it.
 languageText :: Script ConwayEra -> Text
@@ -278,6 +284,18 @@ scriptLabels names bytes =
         , "CommitteeHotScript"
         , "Policy"
         ]
+
+{- | The scripts of the witness set, each by hash, label and language, in
+the order of their hashes. The hash is the one the ledger computes for the
+script, not the key the witness set files it under.
+-}
+witnessScriptsSection :: Names -> ConwayTx -> [Text]
+witnessScriptsSection names tx =
+    case sortOn scriptHashBytes (Map.elems (tx ^. witsTxL . scriptTxWitsL)) of
+        [] -> ["  witness scripts: none"]
+        scripts ->
+            ("  witness scripts: " <> count scripts)
+                : ["    " <> scriptText names script | script <- scripts]
 
 {- | The redeemers the transaction carries, as carried: the purpose and the
 item the redeemer points at, found in the body by the index the ledger
