@@ -512,6 +512,36 @@ namedFromTheOverlay = describe
                                 <> hex (scriptHashBytes witnessScript)
                                 <> " (Witness Policy) Plutus V3"
                            ]
+        it
+            "shows every name of a script hash declared under two kinds, in the order of the names, once"
+            $ withTempDir "twice"
+            $ \dir -> do
+                package <-
+                    namingPackage
+                        dir
+                        [ Declared
+                            "Spender"
+                            PaymentScript
+                            (scriptHashBytes witnessScript)
+                            Nothing
+                        , Declared
+                            "Minter"
+                            Policy
+                            (scriptHashBytes witnessScript)
+                            Nothing
+                        , Declared
+                            "Minter"
+                            StakeScript
+                            (scriptHashBytes witnessScript)
+                            Nothing
+                        ]
+                let named = blockOf' (bundleView (Just package) (v1Bundle [namedTx]))
+                sectionOf "witness scripts" named
+                    `shouldBe` [ "  witness scripts: 1"
+                               , "    "
+                                    <> hex (scriptHashBytes witnessScript)
+                                    <> " (Minter, Spender) Plutus V3"
+                               ]
         it "labels the credential, the pool and the DRep of a certificate" $ do
             named <- namedView
             let rows = sectionOf "certificates" named

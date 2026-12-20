@@ -299,11 +299,15 @@ it is about as `key` or `script` and its hash, and where the certificate
 carries one, the deposit or refund in lovelace, the pool, the DRep or
 the epoch of a retirement. The `withdrawals` section lists each
 withdrawal with its reward address and its lovelace. A section with
-nothing in it is stated as `none`. A script hash, a credential, a pool
-and a reward address carry the label of the overlay entity that declares
-the same bytes as the kind of that use (a payment, stake, DRep or
-committee script or key, a policy, a pool), never one that declares them
-as another kind. A label on these rows has its control and format
+nothing in it is stated as `none`. A credential, a pool and a reward
+address carry the label of the overlay entity that declares the same
+bytes as the kind of that use (a stake, DRep or committee key or script,
+a pool), never one that declares them as another kind. A script hash
+carries the labels of every entity that declares the same bytes as any
+kind of script (payment, stake, DRep or committee script) or as a
+policy, since one script often serves several purposes: the names are
+listed once each, in alphabetical order, and an entity that declares the
+bytes as a key names no script. A label on these rows has its control and format
 characters replaced, the tab too. A pool registration shows the pool and
 not its pledge, cost, owners or reward address.
 
