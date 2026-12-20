@@ -102,15 +102,19 @@ flag, auxiliary data, input, fee, mint or certificate. An output nothing
 references takes no part, and cannot satisfy or trigger a rule. The
 evidence carries no `rdf:type` of the transaction class, so a query that
 requires `?x a cardano:Transaction` finds the signing transaction alone.
-The rule loader reads no `sh:targetClass`, so a shape selects its focus
-nodes by a predicate, and a shape that selects by a predicate the evidence
-also carries, such as `cardano:hasOutput`, does see it. Such a result, and
-any result whose focus is a node only the evidence introduces (its
+A shape selects its focus nodes by `sh:targetClass`, which takes the
+instances of a class and of its subclasses, or by `sh:targetSubjectsOf`,
+which takes the subjects of a predicate; a shape with several targets
+judges each focus node once. A shape that selects by a predicate the
+evidence also carries, such as `cardano:hasOutput`, does see it.
+Such a result, and any result whose focus is a node only the evidence introduces (its
 transaction, its output, the datum of an output), is reported with the
 text `focus is producer evidence, not a signing target` and the producing
 transaction, and is refused or shown like any other; nothing is dropped.
-To restrict a shape to the signing transaction, anchor the query on the
-class, as the self-swap shape does: `$this a cardano:Transaction`.
+To restrict a shape to the signing transaction, target the class with
+`sh:targetClass cardano:Transaction`, a class the evidence does not use
+for its own nodes, or anchor the query on it, as the self-swap shape does:
+`$this a cardano:Transaction`.
 
 An output the transaction graph cannot hold (one paid to a Byron address)
 matters only when something references it. A Byron address in a position
@@ -459,6 +463,33 @@ transaction <id>: violation: shape <iri>, focus <node>: <message>
 Every violation of every transaction of the bundle is reported. A result
 of severity `sh:Warning` or `sh:Info` is shown on standard error and does
 not refuse.
+
+A rule may use `SELECT` or `SELECT DISTINCT` over triple patterns,
+`FILTER` comparing integer expressions made of `+`, `-`, `*` and
+brackets and joined by `||`, `FILTER NOT EXISTS`, subqueries, and totals
+with `SUM` and `GROUP BY`. A subquery projects `$this`, which is the only variable bound
+when it runs, and is joined on the variables it projects. That makes a
+rule that checks value conservation possible: it sums the lovelace of the
+outputs and of the resolved inputs by payment credential, each in its own
+subquery, and compares the totals with arithmetic. This one reports a
+credential that gets back less than it spent, minus the fee:
+
+```turtle
+--8<-- "test/fixtures/rules/packages/value-conservation/rules/value-conservation.shacl.ttl"
+```
+
+A shape that targets a class and a rule that joins comparisons with `||`
+are read the same way. This one, from the signer rules of cardano-keri,
+reports an output placed at a credential that the overlay names neither
+as the payer nor as the application script:
+
+```turtle
+--8<-- "test/fixtures/rules/packages/target-class-and-or/rules/nothing-but-payments.shacl.ttl"
+```
+
+The other aggregates (`COUNT`, `AVG`, `MIN`, `MAX`), division, `HAVING`,
+`OPTIONAL`, `UNION`, property paths and function calls are outside the
+subset, and a package that uses one is refused whole.
 
 A version 1 bundle does not carry the outputs its inputs spend, so the
 graph holds each input only as a reference: a rule cannot judge the value

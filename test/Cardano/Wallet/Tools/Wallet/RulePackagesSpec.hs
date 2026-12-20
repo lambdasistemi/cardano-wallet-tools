@@ -12,7 +12,10 @@ package any other way would not print what the loader renders.
 module Cardano.Wallet.Tools.Wallet.RulePackagesSpec (spec) where
 
 import Cardano.Tx.RuleSet
-    ( PackageRefusal (..)
+    ( ExampleOutcome (..)
+    , Expectation (..)
+    , Observation (..)
+    , PackageRefusal (..)
     , RefusalReason (..)
     , checkPackageExamples
     , examplesHold
@@ -20,6 +23,7 @@ import Cardano.Tx.RuleSet
     , parsePackageIdentity
     , renderPackageRefusal
     )
+import Control.Arrow ((&&&))
 import Control.Monad (filterM, forM_)
 import Data.Aeson (Value (..), decode, encode)
 import Data.Aeson.KeyMap qualified as KeyMap
@@ -56,6 +60,8 @@ spec =
         "Cardano.Wallet.Tools.Wallet.RulePackages: cwt reads rule set packages through the loader and pins them"
         $ do
             fixturesArePackages
+            valueRulePackageLoads
+            targetClassAndOrLoads
             identitySetting
             identityPin
             identityShown
@@ -113,6 +119,92 @@ fixturesArePackages = do
                 $ withTempDir "swapped"
                 $ \dir -> do
                     copyTree (fixtures </> "packages" </> "payment-minimum") dir
+                    let examples = dir </> "examples"
+                    BS.readFile (examples </> "violating.hex")
+                        >>= \violating -> do
+                            BS.readFile (examples </> "satisfying.hex")
+                                >>= BS.writeFile (examples </> "violating.hex")
+                            BS.writeFile (examples </> "satisfying.hex") violating
+                    package <- loaded dir
+                    examplesHold (checkPackageExamples package) `shouldBe` False
+
+-- * A rule that checks value conservation
+
+{- | The package whose rule sums by credential in subqueries, compares
+with integer arithmetic and selects distinct rows.
+-}
+valueConservation :: FilePath
+valueConservation = fixtures </> "packages" </> "value-conservation"
+
+valueRulePackageLoads :: Spec
+valueRulePackageLoads =
+    describe
+        "value-rule-package-loads: a rule that sums, groups, nests a subquery, does arithmetic and selects distinct rows loads, and its examples hold"
+        $ do
+            it "is one of the fixture packages" $ do
+                packages <- fixturePackages
+                packages `shouldSatisfy` elem valueConservation
+            it "loads through the loader, which does not refuse the rule" $
+                loadRuleSetPackage Nothing valueConservation >>= \case
+                    Left refusal ->
+                        expectationFailure (T.unpack (renderPackageRefusal refusal))
+                    Right _ -> pure ()
+            it "reports the underpaying transaction and passes the paying one" $ do
+                package <- loaded valueConservation
+                map
+                    (outcomeExpected &&& outcomeObserved)
+                    (checkPackageExamples package)
+                    `shouldBe` [ (ExpectFires, ObservedFires)
+                               , (ExpectSilent, ObservedSilent)
+                               ]
+            it
+                "the check can fail: with the examples swapped the rule is not as expected"
+                $ withTempDir "swapped-value"
+                $ \dir -> do
+                    copyTree valueConservation dir
+                    let examples = dir </> "examples"
+                    BS.readFile (examples </> "violating.hex")
+                        >>= \violating -> do
+                            BS.readFile (examples </> "satisfying.hex")
+                                >>= BS.writeFile (examples </> "violating.hex")
+                            BS.writeFile (examples </> "satisfying.hex") violating
+                    package <- loaded dir
+                    examplesHold (checkPackageExamples package) `shouldBe` False
+
+-- * A shape that targets a class and a rule that uses ||
+
+{- | The package whose shape targets the class of transactions and whose
+rule joins the labels of the overlay with @||@ in a filter.
+-}
+targetClassAndOr :: FilePath
+targetClassAndOr = fixtures </> "packages" </> "target-class-and-or"
+
+targetClassAndOrLoads :: Spec
+targetClassAndOrLoads =
+    describe
+        "target-class-or-package-loads: a shape that targets a class and a rule that uses || in FILTER load, and its examples hold"
+        $ do
+            it "is one of the fixture packages" $ do
+                packages <- fixturePackages
+                packages `shouldSatisfy` elem targetClassAndOr
+            it "loads through the loader, which refuses neither" $
+                loadRuleSetPackage Nothing targetClassAndOr >>= \case
+                    Left refusal ->
+                        expectationFailure (T.unpack (renderPackageRefusal refusal))
+                    Right _ -> pure ()
+            it "reports a payment to a stranger, passes the application" $ do
+                package <- loaded targetClassAndOr
+                map
+                    (outcomeExpected &&& outcomeObserved)
+                    (checkPackageExamples package)
+                    `shouldBe` [ (ExpectFires, ObservedFires)
+                               , (ExpectSilent, ObservedSilent)
+                               ]
+            it
+                "the check can fail: with the examples swapped the rule is not as expected"
+                $ withTempDir "swapped-target-class"
+                $ \dir -> do
+                    copyTree targetClassAndOr dir
                     let examples = dir </> "examples"
                     BS.readFile (examples </> "violating.hex")
                         >>= \violating -> do

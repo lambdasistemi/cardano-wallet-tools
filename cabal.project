@@ -15,12 +15,12 @@ source-repository-package
 
 -- The transaction graph and the rule checker `sign` and `bundle check`
 -- apply to a bundle. Only these two subdirectories: the main library of
--- that repository stays out of reach of the solver. Tag v0.5.1.0.
+-- that repository stays out of reach of the solver. Tag v0.6.0.0.
 source-repository-package
   type: git
   location: https://github.com/lambdasistemi/cardano-ledger-rdf
-  tag: 330822e16712d4481c21da5169927623009d4764
-  --sha256: 00yw6r73iglsisx56f58341pjrblc4s33cny9j60rwi3a0ymzcn9
+  tag: a173eb6f2103dbe17a73cebce7d16882866dabc8
+  --sha256: 195qkrflbg47q54fpyaxgbjqqa57vxsp0rv8gycn6pwr4zhmj0ac
   subdir: tx-rdf-core tx-rdf-rules
 
 repository cardano-haskell-packages
