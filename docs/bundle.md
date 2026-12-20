@@ -253,10 +253,10 @@ is removed and not at the instant of removal.
 The view is computed from the decoded bodies: for each transaction its
 identity, its fee, each output's address, lovelace and number of assets,
 its metadata, required signers, validity interval, inputs, collateral
-(inputs, total, return), reference inputs and redeemers, and its asset
-flow, with the names the rule set's overlay gives. A section with nothing
-in it says `none`, so its absence cannot be mistaken for an omission.
-Input, collateral, reference and return rows, and required signers, carry
+(inputs, total, return), reference inputs, certificates, withdrawals,
+witness scripts and redeemers, and its asset flow, with the names the
+rule set's overlay gives. A section with nothing in it says `none`,
+so its absence cannot be mistaken for an omission. Input, collateral, reference and return rows, and required signers, carry
 the label of the overlay entity that declares the payment credential (a
 key or a script, matched by kind and bytes, never by the name of a node);
 an input the bundle does not resolve says `unresolved`. The metadata is
@@ -282,6 +282,30 @@ bundle are not shown: they are the builder's claims, and nothing checks
 them. The body is signed as the bundle holds it, so a transaction whose
 body is encoded with indefinite-length items is signed over the hash the
 ledger computes for it, not over a re-encoding.
+
+The scripts, certificates and withdrawals of a transaction are shown as
+carried. An output, or the collateral return, that carries a reference
+script gets a row under it, `reference script`, with the script's hash,
+its language (native, Plutus V1, V2 or V3) and its size in bytes, the
+size the ledger counts for the script. The `witness scripts` section
+lists each script of the witness set by hash and language, in the order
+of the hashes. The `certificates` section lists each certificate of the
+body in the order of the body, with its index (the one a redeemer's
+`certifying` points at), its kind (registration, deregistration,
+delegation, registration and delegation, DRep registration,
+deregistration and update, committee hot key authorization and cold key
+resignation, pool registration and retirement), the credential or pool
+it is about as `key` or `script` and its hash, and where the certificate
+carries one, the deposit or refund in lovelace, the pool, the DRep or
+the epoch of a retirement. The `withdrawals` section lists each
+withdrawal with its reward address and its lovelace. A section with
+nothing in it is stated as `none`. A script hash, a credential, a pool
+and a reward address carry the label of the overlay entity that declares
+the same bytes as the kind of that use (a payment, stake, DRep or
+committee script or key, a policy, a pool), never one that declares them
+as another kind. A label on these rows has its control and format
+characters replaced, the tab too. A pool registration shows the pool and
+not its pledge, cost, owners or reward address.
 
 `cwt create` makes a new key in a new vault and prints its enterprise
 address, `cwt address` prints it again for a network magic; the address
