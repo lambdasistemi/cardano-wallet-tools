@@ -50,7 +50,11 @@ spec = do
             , "integer expressions"
             , "value conservation"
             , "value-conservation.shacl.ttl"
+            , "`sh:targetClass`"
+            , "`||`"
             ]
             $ \needle ->
                 it ("says " <> show needle) $
                     page `shouldSatisfy` isInfixOf needle
+        it "no longer says the loader reads no sh:targetClass" $
+            page `shouldNotSatisfy` isInfixOf "reads no `sh:targetClass`"

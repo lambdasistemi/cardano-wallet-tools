@@ -1,0 +1,28 @@
+# Every output of a transaction is at the payer or at the application script:
+# the shape targets the class of transactions and the rule joins the labels of
+# the overlay with ||.
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#> .
+@prefix : <urn:ckeri:rule#> .
+
+:NothingButPayments a sh:NodeShape ;
+  sh:targetClass cardano:Transaction ;
+  sh:sparql [
+    a sh:SPARQLConstraint ;
+    sh:message "an output is placed at a credential that is neither the payer nor the application script" ;
+    sh:severity sh:Violation ;
+    sh:select """
+      PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+      PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+      SELECT $this ?value WHERE {
+        $this cardano:hasOutput ?value .
+        ?value cardano:atAddress ?address .
+        ?address cardano:hasPaymentCredential ?credential .
+        ?credential cardano:hasIdentifier ?id .
+        FILTER NOT EXISTS {
+          ?known a cardano:Entity ; rdfs:label ?label ; cardano:hasIdentifier ?id .
+          FILTER (?label = "signer.payer" || ?label = "ckeri.application")
+        }
+      }
+    """
+  ] .

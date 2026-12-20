@@ -61,6 +61,7 @@ spec =
         $ do
             fixturesArePackages
             valueRulePackageLoads
+            targetClassAndOrLoads
             identitySetting
             identityPin
             identityShown
@@ -161,6 +162,49 @@ valueRulePackageLoads =
                 $ withTempDir "swapped-value"
                 $ \dir -> do
                     copyTree valueConservation dir
+                    let examples = dir </> "examples"
+                    BS.readFile (examples </> "violating.hex")
+                        >>= \violating -> do
+                            BS.readFile (examples </> "satisfying.hex")
+                                >>= BS.writeFile (examples </> "violating.hex")
+                            BS.writeFile (examples </> "satisfying.hex") violating
+                    package <- loaded dir
+                    examplesHold (checkPackageExamples package) `shouldBe` False
+
+-- * A shape that targets a class and a rule that uses ||
+
+{- | The package whose shape targets the class of transactions and whose
+rule joins the labels of the overlay with @||@ in a filter.
+-}
+targetClassAndOr :: FilePath
+targetClassAndOr = fixtures </> "packages" </> "target-class-and-or"
+
+targetClassAndOrLoads :: Spec
+targetClassAndOrLoads =
+    describe
+        "target-class-or-package-loads: a shape that targets a class and a rule that uses || in FILTER load, and its examples hold"
+        $ do
+            it "is one of the fixture packages" $ do
+                packages <- fixturePackages
+                packages `shouldSatisfy` elem targetClassAndOr
+            it "loads through the loader, which refuses neither" $
+                loadRuleSetPackage Nothing targetClassAndOr >>= \case
+                    Left refusal ->
+                        expectationFailure (T.unpack (renderPackageRefusal refusal))
+                    Right _ -> pure ()
+            it "reports a payment to a stranger, passes the application" $ do
+                package <- loaded targetClassAndOr
+                map
+                    (outcomeExpected &&& outcomeObserved)
+                    (checkPackageExamples package)
+                    `shouldBe` [ (ExpectFires, ObservedFires)
+                               , (ExpectSilent, ObservedSilent)
+                               ]
+            it
+                "the check can fail: with the examples swapped the rule is not as expected"
+                $ withTempDir "swapped-target-class"
+                $ \dir -> do
+                    copyTree targetClassAndOr dir
                     let examples = dir </> "examples"
                     BS.readFile (examples </> "violating.hex")
                         >>= \violating -> do
