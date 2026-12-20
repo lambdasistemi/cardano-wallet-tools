@@ -18,9 +18,10 @@ when the package has a blueprint for the script at that output's address.
   package), shows the datum as raw plutus data, in the notation the redeemers
   already use (`Constr n [...]`, integers in decimal, bytes in hex).
 - **inline-datum-typed** — an output with an inline datum at a script address the
-  package's `blueprints` cover shows the datum by the blueprint's constructor and
-  field names, each field's value typed (integer, bytes hex, nested constructor,
-  list, map); a datum that does not match the blueprint is shown raw with one
+  package's `blueprints` cover shows the datum as the library decodes it by the
+  blueprint: its field names and typed values (integer, bytes hex, nested
+  constructor, list, map) in the library's order, with the constructor index
+  taken from the datum (`Constr n`), no constructor title; a datum that does not match the blueprint is shown raw with one
   line saying it does not match.
 - **datum-hash-shown** — an output with a datum by hash shows the hash; when the
   transaction's witness set carries that datum, it is shown as for an inline one,

@@ -2,9 +2,9 @@
 
 ## Slice view-datums
 
-- [ ] inline-datum-raw
-- [ ] inline-datum-typed
-- [ ] datum-hash-shown
-- [ ] no-datum-stated
-- [ ] terminal-safe
-- [ ] docs
+- [x] inline-datum-raw
+- [x] inline-datum-typed
+- [x] datum-hash-shown
+- [x] no-datum-stated
+- [x] terminal-safe
+- [x] docs
