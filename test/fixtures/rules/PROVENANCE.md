@@ -43,3 +43,17 @@ Written for this repository, run by the devnet acceptance
 (`devnet/acceptance.sh`) and by the unit suite: `devnet/input-ceiling`
 and `devnet/input-ceiling-conforming`, two rules over the resolved value
 of the spending inputs, read from the output each input resolves to.
+
+From lambdasistemi/cardano-ledger-rdf at commit
+`10a5fd7dbdc42eb1518cdc428718caa5573c9ee0` (tag v0.5.2.0, Apache-2.0):
+
+- `packages/value-conservation/rules/value-conservation.shacl.ttl` is
+  adapted from `tx-rdf-rules/test/corpus/shapes/value-conservation.shacl.ttl`:
+  the comparison is reversed (a credential that gets back less than it
+  spent minus the fee is the violation) and the query selects distinct rows.
+
+Written for this repository: the examples of `packages/value-conservation`
+and its manifest. The examples are built with the ledger: a producer paying
+100 ada to one key and 50 ada to another, and a transaction spending both
+with a fee of 1 ada, paying 99, 49 and 1 ada (satisfying) or 99, 20 and 30
+ada (violating) to the two keys and a third.
