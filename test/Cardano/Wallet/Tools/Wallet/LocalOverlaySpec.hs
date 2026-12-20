@@ -480,10 +480,96 @@ payerIsSigner =
                         runErr run
                             `shouldSatisfy` isInfixOf (hexOf (keyHashBytes strangerKey))
                         runErr run `shouldSatisfy` isInfixOf payerRefusal
+                forM_ declarationForms $ \(form, statementsFor) -> do
+                    it
+                        ( "refuses a payment key of another signer declared by "
+                            <> form
+                            <> ", "
+                            <> how
+                        )
+                        $ withStage [paysApplication]
+                        $ \dir -> do
+                            rules <- applicationPackage dir
+                            let stranger = hexOf (keyHashBytes strangerKey)
+                            local <-
+                                writeLocal dir "local.ttl" $
+                                    alsoDeclaring honest (statementsFor stranger)
+                            run <-
+                                signWith [("CWT_RULES", rules)] dir (signerArgs dir) (localArg local)
+                            refusedToSign dir run
+                            runErr run `shouldSatisfy` isInfixOf payerRefusal
+                            runErr run `shouldSatisfy` isInfixOf stranger
+                            runErr run `shouldSatisfy` isInfixOf local
+                    it
+                        ( "accepts the key of the signer declared by "
+                            <> form
+                            <> ", "
+                            <> how
+                        )
+                        $ withStage [paysApplication]
+                        $ \dir -> do
+                            rules <- applicationPackage dir
+                            local <-
+                                writeLocal dir "local.ttl" $
+                                    alsoDeclaring
+                                        honest
+                                        (statementsFor (hexOf (keyHashBytes fixedKey)))
+                            run <-
+                                signWith [("CWT_RULES", rules)] dir (signerArgs dir) (localArg local)
+                            signed dir 1 run
   where
     signers =
         [ ("with the vault", vaultArgs)
         , ("with a key file", keyFileArgs)
+        ]
+    -- the ways a payment key is declared, as the statements to add to an
+    -- overlay, given the hex of the key
+    declarationForms =
+        [
+            ( "a named node typed as an identifier"
+            , \hex ->
+                [ "<urn:signer:key#named> a cardano:Entity ;"
+                , "  rdfs:label \"named.payer\" ;"
+                , "  cardano:hasIdentifier <urn:signer:key#node> ."
+                , "<urn:signer:key#node> a cardano:Identifier ;"
+                , "  cardano:leafType \"PaymentKey\" ;"
+                , "  cardano:bytesHex \"" <> hex <> "\" ."
+                ]
+            )
+        ,
+            ( "a named node that is not typed as an identifier"
+            , \hex ->
+                [ "<urn:signer:key#named> a cardano:Entity ;"
+                , "  rdfs:label \"named.payer\" ;"
+                , "  cardano:hasIdentifier <urn:signer:key#node> ."
+                , "<urn:signer:key#node> cardano:leafType \"PaymentKey\" ;"
+                , "  cardano:bytesHex \"" <> hex <> "\" ."
+                ]
+            )
+        ,
+            ( "a blank node that is not typed as an identifier"
+            , \hex ->
+                [ "<urn:signer:key#named> a cardano:Entity ;"
+                , "  rdfs:label \"blank.payer\" ;"
+                , "  cardano:hasIdentifier [ cardano:leafType \"PaymentKey\" ;"
+                , "    cardano:bytesHex \"" <> hex <> "\" ] ."
+                ]
+            )
+        ,
+            ( "the canonical identifier IRI named by an entity, with no node of its own"
+            , \hex ->
+                [ "<urn:signer:key#named> a cardano:Entity ;"
+                , "  rdfs:label \"canonical.payer\" ;"
+                , "  cardano:hasIdentifier <urn:cardano:id:PaymentKey:" <> hex <> "> ."
+                ]
+            )
+        ,
+            ( "a node of that leaf type that no entity names"
+            , \hex ->
+                [ "<urn:signer:key#loose> cardano:leafType \"PaymentKey\" ;"
+                , "  cardano:bytesHex \"" <> hex <> "\" ."
+                ]
+            )
         ]
     changedHex =
         let hex = hexOf (keyHashBytes fixedKey)

@@ -357,28 +357,57 @@ entityDeclarations statements =
 
 -- * The keys it declares
 
-{- | Every payment key the overlay declares, as its key hash and the labels
-of the entities that carry it.
+{- | Every payment key the overlay declares, as the hex it is declared with
+and the labels of the entities that name it. A key is declared by any node
+with the leaf type @PaymentKey@, whatever the form of its name, by the
+canonical identifier IRI wherever it is written, and so by every
+@cardano:hasIdentifier@ that reaches one of them. A node of that leaf type
+with no bytes is declared with no hex.
 -}
-declaredPaymentKeys :: LocalOverlay -> [(ByteString, [Text])]
+declaredPaymentKeys :: LocalOverlay -> [(Text, [Text])]
 declaredPaymentKeys overlay =
-    [ (bytes, labels)
-    | hex <- nub (mapMaybe keyOf (localStatements overlay))
-    , let labels =
-            sort . nub $
-                [ literalLexical label
-                | Triple entity p (Iri node) <- localStatements overlay
-                , p == Iri (cardano "hasIdentifier")
-                , node == "urn:cardano:id:PaymentKey:" <> hex
-                , Triple s q (Lit label) <- localStatements overlay
-                , s == entity
-                , q == Iri rdfsLabel
-                ]
-    , Right bytes <- [B16.decode (TE.encodeUtf8 hex)]
-    ]
+    [(hex, labelsOf hex) | hex <- nub (concatMap keysOf terms)]
   where
-    keyOf (Triple (Iri iri) _ _) = T.stripPrefix "urn:cardano:id:PaymentKey:" iri
-    keyOf _ = Nothing
+    statements = localStatements overlay
+    terms = nub (concat [[s, o] | Triple s _ o <- statements])
+    keysOf term = canonical term <> declared term
+    canonical = \case
+        Iri iri -> maybe [] pure (T.stripPrefix paymentKeyPrefix iri)
+        _ -> []
+    declared node
+        | any isPaymentKey statements =
+            case [ literalLexical bytes
+                 | Triple n p (Lit bytes) <- statements
+                 , n == node
+                 , p == Iri (cardano "bytesHex")
+                 ] of
+                [] -> [noBytes]
+                found -> found
+        | otherwise = []
+      where
+        isPaymentKey (Triple n p (Lit leaf)) =
+            n == node
+                && p == Iri (cardano "leafType")
+                && literalLexical leaf == "PaymentKey"
+        isPaymentKey _ = False
+    labelsOf hex =
+        sort . nub $
+            [ literalLexical label
+            | Triple entity p target <- statements
+            , p == Iri (cardano "hasIdentifier")
+            , hex `elem` keysOf target
+            , Triple s q (Lit label) <- statements
+            , s == entity
+            , q == Iri rdfsLabel
+            ]
+
+-- | The canonical IRIs of payment key identifiers start with this.
+paymentKeyPrefix :: Text
+paymentKeyPrefix = "urn:cardano:id:PaymentKey:"
+
+-- | What a payment key declared with no bytes is called.
+noBytes :: Text
+noBytes = "(no bytes)"
 
 {- | A payment key the overlay declares that the command does not sign with
 is refused, naming the declaration. The key hashes are those of the keys
@@ -388,17 +417,18 @@ refuseForeignPayers :: [ByteString] -> LocalOverlay -> Either Text ()
 refuseForeignPayers signing overlay =
     case listToMaybe
         [ declared
-        | declared@(hash, _) <- declaredPaymentKeys overlay
-        , hash `notElem` signing
+        | declared@(hex, _) <- declaredPaymentKeys overlay
+        , hex `notElem` map hexOf signing
         ] of
         Nothing -> Right ()
-        Just (hash, labels) ->
+        Just (hex, labels) ->
             Left . refused (localFile overlay) $
                 "the payment key "
-                    <> TE.decodeUtf8 (B16.encode hash)
+                    <> visible hex
                     <> foldMap
                         (\l -> " (" <> T.intercalate ", " (map visible l) <> ")")
                         (nonEmptyLabels labels)
                     <> " is not the key hash of a key this command signs with"
   where
+    hexOf = TE.decodeUtf8 . B16.encode
     nonEmptyLabels labels = if null labels then Nothing else Just labels
