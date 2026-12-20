@@ -2,7 +2,7 @@
 
 ## Slice view-donation
 
-- [x] pin-is-v0.6.1.1
+- [x] pin-is-v0.6.2.0
 - [x] donation-line
 - [x] no-donation-no-line
 - [x] counted-in-own-flow

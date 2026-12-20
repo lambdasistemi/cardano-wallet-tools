@@ -12,9 +12,9 @@ donation no longer has the same view as the honest one.
 
 ## Requirements
 
-- **pin-is-v0.6.1.1** — `cabal.project` pins lambdasistemi/cardano-ledger-rdf at
-  the commit of tag v0.6.1.1 (it also carries the view reader escape fix,
-  cardano-ledger-rdf #131), subdirs unchanged, with its `--sha256`; the
+- **pin-is-v0.6.2.0** — `cabal.project` pins lambdasistemi/cardano-ledger-rdf at
+  the commit of tag v0.6.2.0 (it also carries the view reader escape fix,
+  cardano-ledger-rdf #131, and the plutus data structure of every datum, #122), subdirs unchanged, with its `--sha256`; the
   comment names the tag.
 - **donation-line** — a transaction with a donation shows one line `donation N
   lovelace` right after the fee line; the asset-flow section shows the
