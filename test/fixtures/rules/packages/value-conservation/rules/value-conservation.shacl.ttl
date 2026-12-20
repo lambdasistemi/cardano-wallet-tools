@@ -1,0 +1,43 @@
+# Value conservation: of one transaction, a payment credential that
+# spends lovelace must get back at least what it spent minus the fee.
+# One result for each credential that is both spent and paid and gets
+# back less. The totals are sums by credential, each in its own
+# subquery; the comparison is integer arithmetic.
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix cons: <https://example.test/rules/conservation#> .
+
+cons:value-conserved
+    a sh:NodeShape ;
+    sh:targetSubjectsOf <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#hasOutput> ;
+    sh:severity sh:Violation ;
+    sh:sparql [
+        sh:message "Credential {?credential} of transaction {$this} gets back {?returned} lovelace after spending {?spent}, fee {?fee}." ;
+        sh:select """
+            PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+            SELECT DISTINCT $this ?credential ?returned ?spent ?fee WHERE {
+                $this cardano:hasFee ?fee .
+                {
+                    SELECT $this ?credential (SUM(?paid) AS ?returned) WHERE {
+                        $this cardano:hasOutput ?output .
+                        ?output cardano:lovelace ?paid ;
+                                cardano:atAddress ?outAddress .
+                        ?outAddress cardano:hasPaymentCredential ?outCredential .
+                        ?outCredential cardano:hasIdentifier ?outIdentifier .
+                        ?outIdentifier cardano:bytesHex ?credential .
+                    } GROUP BY $this ?credential
+                }
+                {
+                    SELECT $this ?credential (SUM(?held) AS ?spent) WHERE {
+                        $this cardano:hasInput ?input .
+                        ?input cardano:resolvedTo ?resolved .
+                        ?resolved cardano:lovelace ?held ;
+                                  cardano:atAddress ?inAddress .
+                        ?inAddress cardano:hasPaymentCredential ?inCredential .
+                        ?inCredential cardano:hasIdentifier ?inIdentifier .
+                        ?inIdentifier cardano:bytesHex ?credential .
+                    } GROUP BY $this ?credential
+                }
+                FILTER (?returned < ?spent - ?fee)
+            }
+        """ ;
+    ] .
