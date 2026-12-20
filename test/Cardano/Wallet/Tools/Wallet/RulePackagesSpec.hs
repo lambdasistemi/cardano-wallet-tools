@@ -187,12 +187,12 @@ targetClassAndOrLoads =
             it "is one of the fixture packages" $ do
                 packages <- fixturePackages
                 packages `shouldSatisfy` elem targetClassAndOr
-            it "loads through the loader, which does not refuse the shape or the rule" $
+            it "loads through the loader, which refuses neither" $
                 loadRuleSetPackage Nothing targetClassAndOr >>= \case
                     Left refusal ->
                         expectationFailure (T.unpack (renderPackageRefusal refusal))
                     Right _ -> pure ()
-            it "reports the transaction that pays a stranger and passes the one that pays the application" $ do
+            it "reports a payment to a stranger, passes the application" $ do
                 package <- loaded targetClassAndOr
                 map
                     (outcomeExpected &&& outcomeObserved)
