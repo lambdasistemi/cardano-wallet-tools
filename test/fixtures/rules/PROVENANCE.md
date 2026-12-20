@@ -44,6 +44,16 @@ Written for this repository, run by the devnet acceptance
 and `devnet/input-ceiling-conforming`, two rules over the resolved value
 of the spending inputs, read from the output each input resolves to.
 
+Written for this repository, for the signer view of datums (issue 54):
+`packages/blueprints/blueprints/booking.cip57.json`, a datum of the shape
+of a cardano-keri registration booking (a refund address, a deadline, a
+deposit and a tip, with a list, a map and a nested constructor so every
+field kind is typed). It is modelled on that shape, not copied: no
+cardano-keri blueprint of a booking datum exists to copy.
+`packages/blueprints/blueprints/hostile.cip57.json`, a blueprint whose
+field title carries a tab, an escape, a bell and a right-to-left override, to
+prove blueprint text reaches the terminal only through the view's filter.
+
 From lambdasistemi/cardano-ledger-rdf at commit
 `10a5fd7dbdc42eb1518cdc428718caa5573c9ee0` (tag v0.5.2.0, Apache-2.0):
 

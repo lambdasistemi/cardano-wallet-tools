@@ -6,9 +6,10 @@ License     : Apache-2.0
 
 The lines the signer's view writes for a transaction beyond its fee and
 payments: its metadata, its inputs, its collateral and its reference
-inputs. Every line is computed from the decoded transaction and from what
-the bundle's resolution holds of the outputs it references; nothing the
-bundle's writer says about its transactions is read.
+inputs, and the datum of each output. Every line is computed from the
+decoded transaction and from what the bundle's resolution holds of the
+outputs it references; nothing the bundle's writer says about its
+transactions is read.
 
 The metadata is shown as the transaction's only when the hash of the
 auxiliary data as carried equals the hash the body commits to. Every text
@@ -18,6 +19,9 @@ terminal-safe filter of "Cardano.Wallet.Tools.Ledger.Rules".
 module Cardano.Wallet.Tools.Ledger.SignView
     ( -- * The sections of one transaction
       transactionSections
+
+      -- * What an output carries
+    , outputDatumLines
 
       -- * Spelling shared with the payments
     , addressSpelling
@@ -31,6 +35,10 @@ import Cardano.Ledger.Address
     , Withdrawals (..)
     , serialiseAccountAddress
     , serialiseAddr
+    )
+import Cardano.Ledger.Api.Scripts.Data
+    ( Datum (..)
+    , binaryDataToData
     )
 import Cardano.Ledger.Api.Tx (Tx, auxDataTxL, bodyTxL, witsTxL)
 import Cardano.Ledger.Api.Tx.AuxData
@@ -50,10 +58,17 @@ import Cardano.Ledger.Api.Tx.Body
     , vldtTxBodyL
     , withdrawalsTxBodyL
     )
-import Cardano.Ledger.Api.Tx.Out (TxOut, addrTxOutL, valueTxOutL)
+import Cardano.Ledger.Api.Tx.Out
+    ( TxOut
+    , addrTxOutL
+    , datumTxOutL
+    , valueTxOutL
+    )
 import Cardano.Ledger.Api.Tx.Wits
     ( AsIx (..)
     , Redeemers
+    , TxDats (..)
+    , datsTxWitsL
     , rdmrsTxWitsL
     , unRedeemers
     )
@@ -64,6 +79,7 @@ import Cardano.Ledger.BaseTypes
     , TxIx (..)
     )
 import Cardano.Ledger.Binary (Term (..), decodeFull', serialize')
+import Cardano.Ledger.Binary qualified as Binary
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Conway.Scripts (ConwayPlutusPurpose (..))
@@ -88,6 +104,11 @@ import Cardano.Ledger.Mary.Value
 import Cardano.Ledger.Plutus.Data (Data)
 import Cardano.Ledger.Plutus.ExUnits (ExUnits (..))
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
+import Cardano.Tx.Blueprint (OpenValue (..))
+import Cardano.Tx.Graph.Emit.Blueprint
+    ( BlueprintDecodeResult (..)
+    , decodeDatumForOutput
+    )
 import Cardano.Tx.RuleSet (PackageOverlay (..), RuleSetPackage (..))
 import Cardano.Tx.Shacl
     ( Literal (..)
@@ -117,6 +138,7 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import Data.Word (Word64)
 import Lens.Micro ((^.))
 
 type ConwayTx = Tx TopTx ConwayEra
@@ -199,7 +221,9 @@ transactionSections rules resolution entry tx =
         SJust (SlotNo slot) -> "slot " <> showT slot
     collateralReturnSection = case body ^. collateralReturnTxBodyL of
         SNothing -> ["  collateral return: none"]
-        SJust out -> ["  collateral return: " <> outputText names out]
+        SJust out ->
+            ("  collateral return: " <> outputText names out)
+                : outputDatumLines rules tx out
 
 {- | The redeemers the transaction carries, as carried: the purpose and the
 item the redeemer points at, found in the body by the index the ledger
@@ -274,12 +298,7 @@ a map in braces as @key: value@ pairs, integers in decimal and byte
 strings as @0x@ and hex. An empty list and an empty map are shown.
 -}
 dataText :: Data ConwayEra -> Text
-dataText datum =
-    case decodeFull'
-        (eraProtVerHigh @ConwayEra)
-        (serialize' (eraProtVerHigh @ConwayEra) datum) of
-        Right term -> termText term
-        Left _ -> unreadable
+dataText datum = maybe unreadable termText (datumTerm datum)
   where
     unreadable = "(unreadable plutus data)"
     termText = \case
@@ -314,24 +333,59 @@ dataText datum =
                 [termText k <> ": " <> termText v | (k, v) <- entries]
             <> "}"
     bracketed items = "[" <> T.intercalate ", " items <> "]"
-    listOfTerms = \case
-        TList items -> Just items
-        TListI items -> Just items
-        _ -> Nothing
     listOf term = map termText <$> listOfTerms term
-    integerOf = \case
-        TInt n -> Just (toInteger n)
-        TInteger n -> Just n
-        _ -> Nothing
     bytesOf = \case
         TBytes bytes -> Just bytes
         TBytesI bytes -> Just (BL.toStrict bytes)
         _ -> Nothing
     bigEndian = BS.foldl' (\acc byte -> acc * 256 + toInteger byte) 0
-    constructorOf tag
-        | tag >= 121 && tag <= 127 = Just (toInteger tag - 121)
-        | tag >= 1280 && tag <= 1400 = Just (toInteger tag - 1280 + 7)
-        | otherwise = Nothing
+
+-- | The terms of a datum as it was carried, read back from its encoding.
+datumTerm :: Data ConwayEra -> Maybe Binary.Term
+datumTerm datum =
+    either
+        (const Nothing)
+        Just
+        ( decodeFull'
+            (eraProtVerHigh @ConwayEra)
+            (serialize' (eraProtVerHigh @ConwayEra) datum)
+        )
+
+{- | The index of the constructor a datum is, spelled the way
+'dataText' spells it; nothing for a datum that is not a constructor.
+-}
+constructorIndex :: Data ConwayEra -> Maybe Integer
+constructorIndex datum =
+    datumTerm datum >>= \case
+        TTagged tag fields
+            | Just _ <- listOfTerms fields
+            , Just constr <- constructorOf tag ->
+                Just constr
+            | tag == 102
+            , Just [tagTerm, _] <- listOfTerms fields ->
+                integerOf tagTerm
+        _ -> Nothing
+
+-- | The integer a term is.
+integerOf :: Binary.Term -> Maybe Integer
+integerOf = \case
+    TInt n -> Just (toInteger n)
+    TInteger n -> Just n
+    _ -> Nothing
+
+-- | The items of a term that is a list.
+listOfTerms :: Binary.Term -> Maybe [Binary.Term]
+listOfTerms = \case
+    TList items -> Just items
+    TListI items -> Just items
+    _ -> Nothing
+
+-- | The constructor index of a compact constructor tag.
+constructorOf :: Word64 -> Maybe Integer
+constructorOf tag
+    | tag >= 121 && tag <= 127 = Just (toInteger tag - 121)
+    | tag >= 1280 && tag <= 1400 = Just (toInteger tag - 1280 + 7)
+    | otherwise = Nothing
 
 -- | A count as text.
 count :: [a] -> Text
@@ -362,6 +416,72 @@ outputText names out =
   where
     address = out ^. addrTxOutL
     value@(MaryValue (Coin lovelace) _) = out ^. valueTxOutL
+
+{- | The lines under an output that say what its datum is, each indented
+below the row of the output: nothing for an output with no datum; for an
+inline datum its contents; for a datum given by hash the hash, and the
+datum of the transaction's witnesses when they carry it, marked as taken
+from them.
+
+A datum is shown as the redeemers are, as raw plutus data, unless the
+rule set package has a blueprint for the script at the output's address
+and the blueprint decodes the datum: then it is shown by the names the
+blueprint gives its fields, with the constructor index the datum has. A
+datum the blueprint does not decode is shown raw, with one line saying
+so. The names a blueprint gives pass through the terminal-safe filter and
+have no tab; bytes are hex.
+-}
+outputDatumLines
+    :: Maybe RuleSetPackage
+    -> ConwayTx
+    -> TxOut ConwayEra
+    -> [Text]
+outputDatumLines rules tx out = case out ^. datumTxOutL of
+    NoDatum -> []
+    Datum binary -> datumLines "datum" (binaryDataToData binary)
+    DatumHash hash ->
+        ("    datum hash: " <> hexBytes (hashToBytes (extractHash hash)))
+            : foldMap
+                (datumLines "datum (from the witnesses)")
+                (Map.lookup hash carried)
+  where
+    TxDats carried = tx ^. witsTxL . datsTxWitsL
+    blueprints = maybe [] packageBlueprints rules
+    datumLines label datum =
+        case decodeDatumForOutput blueprints out datum of
+            NoBlueprintRegistered -> [line label (dataText datum)]
+            Decoded value _ -> [line label (typedText datum value)]
+            DecodeFailed _ ->
+                [ line label (dataText datum)
+                , "    datum does not match the blueprint of its script"
+                ]
+    line label rest = "    " <> label <> ": " <> rest
+
+{- | A datum a blueprint decoded: the constructor index the datum has, then
+the fields as the decoder gives them, by name and in the decoder's order.
+-}
+typedText :: Data ConwayEra -> OpenValue -> Text
+typedText datum value = case (constructorIndex datum, value) of
+    (Just index, OpenObject _) ->
+        "Constr " <> showT index <> " " <> openText value
+    _ -> openText value
+  where
+    openText = \case
+        OpenObject fields ->
+            "{"
+                <> T.intercalate
+                    ", "
+                    [ plain name <> ": " <> openText field
+                    | (name, field) <- Map.toAscList fields
+                    ]
+                <> "}"
+        OpenArray items ->
+            "[" <> T.intercalate ", " (map openText items) <> "]"
+        OpenInteger n -> showT n
+        OpenText text -> plain text
+        OpenBytes hex -> "0x" <> plain hex
+    -- a tab would move the columns of the line it is in
+    plain = T.map (\c -> if c == '\t' then ' ' else c) . visible
 
 -- * Names
 

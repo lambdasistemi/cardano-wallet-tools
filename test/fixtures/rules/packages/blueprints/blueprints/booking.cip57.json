@@ -1,0 +1,36 @@
+{
+  "preamble": { "title": "booking", "plutusVersion": "v3" },
+  "validators": [
+    {
+      "title": "booking.spend",
+      "datum": { "title": "booking", "schema": { "$ref": "#/definitions/Booking" } }
+    }
+  ],
+  "definitions": {
+    "Booking": {
+      "title": "Booking",
+      "dataType": "constructor",
+      "index": 0,
+      "fields": [
+        { "title": "refund", "dataType": "bytes" },
+        { "title": "deadline", "dataType": "integer" },
+        { "title": "deposit", "dataType": "integer" },
+        { "title": "tip", "dataType": "integer" },
+        { "title": "steps", "dataType": "list", "items": { "dataType": "integer" } },
+        {
+          "title": "notes",
+          "dataType": "map",
+          "keys": { "dataType": "integer" },
+          "values": { "dataType": "bytes" }
+        },
+        { "title": "holder", "schema": { "$ref": "#/definitions/Holder" } }
+      ]
+    },
+    "Holder": {
+      "title": "Holder",
+      "dataType": "constructor",
+      "index": 0,
+      "fields": [ { "title": "key", "dataType": "bytes" } ]
+    }
+  }
+}

@@ -287,6 +287,24 @@ them. The body is signed as the bundle holds it, so a transaction whose
 body is encoded with indefinite-length items is signed over the hash the
 ledger computes for it, not over a re-encoding.
 
+Under each output of the transaction, and under the collateral return, the
+view says what the output's datum is, one line for each part, indented
+below the row. For an inline datum the line is `datum:` and its contents, as raw
+plutus data in the notation the redeemers use (`Constr n [...]`, integers
+in decimal, bytes as `0x` and hex). For a datum given by hash the line is
+`datum hash:` and the hash, and when the witnesses carry it, the datum is
+shown too, as `datum (from the witnesses):`.
+When the rule set package has a blueprint for the script at the output's
+address and the blueprint decodes the datum, the datum is shown by
+the names the blueprint gives its fields, after the constructor index the
+datum has (`datum: Constr 0 {amount: 42}`), the fields in the order the
+blueprint library returns them, a list in brackets and a map as a list of
+`key` and `value`. A datum the blueprint does not decode is shown raw,
+followed by the line `datum does not match the blueprint of its script`.
+There is no line when an output has no datum, so a view of a bundle with no
+datum is unchanged. Names a blueprint gives go through the same filter as the
+rest of the view, and bytes are always hex.
+
 `cwt create` makes a new key in a new vault and prints its enterprise
 address, `cwt address` prints it again for a network magic; the address
 is the header byte (`0x60` on a test network, `0x61` on mainnet), then the
