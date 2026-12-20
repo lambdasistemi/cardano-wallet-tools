@@ -610,7 +610,7 @@ terminalSafe = describe "no new line can move the terminal"
         -- the labels are there, so the absence of a control character means something
         length (filter (isInfixOf labelled) newLines) `shouldSatisfy` (>= 8)
         -- no new line carries a control or format character, a tab included
-        filter unsafeChar (concat newLines) `shouldBe` []
+        concatMap (filter unsafeChar) newLines `shouldBe` []
         -- and the view as a whole is as safe as it ever was (its tab-separated rows excepted)
         all (\l -> T.unpack (independentVisible (T.pack l)) == l) ls
             `shouldBe` True

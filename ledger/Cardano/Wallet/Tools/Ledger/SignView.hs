@@ -332,11 +332,11 @@ certificateText names = \case
         ConwayRegCert credential deposit ->
             "registration "
                 <> staking credential
-                <> foldMap (", deposit " <>) (lovelaceText <$> strictMaybe deposit)
+                <> foldMap ((", deposit " <>) . lovelaceText) (strictMaybe deposit)
         ConwayUnRegCert credential refund ->
             "deregistration "
                 <> staking credential
-                <> foldMap (", refund " <>) (lovelaceText <$> strictMaybe refund)
+                <> foldMap ((", refund " <>) . lovelaceText) (strictMaybe refund)
         ConwayDelegCert credential delegatee ->
             "delegation "
                 <> staking credential
