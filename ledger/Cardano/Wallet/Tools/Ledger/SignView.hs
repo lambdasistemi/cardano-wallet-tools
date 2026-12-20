@@ -30,6 +30,7 @@ module Cardano.Wallet.Tools.Ledger.SignView
 import Cardano.Crypto.Hash (hashToBytes)
 import Cardano.Ledger.Address
     ( AccountAddress (..)
+    , AccountId (..)
     , Addr (..)
     , Withdrawals (..)
     , serialiseAccountAddress
@@ -190,6 +191,7 @@ transactionSections rules resolution entry tx =
             "reference inputs"
             (toList (body ^. referenceInputsTxBodyL))
         <> certificatesSection names (toList (body ^. certsTxBodyL))
+        <> withdrawalsSection names (body ^. withdrawalsTxBodyL)
         <> witnessScriptsSection names tx
         <> redeemersSection body (tx ^. witsTxL . rdmrsTxWitsL)
   where
@@ -412,6 +414,29 @@ credentialText names (keyKind, scriptKind) = \case
 -- | An amount of lovelace.
 lovelaceText :: Coin -> Text
 lovelaceText (Coin lovelace) = showT lovelace <> " lovelace"
+
+{- | The withdrawals of the body, each by its reward address, the label an
+overlay gives the stake credential of the address, and the lovelace taken.
+-}
+withdrawalsSection :: Names -> Withdrawals -> [Text]
+withdrawalsSection names (Withdrawals entries) =
+    case Map.toAscList entries of
+        [] -> ["  withdrawals: none"]
+        rows ->
+            ("  withdrawals: " <> count rows)
+                : [ "    "
+                    <> accountText account
+                    <> accountLabel account
+                    <> " "
+                    <> lovelaceText amount
+                  | (account, amount) <- rows
+                  ]
+  where
+    accountLabel (AccountAddress _ (AccountId credential)) =
+        strictLabelsText . Map.lookup (credentialKey credential) $ names
+    credentialKey = \case
+        KeyHashObj (KeyHash hash) -> ("StakeKey", hashToBytes hash)
+        ScriptHashObj (ScriptHash hash) -> ("StakeScript", hashToBytes hash)
 
 {- | The scripts of the witness set, each by hash, label and language, in
 the order of their hashes. The hash is the one the ledger computes for the
