@@ -770,5 +770,8 @@ viewSections =
     , "total collateral"
     , "collateral return"
     , "reference inputs"
+    , "certificates"
+    , "withdrawals"
+    , "witness scripts"
     , "redeemers"
     ]

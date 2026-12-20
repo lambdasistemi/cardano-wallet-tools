@@ -589,6 +589,9 @@ absence = describe "every section has a line when it is empty" $ do
         , "  collateral inputs: none"
         , "  total collateral: none"
         , "  collateral return: none"
+        , "  certificates: none"
+        , "  withdrawals: none"
+        , "  witness scripts: none"
         , "  redeemers: none"
         ]
 

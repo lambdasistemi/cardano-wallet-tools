@@ -254,13 +254,15 @@ witness file while `sign` is rolling back, the replacement may be removed,
 since the file is checked to be the one this command wrote just before it
 is removed and not at the instant of removal.
 
-The view is computed from the decoded bodies: for each transaction its
+The view is computed from the decoded bodies, and from the witness set for
+the witness scripts and the redeemers: for each transaction its
 identity, its fee, each output's address, lovelace and number of assets,
 its metadata, required signers, validity interval, inputs, collateral
-(inputs, total, return), reference inputs and redeemers, and its asset
-flow, with the names the rule set's overlay gives. A section with nothing
-in it says `none`, so its absence cannot be mistaken for an omission.
-Input, collateral, reference and return rows, and required signers, carry
+(inputs, total, return), reference inputs, certificates, withdrawals,
+witness scripts and redeemers, and its asset flow, with the names the
+rule set's overlay gives. A section with nothing in it says `none`,
+so its absence cannot be mistaken for an omission. Input, collateral,
+reference and return rows, and required signers, carry
 the label of the overlay entity that declares the payment credential (a
 key or a script, matched by kind and bytes, never by the name of a node);
 an input the bundle does not resolve says `unresolved`. The metadata is
@@ -304,6 +306,42 @@ followed by the line `datum does not match the blueprint of its script`.
 There is no line when an output has no datum, so a view of a bundle with no
 datum is unchanged. Names a blueprint gives go through the same filter as the
 rest of the view, and bytes are always hex.
+
+The scripts, certificates and withdrawals of a transaction are shown as
+carried. The reference scripts, certificates and withdrawals come from
+the body; the witness scripts come from the witness set, which the body
+does not commit to, so two bundles with the same body and the same
+identity can list different witness scripts. An output, or the collateral return, that carries a reference
+script gets a row under it, `reference script`, with the script's hash,
+its language (native, Plutus V1, V2 or V3) and its size in bytes, the
+size the ledger counts for the script. The `witness scripts` section
+lists each script of the witness set by hash and language, in the order
+of the hashes, the hash being the one the ledger computes for the script. The `certificates` section lists each certificate of the
+body in the order of the body, with its index (the one a redeemer's
+`certifying` points at), its kind (registration, deregistration,
+delegation, registration and delegation, DRep registration,
+deregistration and update, committee hot key authorization and cold key
+resignation, pool registration and retirement). A stake, DRep or
+committee credential is shown as `key` or `script` and its hash; a pool,
+in a registration, a retirement or a delegation, is shown by its hash
+alone, with no marker. Where the certificate carries one,
+the deposit or refund is shown in lovelace (a registration or
+deregistration that does not state it shows none), the delegation
+target is a pool, a DRep key or script, or `always abstain` or `always
+no confidence`, and a retirement shows its epoch. The `withdrawals`
+section lists each withdrawal with its reward address and its lovelace,
+in the order the ledger keeps them. A section with
+nothing in it is stated as `none`. A credential, a pool and a reward
+address carry the label of the overlay entity that declares the same
+bytes as the kind of that use (a stake, DRep or committee key or script,
+a pool), never one that declares them as another kind. A script hash
+carries the labels of every entity that declares the same bytes as any
+kind of script (payment, stake, DRep or committee script) or as a
+policy, since one script often serves several purposes: the names are
+listed once each, in alphabetical order, and an entity that declares the
+bytes as a key names no script. A label on these rows has its control
+and format characters replaced, the tab too. A pool registration shows the pool and
+not its pledge, cost, owners or reward address.
 
 `cwt create` makes a new key in a new vault and prints its enterprise
 address, `cwt address` prints it again for a network magic; the address

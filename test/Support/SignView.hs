@@ -580,7 +580,19 @@ bundleWithEffects effects txs =
 -- * Rule sets that name credentials
 
 -- | The kind of an identifier an overlay declares.
-data Kind = PaymentKey | PaymentScript
+data Kind
+    = PaymentKey
+    | PaymentScript
+    | StakeKey
+    | StakeScript
+    | PoolId
+    | DRepKey
+    | DRepScript
+    | CommitteeColdKey
+    | CommitteeColdScript
+    | CommitteeHotKey
+    | CommitteeHotScript
+    | Policy
     deriving stock (Eq, Show)
 
 -- | An entity of an overlay: its label, and the kind and bytes it declares.

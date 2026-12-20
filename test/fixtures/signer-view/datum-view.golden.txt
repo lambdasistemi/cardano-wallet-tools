@@ -21,6 +21,9 @@ transaction 1 of 1: a90f62a92fb7d9461397c18513e7fe6b921b8d816d44aa9a855e72956e79
   total collateral: none
   collateral return: none
   reference inputs: none
+  certificates: none
+  withdrawals: none
+  witness scripts: none
   redeemers: none
   fee	a90f62a92fb7d9461397c18513e7fe6b921b8d816d44aa9a855e72956e7914b9	-	ada	-	1000000	-	body
   input	a90f62a92fb7d9461397c18513e7fe6b921b8d816d44aa9a855e72956e7914b9	6666666666666666666666666666666666666666666666666666666666666635#0	-	-	<unresolved>	<unresolved>	unresolved
