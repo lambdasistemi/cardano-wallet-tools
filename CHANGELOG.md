@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.6.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.5.0...v0.6.0) (2026-12-20)
+
+
+### Features
+
+* pin cardano-ledger-rdf v0.6.0.0, which reads sh:targetClass and || ([15a53bb](https://github.com/lambdasistemi/cardano-wallet-tools/commit/15a53bba6b79d0485bd633d74ce37d05cd09bf1c))
+* rules may target classes and use || (cardano-ledger-rdf v0.6.0.0) ([f41b349](https://github.com/lambdasistemi/cardano-wallet-tools/commit/f41b3498067135b232abe75968a14815d18d04d9))
+* the signer view shows each output's datum ([dc41b28](https://github.com/lambdasistemi/cardano-wallet-tools/commit/dc41b28ff165f147a2de679dac9ed18ee93c314b))
+* the signer view shows each output's datum ([f9a6868](https://github.com/lambdasistemi/cardano-wallet-tools/commit/f9a68683f4619240d97e83e77e54261c7cea6ac1))
+
+
+### Bug Fixes
+
+* a datum line carries no tab, and each witness belongs to its own hash ([a18ceb2](https://github.com/lambdasistemi/cardano-wallet-tools/commit/a18ceb268ade203ffe19dc4982e5d4f8947925aa))
+
 ## [0.5.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.4.0...v0.5.0) (2026-12-20)
 
 
