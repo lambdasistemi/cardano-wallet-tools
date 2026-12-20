@@ -39,6 +39,8 @@ module Support.LocalOverlay
     , viewBeforePassphrase
     , cwtBinary
     , readsPassphraseAfter
+    , LastRow (..)
+    , normalisedRaw
 
       -- * What the program says
     , addOnlyRefusal
@@ -75,7 +77,7 @@ import Support.Wallet (Run)
 import System.Directory (findExecutable)
 import System.Environment (getEnvironment)
 import System.FilePath ((</>))
-import System.IO (hGetLine)
+import System.IO (hSetBinaryMode)
 import System.Posix.Files (createNamedPipe)
 import System.Posix.IO
     ( OpenMode (ReadWrite)
@@ -280,9 +282,17 @@ was run.
 -}
 normalised :: FilePath -> String -> String -> String
 normalised dir digest =
-    unlines' . map (replace digest "@SHA@" . replace dir "@DIR@") . lines
+    unlines' . lines . normalisedRaw dir digest
   where
     unlines' = foldr (\l acc -> l <> "\n" <> acc) ""
+
+{- | The same, with every byte kept: the end of the last line is as the
+program wrote it.
+-}
+normalisedRaw :: FilePath -> String -> String -> String
+normalisedRaw dir digest =
+    replace digest "@SHA@" . replace dir "@DIR@"
+  where
     replace needle with = go
       where
         n = length needle
@@ -328,7 +338,7 @@ viewBeforePassphrase
     -> FilePath
     -> [(String, String)]
     -> [String]
-    -> IO ([String], Bool)
+    -> IO (String, Bool)
 viewBeforePassphrase dir exe added args = do
     let fifo = dir </> "never-written"
     createNamedPipe fifo 0o600
@@ -349,12 +359,12 @@ viewBeforePassphrase dir exe added args = do
                 , std_out = NoStream
                 , std_err = CreatePipe
                 }
-    let readLines =
-            timeout 3_000_000 (try @IOException (hGetLine err)) >>= \case
-                Just (Right line) -> (line :) <$> readLines
-                Just (Left failure) -> failure `seq` pure []
-                Nothing -> pure []
-    printed <- readLines
+    hSetBinaryMode err True
+    let readBytes seen =
+            timeout 3_000_000 (try @IOException (BC.hGetSome err 4096)) >>= \case
+                Just (Right chunk) | not (BC.null chunk) -> readBytes (seen <> chunk)
+                _ -> pure seen
+    printed <- BC.unpack <$> readBytes ""
     waiting <- (== Nothing) <$> getProcessExitCode handle
     terminateProcess handle
     _ <- waitForProcess handle
@@ -369,18 +379,31 @@ cwtBinary = do
 
 {- | A stand-in for a program that prints the lines of a file to standard
 error, all but the last one, then waits for the passphrase descriptor, then
-prints the last one: the program the view-order check must refuse. With
-@early@ it prints every line before it waits, the program the check must
-accept. Run it as @sh@ with the path it returns and the file.
+prints the last one: the program the view-order check must refuse. The
+last row may also come before the wait but without its newline, which the
+check must refuse too; or whole, which it must accept. Run it as @sh@ with
+the path it returns and the file.
 -}
-readsPassphraseAfter :: FilePath -> Bool -> IO FilePath
-readsPassphraseAfter dir early = do
-    let script = dir </> (if early then "reads-after.sh" else "reads-late.sh")
+readsPassphraseAfter :: FilePath -> LastRow -> IO FilePath
+readsPassphraseAfter dir lastRow = do
+    let script = dir </> (show lastRow <> ".sh")
+        lastLine = "tail -n 1 \"$1\" >&2"
     writeFile script . unlines $
         [ "n=$(wc -l < \"$1\")"
         , "head -n $((n - 1)) \"$1\" >&2"
         ]
-            <> ["tail -n 1 \"$1\" >&2" | early]
+            <> [lastLine | lastRow == Whole]
+            <> ["printf '%s' \"$(tail -n 1 \"$1\")\" >&2" | lastRow == Unterminated]
             <> ["read ignored <&3"]
-            <> ["tail -n 1 \"$1\" >&2" | not early]
+            <> [lastLine | lastRow == Late]
     pure script
+
+-- | When the stand-in prints the last row of the file.
+data LastRow
+    = -- | before it reads the passphrase descriptor, with its newline
+      Whole
+    | -- | before it reads the passphrase descriptor, without its newline
+      Unterminated
+    | -- | after it reads the passphrase descriptor
+      Late
+    deriving stock (Eq, Show)

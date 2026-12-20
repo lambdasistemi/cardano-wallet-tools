@@ -227,30 +227,37 @@ shown =
                         )
                 waiting `shouldBe` True
                 expected <- wholeView
-                normalised dir digest (unlines printed)
+                normalisedRaw dir digest printed
                     `shouldBe` expected
+        forM_
+            [ ("after it reads the passphrase", Late)
+            , ("without its newline before it reads the passphrase", Unterminated)
+            ]
+            $ \(when_, lastRow) ->
+                it
+                    ( "the order check refuses a program that prints the last row of the view "
+                        <> when_
+                    )
+                    $ withStage [paysPayer]
+                    $ \dir -> do
+                        expected <- wholeView
+                        file <- stagedView dir expected
+                        script <- readsPassphraseAfter dir lastRow
+                        (printed, waiting) <-
+                            viewBeforePassphrase dir "sh" [] [script, file]
+                        waiting `shouldBe` True
+                        printed `shouldNotBe` expected
         it
-            "the order check refuses a program that prints the last row of the view after it reads the passphrase"
+            "the order check accepts a program that prints the whole view, newline included, before it reads the passphrase"
             $ withStage [paysPayer]
             $ \dir -> do
                 expected <- wholeView
                 file <- stagedView dir expected
-                script <- readsPassphraseAfter dir False
+                script <- readsPassphraseAfter dir Whole
                 (printed, waiting) <-
                     viewBeforePassphrase dir "sh" [] [script, file]
                 waiting `shouldBe` True
-                unlines printed `shouldNotBe` expected
-        it
-            "the order check accepts a program that prints the whole view before it reads the passphrase"
-            $ withStage [paysPayer]
-            $ \dir -> do
-                expected <- wholeView
-                file <- stagedView dir expected
-                script <- readsPassphraseAfter dir True
-                (printed, waiting) <-
-                    viewBeforePassphrase dir "sh" [] [script, file]
-                waiting `shouldBe` True
-                unlines printed `shouldBe` expected
+                printed `shouldBe` expected
         it
             "the view with the option is the committed golden, every local name marked"
             $ withStage [paysPayer]
