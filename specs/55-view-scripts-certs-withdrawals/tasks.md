@@ -2,11 +2,11 @@
 
 ## Slice view-scripts-certs-withdrawals
 
-- [ ] reference-script-shown
-- [ ] witness-scripts-shown
-- [ ] certificates-shown
-- [ ] withdrawals-shown
-- [ ] foreign-script-visible
-- [ ] existing-lines-unchanged
-- [ ] terminal-safe
-- [ ] docs
+- [x] reference-script-shown
+- [x] witness-scripts-shown
+- [x] certificates-shown
+- [x] withdrawals-shown
+- [x] foreign-script-visible
+- [x] existing-lines-unchanged
+- [x] terminal-safe
+- [x] docs
