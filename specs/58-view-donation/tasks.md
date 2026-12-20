@@ -2,9 +2,10 @@
 
 ## Slice view-donation
 
-- [ ] pin-is-v0.6.1.0
-- [ ] donation-line
-- [ ] no-donation-no-line
-- [ ] counted-in-own-flow
-- [ ] donation-copy-differs
-- [ ] docs
+- [x] pin-is-v0.6.1.1
+- [x] donation-line
+- [x] no-donation-no-line
+- [x] counted-in-own-flow
+- [x] donation-copy-differs
+- [x] mismatched-datum-flow-shown
+- [x] docs
