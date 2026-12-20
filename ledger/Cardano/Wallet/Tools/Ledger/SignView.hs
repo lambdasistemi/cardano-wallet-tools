@@ -1,3 +1,5 @@
+{-# LANGUAGE PatternSynonyms #-}
+
 {- |
 Module      : Cardano.Wallet.Tools.Ledger.SignView
 Description : The sections of a transaction a signer reads before signing
@@ -41,6 +43,7 @@ import Cardano.Ledger.Api.Tx.AuxData
 import Cardano.Ledger.Api.Tx.Body
     ( ValidityInterval (..)
     , auxDataHashTxBodyL
+    , certsTxBodyL
     , collateralInputsTxBodyL
     , collateralReturnTxBodyL
     , inputsTxBodyL
@@ -50,6 +53,10 @@ import Cardano.Ledger.Api.Tx.Body
     , totalCollateralTxBodyL
     , vldtTxBodyL
     , withdrawalsTxBodyL
+    )
+import Cardano.Ledger.Api.Tx.Cert
+    ( pattern RegPoolTxCert
+    , pattern RetirePoolTxCert
     )
 import Cardano.Ledger.Api.Tx.Out
     ( TxOut
@@ -65,7 +72,8 @@ import Cardano.Ledger.Api.Tx.Wits
     , unRedeemers
     )
 import Cardano.Ledger.BaseTypes
-    ( Network (..)
+    ( EpochNo (..)
+    , Network (..)
     , SlotNo (..)
     , StrictMaybe (..)
     , TxIx (..)
@@ -78,9 +86,16 @@ import Cardano.Ledger.Conway.Scripts
     , ConwayPlutusPurpose (..)
     , PlutusScript (..)
     )
+import Cardano.Ledger.Conway.TxCert
+    ( ConwayDelegCert (..)
+    , ConwayGovCert (..)
+    , ConwayTxCert (..)
+    , Delegatee (..)
+    )
 import Cardano.Ledger.Core
     ( Script
     , TxBody
+    , TxCert
     , TxLevel (TopTx)
     , eraProtVerHigh
     , hashScript
@@ -88,6 +103,7 @@ import Cardano.Ledger.Core
     , originalBytesSize
     )
 import Cardano.Ledger.Credential (Credential (..))
+import Cardano.Ledger.DRep (DRep (..))
 import Cardano.Ledger.Hashes
     ( ScriptHash (..)
     , extractHash
@@ -101,6 +117,7 @@ import Cardano.Ledger.Mary.Value
     )
 import Cardano.Ledger.Plutus.Data (Data)
 import Cardano.Ledger.Plutus.ExUnits (ExUnits (..))
+import Cardano.Ledger.State (StakePoolParams (..))
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Cardano.Tx.RuleSet (PackageOverlay (..), RuleSetPackage (..))
 import Cardano.Tx.Shacl
@@ -172,6 +189,7 @@ transactionSections rules resolution entry tx =
         <> referencesSection
             "reference inputs"
             (toList (body ^. referenceInputsTxBodyL))
+        <> certificatesSection names (toList (body ^. certsTxBodyL))
         <> witnessScriptsSection names tx
         <> redeemersSection body (tx ^. witsTxL . rdmrsTxWitsL)
   where
@@ -243,7 +261,7 @@ referenceScriptLines names out = case out ^. referenceScriptTxOutL of
 scriptText :: Names -> Script ConwayEra -> Text
 scriptText names script =
     hexBytes bytes
-        <> labelsText (scriptLabels names bytes)
+        <> strictLabelsText (scriptLabels names bytes)
         <> " "
         <> languageText script
   where
@@ -284,6 +302,116 @@ scriptLabels names bytes =
         , "CommitteeHotScript"
         , "Policy"
         ]
+
+{- | The certificates of the body, in the order of the body, each with its
+index (the one a redeemer's @certifying@ points at), its kind, the credential
+or pool it is about with the label an overlay gives it, and the deposit,
+refund, pool or DRep it carries.
+-}
+certificatesSection :: Names -> [TxCert ConwayEra] -> [Text]
+certificatesSection names = \case
+    [] -> ["  certificates: none"]
+    certs ->
+        ("  certificates: " <> count certs)
+            : [ "    " <> showT ix <> ": " <> certificateText names cert
+              | (ix, cert) <- zip [0 :: Int ..] certs
+              ]
+
+certificateText :: Names -> TxCert ConwayEra -> Text
+certificateText names = \case
+    -- a pool certificate is a registration or a retirement; the ledger's
+    -- type for it is not exported to this package, so the two are matched
+    -- by their synonyms and the last alternative of the constructor is
+    -- the one nothing reaches
+    RegPoolTxCert params ->
+        "pool registration " <> poolText (sppId params)
+    RetirePoolTxCert pool (EpochNo epoch) ->
+        "pool retirement " <> poolText pool <> ", epoch " <> showT epoch
+    ConwayTxCertPool _ -> "pool certificate"
+    ConwayTxCertDeleg cert -> case cert of
+        ConwayRegCert credential deposit ->
+            "registration "
+                <> staking credential
+                <> foldMap (", deposit " <>) (lovelaceText <$> strictMaybe deposit)
+        ConwayUnRegCert credential refund ->
+            "deregistration "
+                <> staking credential
+                <> foldMap (", refund " <>) (lovelaceText <$> strictMaybe refund)
+        ConwayDelegCert credential delegatee ->
+            "delegation "
+                <> staking credential
+                <> ", "
+                <> delegateeText delegatee
+        ConwayRegDelegCert credential delegatee deposit ->
+            "registration and delegation "
+                <> staking credential
+                <> ", deposit "
+                <> lovelaceText deposit
+                <> ", "
+                <> delegateeText delegatee
+    ConwayTxCertGov cert -> case cert of
+        ConwayRegDRep credential deposit _ ->
+            "DRep registration "
+                <> credentialText names drepKinds credential
+                <> ", deposit "
+                <> lovelaceText deposit
+        ConwayUnRegDRep credential refund ->
+            "DRep deregistration "
+                <> credentialText names drepKinds credential
+                <> ", refund "
+                <> lovelaceText refund
+        ConwayUpdateDRep credential _ ->
+            "DRep update " <> credentialText names drepKinds credential
+        ConwayAuthCommitteeHotKey cold hot ->
+            "committee hot key authorization cold "
+                <> credentialText names coldKinds cold
+                <> ", hot "
+                <> credentialText names hotKinds hot
+        ConwayResignCommitteeColdKey cold _ ->
+            "committee cold key resignation "
+                <> credentialText names coldKinds cold
+  where
+    staking = credentialText names ("StakeKey", "StakeScript")
+    drepKinds = ("DRepKey", "DRepScript")
+    coldKinds = ("CommitteeColdKey", "CommitteeColdScript")
+    hotKinds = ("CommitteeHotKey", "CommitteeHotScript")
+    strictMaybe = \case
+        SNothing -> Nothing
+        SJust x -> Just x
+    poolText (KeyHash hash) =
+        let bytes = hashToBytes hash
+        in  hexBytes bytes
+                <> strictLabelsText (Map.lookup ("PoolId", bytes) names)
+    delegateeText = \case
+        DelegStake pool -> "to pool " <> poolText pool
+        DelegVote drep -> "to DRep " <> drepText drep
+        DelegStakeVote pool drep ->
+            "to pool " <> poolText pool <> ", to DRep " <> drepText drep
+    drepText = \case
+        DRepKeyHash hash ->
+            credentialText names drepKinds (KeyHashObj hash)
+        DRepScriptHash hash ->
+            credentialText names drepKinds (ScriptHashObj hash)
+        DRepAlwaysAbstain -> "always abstain"
+        DRepAlwaysNoConfidence -> "always no confidence"
+
+{- | A credential as @key@ or @script@ and its hash, with the label of an
+entity that declares the bytes under the kind of that use.
+-}
+credentialText :: Names -> (Text, Text) -> Credential r -> Text
+credentialText names (keyKind, scriptKind) = \case
+    KeyHashObj (KeyHash hash) -> spelled "key " keyKind (hashToBytes hash)
+    ScriptHashObj (ScriptHash hash) ->
+        spelled "script " scriptKind (hashToBytes hash)
+  where
+    spelled word kind bytes =
+        word
+            <> hexBytes bytes
+            <> strictLabelsText (Map.lookup (kind, bytes) names)
+
+-- | An amount of lovelace.
+lovelaceText :: Coin -> Text
+lovelaceText (Coin lovelace) = showT lovelace <> " lovelace"
 
 {- | The scripts of the witness set, each by hash, label and language, in
 the order of their hashes. The hash is the one the ledger computes for the
@@ -517,9 +645,20 @@ keyLabelText names bytes =
     labelsText (Map.lookup ("PaymentKey", bytes) names)
 
 labelsText :: Maybe [Text] -> Text
-labelsText = \case
+labelsText = labelsTextWith visible
+
+{- | The labels of a new row: control and format characters are replaced,
+the tab too, which the filter of the older rows keeps.
+-}
+strictLabelsText :: Maybe [Text] -> Text
+strictLabelsText = labelsTextWith (T.map noTab . visible)
+  where
+    noTab c = if c == '\t' then ' ' else c
+
+labelsTextWith :: (Text -> Text) -> Maybe [Text] -> Text
+labelsTextWith filtered = \case
     Just labels@(_ : _) ->
-        " (" <> T.intercalate ", " (map visible labels) <> ")"
+        " (" <> T.intercalate ", " (map filtered labels) <> ")"
     _ -> ""
 
 -- | The label an address's payment credential has in the overlay, in parentheses.
