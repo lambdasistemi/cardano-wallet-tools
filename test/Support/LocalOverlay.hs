@@ -37,6 +37,8 @@ module Support.LocalOverlay
     , golden
     , overlayCommand
     , viewBeforePassphrase
+    , cwtBinary
+    , readsPassphraseAfter
 
       -- * What the program says
     , addOnlyRefusal
@@ -322,14 +324,17 @@ for the passphrase. Every line in the first part was printed before the
 passphrase was asked for, because the program could not go past it.
 -}
 viewBeforePassphrase
-    :: FilePath -> [(String, String)] -> [String] -> IO ([String], Bool)
-viewBeforePassphrase dir added args = do
+    :: FilePath
+    -> FilePath
+    -> [(String, String)]
+    -> [String]
+    -> IO ([String], Bool)
+viewBeforePassphrase dir exe added args = do
     let fifo = dir </> "never-written"
     createNamedPipe fifo 0o600
     -- held open for reading and writing, so that opening it for reading
     -- does not wait and reading from it never ends
     held <- openFd fifo ReadWrite defaultFileFlags
-    Just exe <- findExecutable "cwt"
     inherited <- getEnvironment
     (_, _, Just err, handle) <-
         createProcess
@@ -355,3 +360,27 @@ viewBeforePassphrase dir added args = do
     _ <- waitForProcess handle
     closeFd held
     pure (printed, waiting)
+
+-- | The @cwt@ the tests run, as the path the shell finds.
+cwtBinary :: IO FilePath
+cwtBinary = do
+    found <- findExecutable "cwt"
+    maybe (fail "cwt is not on the path") pure found
+
+{- | A stand-in for a program that prints the lines of a file to standard
+error, all but the last one, then waits for the passphrase descriptor, then
+prints the last one: the program the view-order check must refuse. With
+@early@ it prints every line before it waits, the program the check must
+accept. Run it as @sh@ with the path it returns and the file.
+-}
+readsPassphraseAfter :: FilePath -> Bool -> IO FilePath
+readsPassphraseAfter dir early = do
+    let script = dir </> (if early then "reads-after.sh" else "reads-late.sh")
+    writeFile script . unlines $
+        [ "n=$(wc -l < \"$1\")"
+        , "head -n $((n - 1)) \"$1\" >&2"
+        ]
+            <> ["tail -n 1 \"$1\" >&2" | early]
+            <> ["read ignored <&3"]
+            <> ["tail -n 1 \"$1\" >&2" | not early]
+    pure script

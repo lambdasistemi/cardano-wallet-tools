@@ -209,27 +209,48 @@ shown =
                 errLines run
                     `shouldSatisfy` (\ls -> length (filter ("local overlay: " `isPrefixOf`) ls) == 1)
         it
-            "is printed before any passphrase: with a passphrase that is never given, the whole view is out and the program waits"
+            "is printed before any passphrase: with a passphrase that is never given, the whole view is out, byte for byte, and the program waits"
             $ withStage [paysPayer]
             $ \dir -> do
                 rules <- inertPackage dir
                 local <- writeLocal dir "local.ttl" honest
                 digest <- sha256Hex <$> BS.readFile local
+                exe <- cwtBinary
                 (printed, waiting) <-
                     viewBeforePassphrase
                         dir
+                        exe
                         [("CWT_RULES", rules)]
                         ( ["sign", dir </> "bundle.json"]
                             <> vaultArgs dir
                             <> localArg local
                         )
                 waiting `shouldBe` True
-                printed
-                    `shouldSatisfy` elem ("local overlay: " <> local <> " sha256:" <> digest)
-                printed
-                    `shouldSatisfy` elem ("transaction 1 of 1: " <> hexOf (identityOf paysPayer))
-                printed `shouldSatisfy` any ("  output\t" `isPrefixOf`)
-                printed `shouldNotSatisfy` any (": signing with" `isInfixOf`)
+                expected <- wholeView
+                normalised dir digest (unlines printed)
+                    `shouldBe` expected
+        it
+            "the order check refuses a program that prints the last row of the view after it reads the passphrase"
+            $ withStage [paysPayer]
+            $ \dir -> do
+                expected <- wholeView
+                file <- stagedView dir expected
+                script <- readsPassphraseAfter dir False
+                (printed, waiting) <-
+                    viewBeforePassphrase dir "sh" [] [script, file]
+                waiting `shouldBe` True
+                unlines printed `shouldNotBe` expected
+        it
+            "the order check accepts a program that prints the whole view before it reads the passphrase"
+            $ withStage [paysPayer]
+            $ \dir -> do
+                expected <- wholeView
+                file <- stagedView dir expected
+                script <- readsPassphraseAfter dir True
+                (printed, waiting) <-
+                    viewBeforePassphrase dir "sh" [] [script, file]
+                waiting `shouldBe` True
+                unlines printed `shouldBe` expected
         it
             "the view with the option is the committed golden, every local name marked"
             $ withStage [paysPayer]
@@ -572,3 +593,20 @@ sameNames =
                             `shouldBe` ["PaymentKey"]
                     length written `shouldBe` length payerEntities
                     writtenPredicates `shouldBe` registryPredicates
+
+{- | The whole view of the paying transaction, as the golden has it, without
+the line that says which key signs: that line comes after the passphrase.
+-}
+wholeView :: IO String
+wholeView =
+    unlines
+        . filter (not . ("cwt: signing with" `isPrefixOf`))
+        . lines
+        <$> golden "view-with-local.golden.txt"
+
+-- | A file the stand-in programs print the lines of.
+stagedView :: FilePath -> String -> IO FilePath
+stagedView dir view = do
+    let file = dir </> "view.txt"
+    writeFile file view
+    pure file
