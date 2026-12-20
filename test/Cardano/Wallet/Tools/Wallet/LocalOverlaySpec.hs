@@ -89,7 +89,7 @@ identityUnchanged =
                             , "  cardano:hasIdentifier _:other ."
                             , "_:other a cardano:Identifier ;"
                             , "  cardano:leafType \"PaymentScript\" ;"
-                            , "  cardano:bytesHex \"0909090909090909090909090909090909090909090909090909090909\" ."
+                            , "  cardano:bytesHex \"" <> concat (replicate 28 "09") <> "\" ."
                             ]
                 runs <-
                     sequence

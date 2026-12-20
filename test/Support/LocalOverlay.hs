@@ -63,7 +63,6 @@ import Support.Offline (cwtOn)
 import Support.RuleRuns (signWith, vaultArgs)
 import Support.Rules
     ( RuleSpec (..)
-    , fixtures
     , inertRule
     , noRules
     , writeRuleSet
