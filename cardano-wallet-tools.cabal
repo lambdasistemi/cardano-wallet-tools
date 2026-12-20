@@ -263,6 +263,7 @@ test-suite spec
     Cardano.Wallet.Tools.Ledger.EnvelopeSpec
     Cardano.Wallet.Tools.Ledger.PaymentSpec
     Cardano.Wallet.Tools.Ledger.SignViewDatumSpec
+    Cardano.Wallet.Tools.Ledger.SignViewDonationSpec
     Cardano.Wallet.Tools.Ledger.SignViewScriptsSpec
     Cardano.Wallet.Tools.Ledger.SignViewSpec
     Cardano.Wallet.Tools.Ledger.SubmitSpec
@@ -288,6 +289,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.DocsSpec
     Cardano.Wallet.Tools.Wallet.EvidenceSpec
     Cardano.Wallet.Tools.Wallet.HelpSpec
+    Cardano.Wallet.Tools.Wallet.LedgerPinSpec
     Cardano.Wallet.Tools.Wallet.MountSpec
     Cardano.Wallet.Tools.Wallet.NamesSpec
     Cardano.Wallet.Tools.Wallet.NetworkSettingSpec

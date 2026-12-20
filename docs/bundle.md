@@ -256,7 +256,8 @@ is removed and not at the instant of removal.
 
 The view is computed from the decoded bodies, and from the witness set for
 the witness scripts and the redeemers: for each transaction its
-identity, its fee, each output's address, lovelace and number of assets,
+identity, its fee and treasury donation, each output's address, lovelace
+and number of assets,
 its metadata, required signers, validity interval, inputs, collateral
 (inputs, total, return), reference inputs, certificates, withdrawals,
 witness scripts and redeemers, and its asset flow, with the names the
@@ -288,6 +289,19 @@ bundle are not shown: they are the builder's claims, and nothing checks
 them. The body is signed as the bundle holds it, so a transaction whose
 body is encoded with indefinite-length items is signed over the hash the
 ledger computes for it, not over a re-encoding.
+
+A transaction with a treasury donation (body field 22) shows one line
+`donation N lovelace` right after the fee line, and its asset flow has a
+`donation` row right after the `fee` row, with the same columns; a
+transaction without a donation shows neither. The donation is no output:
+it leaves the transaction like the fee, and the view shows it beside the
+fee. The view does not add up a balance of the transaction: withdrawals
+add to the value side, and the deposits and refunds of certificates move
+it too. A withdrawal is shown in the withdrawals section and as a
+`withdrawal` row of the asset flow; the deposit or refund of a
+certificate is shown in the certificates section and is not a row of the
+asset flow. A bundle and a copy that differ only by a larger
+donation do not have the same view.
 
 Under each output of the transaction, and under the collateral return, the
 view says what the output's datum is, one line for each part, indented

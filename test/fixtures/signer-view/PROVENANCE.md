@@ -79,3 +79,24 @@ by hash that they do not, and a key output with no datum. The datum lines
 were written by hand from the datums' values and the ledger's datum hashes
 before the view printed them; the other lines are what the view printed
 at the base commit.
+
+## The pin of cardano-ledger-rdf (`LedgerPinSpec`)
+
+`cabal.project` pins the library at the commit of its tag `v0.6.2.0`:
+`cdd5808da2af25b20fb96d69fdf3a06cc5246955`, from
+`git rev-parse 'v0.6.2.0^{commit}'` in the library's repository, and
+`git ls-remote` of its origin names the same commit for `v0.6.2.0^{}`. The
+`--sha256` is the base32 hash `nix-prefetch-git` gives for that commit; the
+same command gives `195qkrflbg47q54fpyaxgbjqqa57vxsp0rv8gycn6pwr4zhmj0ac` for
+the pin of v0.6.0.0, the value the file held before, so the method is the one
+the file uses.
+
+## The donation specs (`SignViewDonationSpec`)
+
+No file is recorded: every transaction is built in the spec with the ledger.
+The refutation of a suspension in `donation-copy-differs` has the shape of the
+one cardano-keri builds (`offchain/e2e/E2E/Registry/Suspension.hs`,
+`expectRefuted`: the checkpoint spent is conserved between the successor, the
+refuter and the treasury donation). It is not a recorded bundle, because
+cardano-keri builds that transaction on a development network when its spec
+runs and records none. The donations, 13.2 and 23.2 ada, are the issue's.
