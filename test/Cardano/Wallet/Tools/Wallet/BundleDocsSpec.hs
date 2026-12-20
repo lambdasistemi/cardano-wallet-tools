@@ -67,7 +67,8 @@ spec = do
             [ "`donation N lovelace`"
             , "right after the fee line"
             , "treasury donation"
-            , "counted with the fee"
+            , "leaves the transaction like the fee"
+            , "does not add up a balance"
             ]
 
     describe "docs/bundle.md names the constructs a rule may use" $ do

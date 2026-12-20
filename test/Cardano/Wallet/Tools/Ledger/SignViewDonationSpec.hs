@@ -144,7 +144,9 @@ noDonationNoLine = describe
 
 {- | What a transaction leaves of the signer's funds, as the rows print
 it. The producer holds what the target spends: the outputs, the fee and
-the donation.
+the donation. The target has no withdrawal and no certificate, which
+also move value, so the balance holds here and is not claimed anywhere
+else.
 -}
 leavingWorld :: Integer -> Integer -> Integer -> ([String], ConwayTx)
 leavingWorld paid fee donated = (blockOf (bundleView Nothing bundle), target)

@@ -293,11 +293,13 @@ ledger computes for it, not over a re-encoding.
 A transaction with a treasury donation (body field 22) shows one line
 `donation N lovelace` right after the fee line, and its asset flow has a
 `donation` row right after the `fee` row, with the same columns; a
-transaction without a donation shows neither. The donation leaves the
-signer's funds as the fee does and is counted with the fee: the lovelace
-of the inputs less that of the outputs is the fee plus the donation. A
-bundle and a copy that differ only by a larger donation therefore do not
-have the same view.
+transaction without a donation shows neither. The donation is no output:
+it leaves the transaction like the fee, and the view shows it beside the
+fee. The view does not add up a balance of the transaction: withdrawals
+add to the value side, and the deposits and refunds of certificates move
+it too; the view shows them in their own sections, and they are not rows
+of the asset flow. A bundle and a copy that differ only by a larger
+donation do not have the same view.
 
 Under each output of the transaction, and under the collateral return, the
 view says what the output's datum is, one line for each part, indented
