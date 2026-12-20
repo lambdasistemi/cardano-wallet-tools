@@ -57,3 +57,22 @@ and its manifest. The examples are built with the ledger: a producer paying
 100 ada to one key and 50 ada to another, and a transaction spending both
 with a fee of 1 ada, paying 99, 49 and 1 ada (satisfying) or 99, 20 and 30
 ada (violating) to the two keys and a third.
+
+From cardano-keri at commit `c5db90256bb29337f45fd88be4e6ac319ac539de`
+(the last commit that touched `rules/nothing-but-payments.shacl.ttl`; the
+repository head was `58f1c63e33ed2fc421993a6e096b10604d966b4b`):
+
+- `packages/target-class-and-or/rules/nothing-but-payments.shacl.ttl` is the
+  smallest part of `rules/nothing-but-payments.shacl.ttl` that shows both
+  constructs: the shape that targets the class `cardano:Transaction` with
+  `sh:targetClass`, and the one constraint that joins the labels of the
+  overlay with `||` in a `FILTER`. The five overlay checks, the payer
+  address constraint and the comments of the original are left out.
+
+Written for this repository: the manifest and overlay of
+`packages/target-class-and-or` (a payer key and an application script), and
+its examples, which are the examples of other packages: `violating.hex` is
+`packages/payment-minimum/examples/violating.hex` (an output of 5 ada at the
+fixed key, which the overlay does not name) and `satisfying.hex` is
+`packages/frozen-destination/examples/violating.hex` (an output at the script
+the overlay names as the application).
