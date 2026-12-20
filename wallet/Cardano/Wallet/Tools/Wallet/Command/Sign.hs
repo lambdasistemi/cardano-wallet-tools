@@ -17,6 +17,7 @@ module Cardano.Wallet.Tools.Wallet.Command.Sign
     , runSign
     ) where
 
+import Cardano.Wallet.Tools.Ledger.Address (keyHashOfVerificationKey)
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , BundleTransaction (..)
@@ -32,6 +33,7 @@ import Cardano.Wallet.Tools.Ledger.Envelope
 import Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( joinedLocal
     , markedLocal
+    , refuseForeignPayers
     , refuseRedefinitions
     )
 import Cardano.Wallet.Tools.Ledger.Rules
@@ -44,7 +46,10 @@ import Cardano.Wallet.Tools.Ledger.SignBundle
     , renderSignRefusal
     , signerView
     )
-import Cardano.Wallet.Tools.Vault.Payload (signerFromKey)
+import Cardano.Wallet.Tools.Vault.Payload
+    ( signerFromKey
+    , verificationKey
+    )
 import Cardano.Wallet.Tools.Wallet.Passphrase (variableRefusal)
 import Cardano.Wallet.Tools.Wallet.RulePackage (loadLocal, loadRules)
 import Cardano.Wallet.Tools.Wallet.Settings
@@ -179,6 +184,12 @@ runSign label variables options = runExceptT $ do
         signerView shown local bundle
             <> concatMap renderTransactionReport reports
     (key, used) <- ExceptT (openSigner resolved)
+    forM_ local $ \overlay ->
+        except $
+            maybe
+                (Left "the signing key is not an Ed25519 key")
+                (\hash -> refuseForeignPayers [hash] overlay)
+                (keyHashOfVerificationKey (verificationKey key))
     liftIO
         (hPutStrLn stderr (label <> ": signing with " <> describeSigner used))
     witnesses <-

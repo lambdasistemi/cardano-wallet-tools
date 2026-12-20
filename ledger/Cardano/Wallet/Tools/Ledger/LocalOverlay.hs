@@ -12,13 +12,18 @@ view as local. It does not change the package: the identity the loader
 computed stays the identity of the package.
 
 The overlay adds only: a statement about a term the package defines is
-refused.
+refused. And every payment key it declares must be a key the command
+signs with, so the signer cannot let another address stand for their own.
 -}
 module Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( -- * Reading one
       LocalOverlay
     , loadLocalOverlay
     , refuseRedefinitions
+
+      -- * The keys it declares
+    , declaredPaymentKeys
+    , refuseForeignPayers
 
       -- * What the signer reads
     , localLine
@@ -58,7 +63,7 @@ import Data.ByteString.Base16 qualified as B16
 import Data.List (nub, sort)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (mapMaybe)
+import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -334,3 +339,51 @@ entityDeclarations statements =
     objects s p =
         [o | Triple s' p' o <- statements, s' == s, p' == Iri p]
     plain = T.filter (\c -> c /= '"' && c /= '\\') . visible
+
+-- * The keys it declares
+
+{- | Every payment key the overlay declares, as its key hash and the labels
+of the entities that carry it.
+-}
+declaredPaymentKeys :: LocalOverlay -> [(ByteString, [Text])]
+declaredPaymentKeys overlay =
+    [ (bytes, labels)
+    | hex <- nub (mapMaybe keyOf (localStatements overlay))
+    , Right bytes <- [B16.decode (TE.encodeUtf8 hex)]
+    , let labels =
+            sort . nub $
+                [ literalLexical label
+                | Triple entity p (Iri node) <- localStatements overlay
+                , p == Iri (cardano "hasIdentifier")
+                , node == "urn:cardano:id:PaymentKey:" <> hex
+                , Triple s q (Lit label) <- localStatements overlay
+                , s == entity
+                , q == Iri rdfsLabel
+                ]
+    ]
+  where
+    keyOf (Triple (Iri iri) _ _) = T.stripPrefix "urn:cardano:id:PaymentKey:" iri
+    keyOf _ = Nothing
+
+{- | A payment key the overlay declares that the command does not sign with
+is refused, naming the declaration. The key hashes are those of the keys
+the command signs with.
+-}
+refuseForeignPayers :: [ByteString] -> LocalOverlay -> Either Text ()
+refuseForeignPayers signing overlay =
+    case listToMaybe
+        [ declared
+        | declared@(hash, _) <- declaredPaymentKeys overlay
+        , hash `notElem` signing
+        ] of
+        Nothing -> Right ()
+        Just (hash, labels) ->
+            Left . refused (localFile overlay) $
+                "the payment key "
+                    <> TE.decodeUtf8 (B16.encode hash)
+                    <> foldMap
+                        (\l -> " (" <> T.intercalate ", " (map visible l) <> ")")
+                        (nonEmptyLabels labels)
+                    <> " is not the key hash of a key this command signs with"
+  where
+    nonEmptyLabels labels = if null labels then Nothing else Just labels
