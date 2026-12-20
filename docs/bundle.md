@@ -297,8 +297,10 @@ transaction without a donation shows neither. The donation is no output:
 it leaves the transaction like the fee, and the view shows it beside the
 fee. The view does not add up a balance of the transaction: withdrawals
 add to the value side, and the deposits and refunds of certificates move
-it too; the view shows them in their own sections, and they are not rows
-of the asset flow. A bundle and a copy that differ only by a larger
+it too. A withdrawal is shown in the withdrawals section and as a
+`withdrawal` row of the asset flow; the deposit or refund of a
+certificate is shown in the certificates section and is not a row of the
+asset flow. A bundle and a copy that differ only by a larger
 donation do not have the same view.
 
 Under each output of the transaction, and under the collateral return, the
