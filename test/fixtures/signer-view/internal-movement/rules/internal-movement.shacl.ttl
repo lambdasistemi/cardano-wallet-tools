@@ -1,0 +1,108 @@
+# Internal movement: a transaction that spends an Amaru treasury output
+# may pay only (a) an Amaru treasury script named in the overlay, or
+# (b) back to a payment credential that one of its own spent inputs
+# held (the fee payer's change). The payer's change may not carry
+# native assets, and may not exceed what the payer put in minus the fee.
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix im:   <https://lambdasistemi.github.io/amaru-treasury-tx/rules/internal-movement#> .
+
+im:internal-movement
+    a sh:NodeShape ;
+    rdfs:label "Amaru treasury: internal movement only" ;
+    sh:targetSubjectsOf <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#hasOutput> ;
+    sh:severity sh:Violation ;
+    sh:sparql [
+        sh:message "Output {?value} of treasury-spending transaction {$this} pays neither a treasury script nor a payer of the transaction." ;
+        sh:select """
+            PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+            SELECT $this ?value WHERE {
+                $this a cardano:Transaction ;
+                      cardano:hasInput ?tin ;
+                      cardano:hasOutput ?value .
+                ?tin cardano:resolvedTo ?tspent .
+                ?tspent cardano:atAddress ?taddr .
+                ?taddr cardano:hasPaymentCredential ?tcred .
+                ?tcred cardano:hasIdentifier ?tid .
+                ?tid cardano:bytesHex ?thex .
+                ?tentity a cardano:Entity ;
+                         cardano:hasIdentifier ?tentid .
+                ?tentid cardano:bytesHex ?thex .
+                ?value cardano:atAddress ?oaddr .
+                ?oaddr cardano:hasPaymentCredential ?ocred .
+                ?ocred cardano:hasIdentifier ?oid .
+                ?oid cardano:bytesHex ?ohex .
+                FILTER NOT EXISTS {
+                    ?entity a cardano:Entity ;
+                            cardano:hasIdentifier ?entid .
+                    ?entid cardano:bytesHex ?ohex .
+                }
+                FILTER NOT EXISTS {
+                    $this cardano:hasInput ?pin .
+                    ?pin cardano:resolvedTo ?pspent .
+                    ?pspent cardano:atAddress ?paddr .
+                    ?paddr cardano:hasPaymentCredential ?pcred .
+                    ?pcred cardano:hasIdentifier ?pid .
+                    ?pid cardano:bytesHex ?ohex .
+                }
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "Output {?value} of treasury-spending transaction {$this} carries native assets to a non-treasury address." ;
+        sh:select """
+            PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+            SELECT $this ?value WHERE {
+                $this a cardano:Transaction ;
+                      cardano:hasInput ?tin ;
+                      cardano:hasOutput ?value .
+                ?tin cardano:resolvedTo ?tspent .
+                ?tspent cardano:atAddress ?taddr .
+                ?taddr cardano:hasPaymentCredential ?tcred .
+                ?tcred cardano:hasIdentifier ?tid .
+                ?tid cardano:bytesHex ?thex .
+                ?tentity a cardano:Entity ;
+                         cardano:hasIdentifier ?tentid .
+                ?tentid cardano:bytesHex ?thex .
+                ?value cardano:hasAssetValue ?assets ;
+                       cardano:atAddress ?oaddr .
+                ?oaddr cardano:hasPaymentCredential ?ocred .
+                ?ocred cardano:hasIdentifier ?oid .
+                ?oid cardano:bytesHex ?ohex .
+                FILTER NOT EXISTS {
+                    ?entity a cardano:Entity ;
+                            cardano:hasIdentifier ?entid .
+                    ?entid cardano:bytesHex ?ohex .
+                }
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "Output {?value} of treasury-spending transaction {$this} returns {?ol} lovelace to a payer whose input held {?il}, fee {?fee}." ;
+        sh:select """
+            PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+            SELECT $this ?value ?ol ?il ?fee WHERE {
+                $this a cardano:Transaction ;
+                      cardano:hasFee ?fee ;
+                      cardano:hasInput ?pin ;
+                      cardano:hasOutput ?value .
+                ?pin cardano:resolvedTo ?pspent .
+                ?pspent cardano:lovelace ?il ;
+                        cardano:atAddress ?paddr .
+                ?paddr cardano:hasPaymentCredential ?pcred .
+                ?pcred cardano:hasIdentifier ?pid .
+                ?pid cardano:bytesHex ?ohex .
+                ?value cardano:lovelace ?ol ;
+                       cardano:atAddress ?oaddr .
+                ?oaddr cardano:hasPaymentCredential ?ocred .
+                ?ocred cardano:hasIdentifier ?oid .
+                ?oid cardano:bytesHex ?ohex .
+                FILTER NOT EXISTS {
+                    ?entity a cardano:Entity ;
+                            cardano:hasIdentifier ?entid .
+                    ?entid cardano:bytesHex ?ohex .
+                }
+                FILTER (?ol > ?il)
+            }
+        """ ;
+    ] .

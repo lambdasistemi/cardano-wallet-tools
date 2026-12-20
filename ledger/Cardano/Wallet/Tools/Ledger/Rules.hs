@@ -33,6 +33,7 @@ module Cardano.Wallet.Tools.Ledger.Rules
       -- * What the signer sees
     , assetFlowLines
     , byronInputLines
+    , visible
     ) where
 
 import Cardano.Crypto.Hash.Class (hashFromTextAsHex, hashToBytes)

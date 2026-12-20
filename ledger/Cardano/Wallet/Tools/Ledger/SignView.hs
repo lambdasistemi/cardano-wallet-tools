@@ -1,0 +1,550 @@
+{- |
+Module      : Cardano.Wallet.Tools.Ledger.SignView
+Description : The sections of a transaction a signer reads before signing
+Copyright   : (c) Paolo Veronelli, 2026
+License     : Apache-2.0
+
+The lines the signer's view writes for a transaction beyond its fee and
+payments: its metadata, its inputs, its collateral and its reference
+inputs. Every line is computed from the decoded transaction and from what
+the bundle's resolution holds of the outputs it references; nothing the
+bundle's writer says about its transactions is read.
+
+The metadata is shown as the transaction's only when the hash of the
+auxiliary data as carried equals the hash the body commits to. Every text
+that comes from the transaction, a rule set or an overlay goes through the
+terminal-safe filter of "Cardano.Wallet.Tools.Ledger.Rules".
+-}
+module Cardano.Wallet.Tools.Ledger.SignView
+    ( -- * The sections of one transaction
+      transactionSections
+
+      -- * Spelling shared with the payments
+    , addressSpelling
+    , assetsText
+    ) where
+
+import Cardano.Crypto.Hash (hashToBytes)
+import Cardano.Ledger.Address
+    ( AccountAddress (..)
+    , Addr (..)
+    , Withdrawals (..)
+    , serialiseAccountAddress
+    , serialiseAddr
+    )
+import Cardano.Ledger.Api.Tx (Tx, auxDataTxL, bodyTxL, witsTxL)
+import Cardano.Ledger.Api.Tx.AuxData
+    ( Metadatum (..)
+    , metadataTxAuxDataL
+    )
+import Cardano.Ledger.Api.Tx.Body
+    ( ValidityInterval (..)
+    , auxDataHashTxBodyL
+    , collateralInputsTxBodyL
+    , collateralReturnTxBodyL
+    , inputsTxBodyL
+    , mintTxBodyL
+    , referenceInputsTxBodyL
+    , reqSignerHashesTxBodyL
+    , totalCollateralTxBodyL
+    , vldtTxBodyL
+    , withdrawalsTxBodyL
+    )
+import Cardano.Ledger.Api.Tx.Out (TxOut, addrTxOutL, valueTxOutL)
+import Cardano.Ledger.Api.Tx.Wits
+    ( AsIx (..)
+    , Redeemers
+    , rdmrsTxWitsL
+    , unRedeemers
+    )
+import Cardano.Ledger.BaseTypes
+    ( Network (..)
+    , SlotNo (..)
+    , StrictMaybe (..)
+    , TxIx (..)
+    )
+import Cardano.Ledger.Binary (Term (..), decodeFull', serialize')
+import Cardano.Ledger.Coin (Coin (..))
+import Cardano.Ledger.Conway (ConwayEra)
+import Cardano.Ledger.Conway.Scripts (ConwayPlutusPurpose (..))
+import Cardano.Ledger.Core
+    ( TxBody
+    , TxLevel (TopTx)
+    , eraProtVerHigh
+    , hashTxAuxData
+    )
+import Cardano.Ledger.Credential (Credential (..))
+import Cardano.Ledger.Hashes
+    ( ScriptHash (..)
+    , extractHash
+    , unTxAuxDataHash
+    )
+import Cardano.Ledger.Keys (KeyHash (..))
+import Cardano.Ledger.Mary.Value
+    ( MaryValue (..)
+    , MultiAsset (..)
+    , PolicyID (..)
+    )
+import Cardano.Ledger.Plutus.Data (Data)
+import Cardano.Ledger.Plutus.ExUnits (ExUnits (..))
+import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
+import Cardano.Tx.RuleSet (PackageOverlay (..), RuleSetPackage (..))
+import Cardano.Tx.Shacl
+    ( Literal (..)
+    , Term (Iri, Lit)
+    , Triple (..)
+    )
+import Cardano.Tx.Shacl.Rdf (rdfType)
+import Cardano.Wallet.Tools.Ledger.Address (addressText)
+import Cardano.Wallet.Tools.Ledger.Bundle (BundleTransaction (..))
+import Cardano.Wallet.Tools.Ledger.Envelope (hexText)
+import Cardano.Wallet.Tools.Ledger.Resolution
+    ( Resolution
+    , resolvedOutputs
+    )
+import Cardano.Wallet.Tools.Ledger.Rules (visible)
+import Codec.Binary.Bech32 qualified as Bech32
+import Data.ByteString (ByteString)
+import Data.ByteString qualified as BS
+import Data.ByteString.Base16 qualified as B16
+import Data.ByteString.Lazy qualified as BL
+import Data.Foldable (toList)
+import Data.List (nub, sort)
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (listToMaybe)
+import Data.Set qualified as Set
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Lens.Micro ((^.))
+
+type ConwayTx = Tx TopTx ConwayEra
+
+-- | An address as bech32 text, or as @byron:@ and hex for a Byron address.
+addressSpelling :: Addr -> Text
+addressSpelling address = case address of
+    Addr{} -> addressText address
+    AddrBootstrap{} ->
+        "byron:" <> T.pack (hexText (serialiseAddr address))
+
+-- | The number of assets of a value, spelled as the payments spell it.
+assetsText :: MaryValue -> Text
+assetsText (MaryValue _ (MultiAsset byPolicy)) =
+    T.pack (show k) <> if k == 1 then " asset" else " assets"
+  where
+    k = sum (map Map.size (Map.elems byPolicy))
+
+{- | The sections of a transaction, in the order the signer reads them:
+what the lines say is computed from the decoded transaction, the bundle's
+resolution of the references it makes, and the overlay of the rule set.
+-}
+transactionSections
+    :: Maybe RuleSetPackage
+    -> Resolution
+    -> BundleTransaction
+    -> ConwayTx
+    -> [Text]
+transactionSections rules resolution entry tx =
+    metadataSection tx
+        <> requiredSignersSection
+        <> validitySection
+        <> referencesSection "inputs" (toList (body ^. inputsTxBodyL))
+        <> referencesSection
+            "collateral inputs"
+            (toList (body ^. collateralInputsTxBodyL))
+        <> totalCollateralSection body
+        <> collateralReturnSection
+        <> referencesSection
+            "reference inputs"
+            (toList (body ^. referenceInputsTxBodyL))
+        <> redeemersSection body (tx ^. witsTxL . rdmrsTxWitsL)
+  where
+    body = tx ^. bodyTxL
+    names = maybe Map.empty overlayNames (rules >>= packageOverlay)
+    resolved = resolvedOutputs resolution (bundleTxIdentity entry)
+    referencesSection name refs = case refs of
+        [] -> ["  " <> name <> ": none"]
+        _ ->
+            ("  " <> name <> ": " <> count refs)
+                : [ "    " <> referenceText ref <> row ref
+                  | ref <- refs
+                  ]
+    row ref = case Map.lookup ref resolved of
+        Nothing -> ": unresolved"
+        Just out -> " " <> outputText names out
+    totalCollateralSection b = case b ^. totalCollateralTxBodyL of
+        SNothing -> ["  total collateral: none"]
+        SJust (Coin lovelace) ->
+            ["  total collateral: " <> showT lovelace <> " lovelace"]
+    requiredSignersSection =
+        case Set.toAscList (body ^. reqSignerHashesTxBodyL) of
+            [] -> ["  required signers: none"]
+            signers ->
+                ("  required signers: " <> count signers)
+                    : [ "    "
+                        <> hexBytes bytes
+                        <> keyLabelText names bytes
+                      | KeyHash hash <- signers
+                      , let bytes = hashToBytes hash
+                      ]
+    validitySection =
+        [ "  invalid before: " <> slotText invalidBefore
+        , "  invalid hereafter: " <> slotText invalidHereafter
+        ]
+    ValidityInterval invalidBefore invalidHereafter =
+        body ^. vldtTxBodyL
+    slotText = \case
+        SNothing -> "none"
+        SJust (SlotNo slot) -> "slot " <> showT slot
+    collateralReturnSection = case body ^. collateralReturnTxBodyL of
+        SNothing -> ["  collateral return: none"]
+        SJust out -> ["  collateral return: " <> outputText names out]
+
+{- | The redeemers the transaction carries, as carried: the purpose and the
+item the redeemer points at, found in the body by the index the ledger
+gives it, the data and the execution units. They are not checked against
+the script integrity hash, and the line says so.
+-}
+redeemersSection
+    :: TxBody TopTx ConwayEra -> Redeemers ConwayEra -> [Text]
+redeemersSection body redeemers = case Map.toAscList (unRedeemers redeemers) of
+    [] -> ["  redeemers: none"]
+    entries ->
+        ( "  redeemers: "
+            <> count entries
+            <> " (shown as carried, not checked against the script integrity hash)"
+        )
+            : [ "    "
+                <> purposeText purpose
+                <> ": "
+                <> dataText datum
+                <> " (mem "
+                <> showT mem
+                <> ", steps "
+                <> showT steps
+                <> ")"
+              | (purpose, (datum, ExUnits mem steps)) <- entries
+              ]
+  where
+    inputs = Set.toAscList (body ^. inputsTxBodyL)
+    MultiAsset minted = body ^. mintTxBodyL
+    policies = Map.keys minted
+    accounts = Map.keys (unWithdrawals (body ^. withdrawalsTxBodyL))
+    nth ix items = listToMaybe (drop (fromIntegral ix) items)
+    indexed word ix = word <> " " <> showT ix
+    purposeText = \case
+        ConwaySpending (AsIx ix) ->
+            maybe
+                (indexed "spend index" ix)
+                (("spend " <>) . referenceText)
+                (nth ix inputs)
+        ConwayMinting (AsIx ix) ->
+            maybe
+                (indexed "mint index" ix)
+                ( \(PolicyID (ScriptHash hash)) ->
+                    "mint " <> hexBytes (hashToBytes hash)
+                )
+                (nth ix policies)
+        ConwayRewarding (AsIx ix) ->
+            maybe
+                (indexed "reward index" ix)
+                (("reward " <>) . accountText)
+                (nth ix accounts)
+        ConwayCertifying (AsIx ix) -> indexed "certifying" ix
+        ConwayVoting (AsIx ix) -> indexed "voting" ix
+        ConwayProposing (AsIx ix) -> indexed "proposing" ix
+
+-- | A reward account as bech32 text, with the prefix of its network.
+accountText :: AccountAddress -> Text
+accountText account = case Bech32.humanReadablePartFromText prefix of
+    Right hrp ->
+        Bech32.encodeLenient
+            hrp
+            (Bech32.dataPartFromBytes (serialiseAccountAddress account))
+    Left _ -> error "Ledger.SignView: the prefix is not a bech32 prefix"
+  where
+    prefix = case aaNetworkId account of
+        Mainnet -> "stake"
+        Testnet -> "stake_test"
+
+{- | Plutus data as it was carried, spelled from its encoding: a
+constructor with its tag and its fields in brackets, a list in brackets,
+a map in braces as @key: value@ pairs, integers in decimal and byte
+strings as @0x@ and hex. An empty list and an empty map are shown.
+-}
+dataText :: Data ConwayEra -> Text
+dataText datum =
+    case decodeFull'
+        (eraProtVerHigh @ConwayEra)
+        (serialize' (eraProtVerHigh @ConwayEra) datum) of
+        Right term -> termText term
+        Left _ -> unreadable
+  where
+    unreadable = "(unreadable plutus data)"
+    termText = \case
+        TTagged tag fields
+            | Just items <- listOf fields
+            , Just constr <- constructorOf tag ->
+                "Constr " <> showT constr <> " " <> bracketed items
+            | tag == 102
+            , Just [tagTerm, fieldsTerm] <- listOfTerms fields
+            , Just constr <- integerOf tagTerm
+            , Just items <- listOf fieldsTerm ->
+                "Constr " <> showT constr <> " " <> bracketed items
+            | tag == 2
+            , Just n <- bytesOf fields ->
+                showT (bigEndian n)
+            | tag == 3
+            , Just n <- bytesOf fields ->
+                showT (negate (bigEndian n) - 1)
+        TInt n -> showT n
+        TInteger n -> showT n
+        TBytes bytes -> "0x" <> hexBytes bytes
+        TBytesI bytes -> "0x" <> hexBytes (BL.toStrict bytes)
+        TList items -> bracketed (map termText items)
+        TListI items -> bracketed (map termText items)
+        TMap entries -> braced entries
+        TMapI entries -> braced entries
+        _ -> unreadable
+    braced entries =
+        "{"
+            <> T.intercalate
+                ", "
+                [termText k <> ": " <> termText v | (k, v) <- entries]
+            <> "}"
+    bracketed items = "[" <> T.intercalate ", " items <> "]"
+    listOfTerms = \case
+        TList items -> Just items
+        TListI items -> Just items
+        _ -> Nothing
+    listOf term = map termText <$> listOfTerms term
+    integerOf = \case
+        TInt n -> Just (toInteger n)
+        TInteger n -> Just n
+        _ -> Nothing
+    bytesOf = \case
+        TBytes bytes -> Just bytes
+        TBytesI bytes -> Just (BL.toStrict bytes)
+        _ -> Nothing
+    bigEndian = BS.foldl' (\acc byte -> acc * 256 + toInteger byte) 0
+    constructorOf tag
+        | tag >= 121 && tag <= 127 = Just (toInteger tag - 121)
+        | tag >= 1280 && tag <= 1400 = Just (toInteger tag - 1280 + 7)
+        | otherwise = Nothing
+
+-- | A count as text.
+count :: [a] -> Text
+count = showT . length
+
+showT :: (Show a) => a -> Text
+showT = T.pack . show
+
+-- | A reference as @txid#index@.
+referenceText :: TxIn -> Text
+referenceText (TxIn (TxId hash) (TxIx ix)) =
+    T.pack (hexText (hashToBytes (extractHash hash)))
+        <> "#"
+        <> showT ix
+
+{- | An output as a row spells it: its address, the label of the overlay
+entity that declares the address's payment credential when there is one,
+its lovelace and its number of assets.
+-}
+outputText :: Names -> TxOut ConwayEra -> Text
+outputText names out =
+    addressSpelling address
+        <> labelText names address
+        <> " "
+        <> showT lovelace
+        <> " lovelace, "
+        <> assetsText value
+  where
+    address = out ^. addrTxOutL
+    value@(MaryValue (Coin lovelace) _) = out ^. valueTxOutL
+
+-- * Names
+
+{- | What an overlay declares: for the kind and the bytes of an identifier,
+the labels of the entities that declare it. Keyed on kind and bytes, never
+on the name of the identifier's node.
+-}
+type Names = Map (Text, ByteString) [Text]
+
+-- | The labels of the entities that declare each identifier of the overlay.
+overlayNames :: PackageOverlay -> Names
+overlayNames overlay =
+    Map.map (sort . nub) . Map.fromListWith (<>) $
+        [ ((leaf, bytes), labels)
+        | entity <- entities
+        , let labels = literals entity (rdfs "label")
+        , not (null labels)
+        , identifier <- objects entity (cardano "hasIdentifier")
+        , [leaf] <- [literals identifier (cardano "leafType")]
+        , [hex] <- [literals identifier (cardano "bytesHex")]
+        , Right bytes <- [B16.decode (TE.encodeUtf8 hex)]
+        ]
+  where
+    statements = overlayTriples overlay
+    entities =
+        nub
+            [ s
+            | Triple s p o <- statements
+            , p == rdfType
+            , o == Iri (cardano "Entity")
+            ]
+    objects subject predicate =
+        [ o
+        | Triple s p o <- statements
+        , s == subject
+        , p == Iri predicate
+        ]
+    literals subject predicate =
+        nub [literalLexical found | Lit found <- objects subject predicate]
+    cardano =
+        ( "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#" <>
+        )
+    rdfs = ("http://www.w3.org/2000/01/rdf-schema#" <>)
+
+-- | The kind and bytes of the payment credential of an address.
+paymentCredential :: Addr -> Maybe (Text, ByteString)
+paymentCredential = \case
+    Addr _ (KeyHashObj (KeyHash hash)) _ ->
+        Just ("PaymentKey", hashToBytes hash)
+    Addr _ (ScriptHashObj (ScriptHash hash)) _ ->
+        Just ("PaymentScript", hashToBytes hash)
+    AddrBootstrap{} -> Nothing
+
+-- | The label of the entity that declares a payment key, in parentheses.
+keyLabelText :: Names -> ByteString -> Text
+keyLabelText names bytes =
+    labelsText (Map.lookup ("PaymentKey", bytes) names)
+
+labelsText :: Maybe [Text] -> Text
+labelsText = \case
+    Just labels@(_ : _) ->
+        " (" <> T.intercalate ", " (map visible labels) <> ")"
+    _ -> ""
+
+-- | The label an address's payment credential has in the overlay, in parentheses.
+labelText :: Names -> Addr -> Text
+labelText names address =
+    labelsText (paymentCredential address >>= (`Map.lookup` names))
+
+-- * Metadata
+
+-- | The metadata line or lines of a transaction.
+metadataSection :: ConwayTx -> [Text]
+metadataSection tx = case (committed, carried) of
+    (SNothing, SNothing) -> ["  metadata: none"]
+    (SJust wanted, SNothing) ->
+        [ "  metadata: not carried, but the body commits to auxiliary data hash "
+            <> hexBytes wanted
+        ]
+    (SNothing, SJust (_, actual)) ->
+        [ "  metadata: carried, but the body commits to none (the data carried hashes to "
+            <> hexBytes actual
+            <> ")"
+        ]
+    (SJust wanted, SJust (entries, actual))
+        | wanted == actual ->
+            if Map.null entries
+                then
+                    [ "  metadata: committed by the body (auxiliary data hash "
+                        <> hexBytes wanted
+                        <> "), carrying no metadata"
+                    ]
+                else
+                    ( "  metadata: committed by the body (auxiliary data hash "
+                        <> hexBytes wanted
+                        <> ")"
+                    )
+                        : concat
+                            [ metadatumLines (showT label) value
+                            | (label, value) <- Map.toAscList entries
+                            ]
+        | otherwise ->
+            [ "  metadata: not the transaction's: the body commits to auxiliary data hash "
+                <> hexBytes wanted
+                <> ", the data carried hashes to "
+                <> hexBytes actual
+            ]
+  where
+    committed =
+        fmap
+            (hashToBytes . extractHash . unTxAuxDataHash)
+            (tx ^. bodyTxL . auxDataHashTxBodyL)
+    carried =
+        fmap
+            ( \aux ->
+                ( aux ^. metadataTxAuxDataL
+                , hashToBytes (extractHash (unTxAuxDataHash (hashTxAuxData aux)))
+                )
+            )
+            (tx ^. auxDataTxL)
+
+hexBytes :: ByteString -> Text
+hexBytes = T.pack . hexText
+
+{- | The lines of one metadatum at a path. A list whose items are all text
+is one text, its items joined in order, with the number of items; every
+text is passed through the terminal-safe filter.
+-}
+metadatumLines :: Text -> Metadatum -> [Text]
+metadatumLines path = \case
+    S text -> [line (visible text)]
+    I n -> [line (showT n)]
+    B bytes -> [line ("0x" <> hexBytes bytes)]
+    List [] -> [line "[]"]
+    List items
+        | Just joined <- joinedText items -> [line joined]
+        | otherwise ->
+            concat
+                [ metadatumLines (path <> "[" <> showT i <> "]") item
+                | (i, item) <- zip [0 :: Int ..] items
+                ]
+    Map [] -> [line "{}"]
+    Map entries ->
+        concat
+            [ metadatumLines (path <> "." <> keyText key) value
+            | (key, value) <- entries
+            ]
+  where
+    line rest = "    " <> path <> ": " <> rest
+
+{- | A list whose items are all text, as one text with the number of items
+it was joined from; nothing for any other list.
+-}
+joinedText :: [Metadatum] -> Maybe Text
+joinedText items = do
+    texts <- traverse textOf items
+    pure $
+        visible (T.concat texts)
+            <> " (joined from "
+            <> showT (length texts)
+            <> (if length texts == 1 then " item)" else " items)")
+  where
+    textOf = \case
+        S text -> Just text
+        _ -> Nothing
+
+{- | A metadatum used as a key, in a path: spelled as a value is, a list
+of text joined and marked, any other list or map with its parts spelled
+as keys are.
+-}
+keyText :: Metadatum -> Text
+keyText = \case
+    S text -> visible text
+    I n -> showT n
+    B bytes -> "0x" <> hexBytes bytes
+    List [] -> "[]"
+    List items
+        | Just joined <- joinedText items -> joined
+        | otherwise -> "[" <> T.intercalate ", " (map keyText items) <> "]"
+    Map [] -> "{}"
+    Map entries ->
+        "{"
+            <> T.intercalate
+                ", "
+                [keyText k <> ": " <> keyText v | (k, v) <- entries]
+            <> "}"

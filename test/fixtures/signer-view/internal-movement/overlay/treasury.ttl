@@ -1,0 +1,45 @@
+# Amaru treasury scripts, from the published resolution book
+# (docs/assets/amaru-treasury-book.ttl in amaru-treasury-tx).
+@prefix cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix at:      <https://lambdasistemi.github.io/amaru-treasury-tx/rules/treasury#> .
+
+at:core_development a cardano:Entity ;
+    rdfs:label "core_development treasury" ;
+    cardano:hasIdentifier _:ps_5fbb3e5295c211c7595ddd23db2e0a0833131e0681cc7ea800f85d34 .
+
+_:ps_5fbb3e5295c211c7595ddd23db2e0a0833131e0681cc7ea800f85d34 a cardano:Identifier ;
+    cardano:leafType "PaymentScript" ;
+    cardano:bytesHex "5fbb3e5295c211c7595ddd23db2e0a0833131e0681cc7ea800f85d34" .
+
+at:ops_and_use_cases a cardano:Entity ;
+    rdfs:label "ops_and_use_cases treasury" ;
+    cardano:hasIdentifier _:ps_46746c64151c3733e6de91585785841a2d53422d2ee94ec51a3bbcb4 .
+
+_:ps_46746c64151c3733e6de91585785841a2d53422d2ee94ec51a3bbcb4 a cardano:Identifier ;
+    cardano:leafType "PaymentScript" ;
+    cardano:bytesHex "46746c64151c3733e6de91585785841a2d53422d2ee94ec51a3bbcb4" .
+
+at:network_compliance a cardano:Entity ;
+    rdfs:label "network_compliance treasury" ;
+    cardano:hasIdentifier _:ps_32201dc1e82708364c6c42a53f89f675314bb9ad5da2734aa10baa0d .
+
+_:ps_32201dc1e82708364c6c42a53f89f675314bb9ad5da2734aa10baa0d a cardano:Identifier ;
+    cardano:leafType "PaymentScript" ;
+    cardano:bytesHex "32201dc1e82708364c6c42a53f89f675314bb9ad5da2734aa10baa0d" .
+
+at:middleware a cardano:Entity ;
+    rdfs:label "middleware treasury" ;
+    cardano:hasIdentifier _:ps_fb44197b7926271de93bc700c23da35d9dd630743360cf0b6bddc71a .
+
+_:ps_fb44197b7926271de93bc700c23da35d9dd630743360cf0b6bddc71a a cardano:Identifier ;
+    cardano:leafType "PaymentScript" ;
+    cardano:bytesHex "fb44197b7926271de93bc700c23da35d9dd630743360cf0b6bddc71a" .
+
+at:contingency a cardano:Entity ;
+    rdfs:label "contingency treasury" ;
+    cardano:hasIdentifier _:ps_e6dbff09245eb89c4f583faaa428387e42c471f1868637a848602a4e .
+
+_:ps_e6dbff09245eb89c4f583faaa428387e42c471f1868637a848602a4e a cardano:Identifier ;
+    cardano:leafType "PaymentScript" ;
+    cardano:bytesHex "e6dbff09245eb89c4f583faaa428387e42c471f1868637a848602a4e" .
