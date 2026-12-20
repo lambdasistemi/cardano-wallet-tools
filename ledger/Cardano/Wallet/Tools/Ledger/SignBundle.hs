@@ -24,12 +24,16 @@ module Cardano.Wallet.Tools.Ledger.SignBundle
     ) where
 
 import Cardano.Ledger.Api.Tx (bodyTxL)
-import Cardano.Ledger.Api.Tx.Body (feeTxBodyL, outputsTxBodyL)
+import Cardano.Ledger.Api.Tx.Body
+    ( feeTxBodyL
+    , outputsTxBodyL
+    , treasuryDonationTxBodyL
+    )
 import Cardano.Ledger.Api.Tx.Out (addrTxOutL, valueTxOutL)
 import Cardano.Ledger.Binary (serialize')
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
-import Cardano.Ledger.Core (eraProtVerHigh)
+import Cardano.Ledger.Core (TopTx, TxBody, eraProtVerHigh)
 import Cardano.Ledger.Mary.Value (MaryValue (..))
 import Cardano.Tx.RuleSet (RuleSetPackage)
 import Cardano.Wallet.Tools.Ledger.Address
@@ -105,8 +109,8 @@ renderSignRefusal = \case
 
 {- | The lines a signer reads before asking for the passphrase, on
 standard error: the rule set package that is applied, when there is one; then, for each
-transaction in order, its identity, its fee and
-each output as the decoded body pays it, then its asset-flow rows, named
+transaction in order, its identity, its fee, the treasury donation when it
+has one, and each output as the decoded body pays it, then its asset-flow rows, named
 by the rule set's overlay when there is one. When the rows cannot be
 rendered, one line says why.
 -}
@@ -139,9 +143,8 @@ signerView rules bundle =
         Left why -> ["  cannot be decoded: " <> Text.pack why]
         Right transaction ->
             let body = transaction ^. bodyTxL
-                Coin fee = body ^. feeTxBodyL
-            in  ("  fee " <> Text.pack (show fee) <> " lovelace")
-                    : concat
+            in  feeLines body
+                    <> concat
                         [ ( "  output "
                                 <> Text.pack (show index)
                                 <> ": "
@@ -158,7 +161,20 @@ signerView rules bundle =
                             zip [0 :: Int ..] (toList (body ^. outputsTxBodyL))
                         , let MaryValue (Coin lovelace) _ = out ^. valueTxOutL
                         ]
-                        <> transactionSections rules resolution tx transaction
+                    <> transactionSections rules resolution tx transaction
+
+{- | The fee line, and right after it the line of the treasury donation
+(body field 22) when the body donates anything.
+-}
+feeLines :: TxBody TopTx ConwayEra -> [Text]
+feeLines body =
+    ("  fee " <> Text.pack (show fee) <> " lovelace")
+        : [ "  donation " <> Text.pack (show donated) <> " lovelace"
+          | donated /= 0
+          ]
+  where
+    Coin fee = body ^. feeTxBodyL
+    Coin donated = body ^. treasuryDonationTxBodyL
 
 {- | The witness of every transaction of the bundle, in order, with the
 identity it is for: the bundle is checked, each body is signed over the
