@@ -290,6 +290,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.EvidenceSpec
     Cardano.Wallet.Tools.Wallet.HelpSpec
     Cardano.Wallet.Tools.Wallet.LedgerPinSpec
+    Cardano.Wallet.Tools.Wallet.LocalOverlaySpec
     Cardano.Wallet.Tools.Wallet.MountSpec
     Cardano.Wallet.Tools.Wallet.NamesSpec
     Cardano.Wallet.Tools.Wallet.NetworkSettingSpec
@@ -318,6 +319,7 @@ test-suite spec
     Support.Chain
     Support.Ledger
     Support.LedgerScenario
+    Support.LocalOverlay
     Support.Loopback
     Support.Offline
     Support.Payment
