@@ -262,6 +262,7 @@ test-suite spec
     Cardano.Wallet.Tools.Ledger.Cli.BundleSpec
     Cardano.Wallet.Tools.Ledger.EnvelopeSpec
     Cardano.Wallet.Tools.Ledger.PaymentSpec
+    Cardano.Wallet.Tools.Ledger.SignViewDatumSpec
     Cardano.Wallet.Tools.Ledger.SignViewScriptsSpec
     Cardano.Wallet.Tools.Ledger.SignViewSpec
     Cardano.Wallet.Tools.Ledger.SubmitSpec

@@ -55,10 +55,12 @@ import Cardano.Wallet.Tools.Ledger.Rules
     ( assetFlowLines
     , byronInputLines
     , identityLine
+    , visible
     )
 import Cardano.Wallet.Tools.Ledger.SignView
     ( addressSpelling
     , assetsText
+    , outputDatumLines
     , outputScriptLines
     , transactionSections
     )
@@ -128,7 +130,8 @@ signerView rules bundle =
     resolution = fromRight noResolution (resolveBundle bundle)
     flow tx =
         ( case assetFlowLines rules resolution tx of
-            Left why -> ["  asset flow cannot be shown: " <> why]
+            Left why ->
+                ["  asset flow cannot be shown: " <> visible why]
             Right rows -> map ("  " <>) rows
         )
             <> map ("  " <>) (byronInputLines resolution tx)
@@ -148,7 +151,9 @@ signerView rules bundle =
                                 <> " lovelace, "
                                 <> assetsText (out ^. valueTxOutL)
                           )
-                            : outputScriptLines rules out
+                            : ( outputDatumLines rules transaction out
+                                    <> outputScriptLines rules out
+                              )
                         | (index, out) <-
                             zip [0 :: Int ..] (toList (body ^. outputsTxBodyL))
                         , let MaryValue (Coin lovelace) _ = out ^. valueTxOutL

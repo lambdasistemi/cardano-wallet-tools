@@ -48,6 +48,7 @@ module Support.Rules
     , paying
     , payingTwice
     , payingOutputs
+    , withOutputs
     , atScript
     , atKeyThenScript
     , atScriptThenKey

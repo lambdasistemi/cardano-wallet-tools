@@ -1,0 +1,20 @@
+# The overlay: the payer's payment key and the application script, by label.
+@prefix cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix op:      <https://example.test/operator#> .
+
+op:payer a cardano:Entity ;
+    rdfs:label "signer.payer" ;
+    cardano:hasIdentifier _:payer_id .
+
+_:payer_id a cardano:Identifier ;
+    cardano:leafType "PaymentKey" ;
+    cardano:bytesHex "09090909090909090909090909090909090909090909090909090909" .
+
+op:application a cardano:Entity ;
+    rdfs:label "ckeri.application" ;
+    cardano:hasIdentifier _:application_id .
+
+_:application_id a cardano:Identifier ;
+    cardano:leafType "PaymentScript" ;
+    cardano:bytesHex "07070707070707070707070707070707070707070707070707070707" .

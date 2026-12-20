@@ -65,3 +65,17 @@ withdrawal the transaction carries (the stake script account the redeemer
 points at, zero lovelace) and `witness scripts: none`. The transaction has
 no certificate, no witness-set script and no output with a reference
 script; every other line is as it was.
+## `datum-view.golden.txt`
+
+The standard error of `cwt sign` on a version 1 bundle of one transaction
+the specs build with the ledger (`SignViewDatumSpec`: no file of the
+bundle is recorded; the transaction is deterministic), under a rule set
+package whose blueprint (`booking.cip57.json`, written for this repository
+after the shape of a cardano-keri registration booking, see
+`test/fixtures/rules/PROVENANCE.md`) types the datums at the script of its
+first output. The outputs: a typed inline booking, an inline datum at a
+script with no blueprint, a datum by hash that the witnesses carry, a datum
+by hash that they do not, and a key output with no datum. The datum lines
+were written by hand from the datums' values and the ledger's datum hashes
+before the view printed them; the other lines are what the view printed
+at the base commit.

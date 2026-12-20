@@ -13,6 +13,7 @@ module Cardano.Wallet.Tools.Wallet.BundleDocsSpec (spec) where
 
 import Control.Monad (forM_)
 import Data.List (isInfixOf)
+import Data.Text qualified as T
 import Support.Resolution (checkName, producerChecks)
 import Test.Hspec
 
@@ -39,6 +40,27 @@ spec = do
             , "Byron address: cannot enter the rule graph"
             , "`$this a cardano:Transaction`"
             ]
+        -- the datum lines are described where the view is
+        let viewSection =
+                T.unpack . fst . T.breakOn "\n## Rules" . snd $
+                    T.breakOn
+                        "The view is computed from the decoded bodies"
+                        (T.pack page)
+            saysInView needle =
+                it ("describes in the view section: " <> show needle) $
+                    viewSection `shouldSatisfy` isInfixOf needle
+        mapM_
+            saysInView
+            [ "`datum:`"
+            , "`datum hash:`"
+            , "`datum (from the witnesses):`"
+            , "`datum does not match the blueprint of its script`"
+            , "an inline datum"
+            , "a datum given by hash"
+            , "the witnesses carry"
+            , "the names the blueprint gives"
+            , "no line when an output has no datum"
+            ]
 
     describe "docs/bundle.md names the constructs a rule may use" $ do
         page <- runIO (readFile "docs/bundle.md")
@@ -50,10 +72,14 @@ spec = do
             , "integer expressions"
             , "value conservation"
             , "value-conservation.shacl.ttl"
+            , "`sh:targetClass`"
+            , "`||`"
             ]
             $ \needle ->
                 it ("says " <> show needle) $
                     page `shouldSatisfy` isInfixOf needle
+        it "no longer says the loader reads no sh:targetClass" $
+            page `shouldNotSatisfy` isInfixOf "reads no `sh:targetClass`"
 
     describe
         "docs/bundle.md describes the scripts, certificates and withdrawals of the view"

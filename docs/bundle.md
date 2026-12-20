@@ -102,15 +102,19 @@ flag, auxiliary data, input, fee, mint or certificate. An output nothing
 references takes no part, and cannot satisfy or trigger a rule. The
 evidence carries no `rdf:type` of the transaction class, so a query that
 requires `?x a cardano:Transaction` finds the signing transaction alone.
-The rule loader reads no `sh:targetClass`, so a shape selects its focus
-nodes by a predicate, and a shape that selects by a predicate the evidence
-also carries, such as `cardano:hasOutput`, does see it. Such a result, and
-any result whose focus is a node only the evidence introduces (its
+A shape selects its focus nodes by `sh:targetClass`, which takes the
+instances of a class and of its subclasses, or by `sh:targetSubjectsOf`,
+which takes the subjects of a predicate; a shape with several targets
+judges each focus node once. A shape that selects by a predicate the
+evidence also carries, such as `cardano:hasOutput`, does see it.
+Such a result, and any result whose focus is a node only the evidence introduces (its
 transaction, its output, the datum of an output), is reported with the
 text `focus is producer evidence, not a signing target` and the producing
 transaction, and is refused or shown like any other; nothing is dropped.
-To restrict a shape to the signing transaction, anchor the query on the
-class, as the self-swap shape does: `$this a cardano:Transaction`.
+To restrict a shape to the signing transaction, target the class with
+`sh:targetClass cardano:Transaction`, a class the evidence does not use
+for its own nodes, or anchor the query on it, as the self-swap shape does:
+`$this a cardano:Transaction`.
 
 An output the transaction graph cannot hold (one paid to a Byron address)
 matters only when something references it. A Byron address in a position
@@ -250,8 +254,9 @@ witness file while `sign` is rolling back, the replacement may be removed,
 since the file is checked to be the one this command wrote just before it
 is removed and not at the instant of removal.
 
-The view is computed from the decoded transactions, the body and the
-witness set: for each transaction its identity, its fee, each output's address, lovelace and number of assets,
+The view is computed from the decoded bodies, and from the witness set for
+the witness scripts and the redeemers: for each transaction its
+identity, its fee, each output's address, lovelace and number of assets,
 its metadata, required signers, validity interval, inputs, collateral
 (inputs, total, return), reference inputs, certificates, withdrawals,
 witness scripts and redeemers, and its asset flow, with the names the
@@ -283,6 +288,24 @@ bundle are not shown: they are the builder's claims, and nothing checks
 them. The body is signed as the bundle holds it, so a transaction whose
 body is encoded with indefinite-length items is signed over the hash the
 ledger computes for it, not over a re-encoding.
+
+Under each output of the transaction, and under the collateral return, the
+view says what the output's datum is, one line for each part, indented
+below the row. For an inline datum the line is `datum:` and its contents, as raw
+plutus data in the notation the redeemers use (`Constr n [...]`, integers
+in decimal, bytes as `0x` and hex). For a datum given by hash the line is
+`datum hash:` and the hash, and when the witnesses carry it, the datum is
+shown too, as `datum (from the witnesses):`.
+When the rule set package has a blueprint for the script at the output's
+address and the blueprint decodes the datum, the datum is shown by
+the names the blueprint gives its fields, after the constructor index the
+datum has (`datum: Constr 0 {amount: 42}`), the fields in the order the
+blueprint library returns them, a list in brackets and a map as a list of
+`key` and `value`. A datum the blueprint does not decode is shown raw,
+followed by the line `datum does not match the blueprint of its script`.
+There is no line when an output has no datum, so a view of a bundle with no
+datum is unchanged. Names a blueprint gives go through the same filter as the
+rest of the view, and bytes are always hex.
 
 The scripts, certificates and withdrawals of a transaction are shown as
 carried. The reference scripts, certificates and withdrawals come from
@@ -481,8 +504,8 @@ not refuse.
 
 A rule may use `SELECT` or `SELECT DISTINCT` over triple patterns,
 `FILTER` comparing integer expressions made of `+`, `-`, `*` and
-brackets, `FILTER NOT EXISTS`, subqueries, and totals with `SUM` and
-`GROUP BY`. A subquery projects `$this`, which is the only variable bound
+brackets and joined by `||`, `FILTER NOT EXISTS`, subqueries, and totals
+with `SUM` and `GROUP BY`. A subquery projects `$this`, which is the only variable bound
 when it runs, and is joined on the variables it projects. That makes a
 rule that checks value conservation possible: it sums the lovelace of the
 outputs and of the resolved inputs by payment credential, each in its own
@@ -491,6 +514,15 @@ credential that gets back less than it spent, minus the fee:
 
 ```turtle
 --8<-- "test/fixtures/rules/packages/value-conservation/rules/value-conservation.shacl.ttl"
+```
+
+A shape that targets a class and a rule that joins comparisons with `||`
+are read the same way. This one, from the signer rules of cardano-keri,
+reports an output placed at a credential that the overlay names neither
+as the payer nor as the application script:
+
+```turtle
+--8<-- "test/fixtures/rules/packages/target-class-and-or/rules/nothing-but-payments.shacl.ttl"
 ```
 
 The other aggregates (`COUNT`, `AVG`, `MIN`, `MAX`), division, `HAVING`,
