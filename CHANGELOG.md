@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.4.0...v0.5.0) (2026-12-20)
+
+
+### Features
+
+* rules may check value conservation (cardano-ledger-rdf v0.5.2.0) ([bb6b48b](https://github.com/lambdasistemi/cardano-wallet-tools/commit/bb6b48ba3d19701ecef816b974079b43894eb6dc))
+
 ## [0.4.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.3.0...v0.4.0) (2026-12-20)
 
 
