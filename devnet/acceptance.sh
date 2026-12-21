@@ -358,9 +358,10 @@ policy="$("$mint" --address "$carol" --tx-in "$carol_input" --lovelace "$carol_l
 "$cwt" submit "$work/mint-bundle.json" \
   "${send_args[@]}" >"$work/evidence/mint.out" 2>"$work/evidence/mint.err" ||
   fail "cwt submit refused the mint bundle: $(tail -n 3 "$work/evidence/mint.err")"
-grep -q "witness file: $work/$(jq -r '.transactions[0].identity' "$work/mint-bundle.json").witness" "$work/evidence/mint.err" ||
-  fail "cwt submit did not name the witness file it used: $(tail -n 3 "$work/evidence/mint.err")"
 mint_id="$(jq -r '.transactions[0].identity' "$work/mint-bundle.json")"
+# the whole line: the exact path, nothing before or after it
+grep -qxF "cwt: witness file: $work/$mint_id.witness" "$work/evidence/mint.err" ||
+  fail "cwt submit did not name the witness file it used: $(tail -n 3 "$work/evidence/mint.err")"
 [ "$(tokens_to "$carol" "$mint_id" "$policy" "$asset_name")" = "1000" ] ||
   fail "the wallet does not hold the token it minted"
 say "send: the wallet holds 1000 of a native token"

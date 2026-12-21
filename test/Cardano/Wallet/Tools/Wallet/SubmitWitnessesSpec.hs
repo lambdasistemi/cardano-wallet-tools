@@ -15,7 +15,7 @@ module Cardano.Wallet.Tools.Wallet.SubmitWitnessesSpec (spec) where
 
 import Control.Monad (forM, forM_)
 import Data.ByteString qualified as BS
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sort, tails)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import Support.Chain
 import Support.Ledger
 import Support.Offline (cwtOn, writeVaultOf)
@@ -58,14 +58,6 @@ besideTheBundle s =
         let (name, _) = witnessFor fixedKey tx
         copyFile (scWitnessDir s </> name) (scDir s </> name)
         pure (scDir s </> name)
-
--- | The positions at which the text occurs in the other.
-occurrences :: String -> String -> [Int]
-occurrences needle hay =
-    [ i
-    | (i, rest) <- zip [0 ..] (tails hay)
-    , needle `isInfixOf` take (length needle) rest
-    ]
 
 beside :: Spec
 beside = describe "witnesses-beside-the-bundle" $ do
@@ -153,10 +145,10 @@ named = describe "files-named" $ do
             code `shouldBe` ExitSuccess
             inOrder files err
   where
-    inOrder files err = do
-        forM_ files $ \f -> length (occurrences f err) `shouldBe` 1
-        let positions = [first1 (occurrences f err) | f <- files]
-        positions `shouldBe` sort positions
+    -- every announcement line whole, the exact path and nothing after it
+    inOrder files err =
+        [l | l <- lines err, "witness file:" `isInfixOf` l]
+            `shouldBe` ["cwt: witness file: " <> f | f <- files]
 
 missing :: Spec
 missing = describe "missing-names-the-place" $ do
@@ -272,12 +264,6 @@ firstOf :: Scenario -> ConwayTx
 firstOf s = case scTxs s of
     tx : _ -> tx
     [] -> error "the scenario has no transaction"
-
--- | The first of the positions, or a position no text has.
-first1 :: [Int] -> Int
-first1 = \case
-    p : _ -> p
-    [] -> -1
 
 {- | The line of standard error that refuses a missing witness: exactly one
 such line, or nothing.
