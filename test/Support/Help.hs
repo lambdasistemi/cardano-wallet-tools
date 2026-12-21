@@ -24,7 +24,7 @@ module Support.Help
 
 import Cardano.Wallet.Tools.Wallet.Help (summaryOf)
 import Data.Foldable (toList)
-import Data.List (isInfixOf, isPrefixOf)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import Data.List.NonEmpty qualified as NE
 import Data.Maybe (isJust)
 import OptEnvConf (Parser)
@@ -56,8 +56,12 @@ allCommandPaths = ([] :) . go [] . parserDocs
 
 {- | The settings of a command that a person can pass on the command line
 and that its page therefore lists, with no line of the page that says each
-one: its flags, its metavariable, its description and its default, all on
-the one line. A setting read only from the environment has no line.
+one. The line of a setting begins with its own flag, or with its
+metavariable for an argument, as a whole word; the other flags, the
+metavariable, the first clause of its description and its default are on
+the same line. A flag that is the beginning of another flag, as
+@--signing-key@ of @--signing-key-vault@, is not that other flag. A setting
+read only from the environment has no line.
 -}
 unlistedOnPage :: [SetDoc] -> [String] -> [String]
 unlistedOnPage settings page =
@@ -68,13 +72,16 @@ unlistedOnPage settings page =
     ]
   where
     carries s line =
-        all
-            (`isInfixOf` line)
-            ( map renderDashed (setDocDasheds s)
-                <> toList (setDocMetavar s)
-                <> toList (summaryOf <$> setDocHelp s)
-                <> toList (setDocDefault s)
+        let flags = map renderDashed (setDocDasheds s)
+            wordsOfLine = map (filter (/= ',')) (words line)
+            first = take 1 wordsOfLine
+        in  ( if null flags
+                then first == toList (setDocMetavar s)
+                else all (`elem` wordsOfLine) flags && any (`elem` flags) first
             )
+                && all (`elem` wordsOfLine) (toList (setDocMetavar s))
+                && all (`isInfixOf` line) (toList (summaryOf <$> setDocHelp s))
+                && all (`isInfixOf` line) (toList (setDocDefault s))
 
 passedOnTheCommandLine :: SetDoc -> Bool
 passedOnTheCommandLine s =
@@ -94,8 +101,11 @@ sectionOf prefix path =
     heading = "## `" <> unwords (prefix : path) <> "`"
 
 {- | The settings read from the environment or from the configuration file
-that no line of the section gives together with the option they set: the
-flags (or the argument), every variable, every key.
+that no row of the section gives with the option they set. A row has four
+cells: the option, the variables, the keys and the description. The flags
+(or the argument) are whole words of the first cell, each variable is a whole
+item of the second and each key a whole item of the third: the name of an
+option cannot stand for a key, nor a longer variable for a shorter one.
 -}
 undocumented :: [SetDoc] -> [String] -> [String]
 undocumented settings section =
@@ -105,17 +115,57 @@ undocumented settings section =
     , not (any (rowOf s) section)
     ]
   where
-    rowOf s line =
-        all
-            (`isInfixOf` line)
-            ( map renderDashed (setDocDasheds s)
-                <> [m | setDocTryArgument s, m <- toList (setDocMetavar s)]
-                <> toList (foldMap NE.toList (setDocEnvVars s))
-                <> [ dotted key
-                   | (key, _) <- toList (foldMap NE.toList (setDocConfKeys s))
-                   ]
-            )
+    rowOf s line = case cellsOf line of
+        [option, variables, keys, _description] ->
+            all
+                (`elem` words (unticked option))
+                ( map renderDashed (setDocDasheds s)
+                    <> [m | setDocTryArgument s, m <- toList (setDocMetavar s)]
+                )
+                && all
+                    (`elem` itemsOf variables)
+                    (toList (foldMap NE.toList (setDocEnvVars s)))
+                && all
+                    (`elem` itemsOf keys)
+                    [ dotted key
+                    | (key, _) <- toList (foldMap NE.toList (setDocConfKeys s))
+                    ]
+        _ -> False
     dotted = foldr1 (\a b -> a <> "." <> b) . NE.toList
+
+-- | The cells of a row of a Markdown table; nothing for another line.
+cellsOf :: String -> [String]
+cellsOf line
+    | "| " `isPrefixOf` line && " |" `isSuffixOf` line =
+        splitOn " | " (drop 2 (take (length line - 2) line))
+    | otherwise = []
+  where
+    splitOn sep text = case breakOn sep text of
+        (before, Nothing) -> [before]
+        (before, Just rest) -> before : splitOn sep rest
+    breakOn sep text
+        | null text = ("", Nothing)
+        | sep `isPrefixOf` text = ("", Just (drop (length sep) text))
+        | otherwise =
+            let (before, rest) = breakOn sep (drop 1 text)
+            in  (take 1 text <> before, rest)
+
+-- | The items of a cell that lists names: @`A`, `B`@.
+itemsOf :: String -> [String]
+itemsOf = map unticked . splitItems
+  where
+    splitItems text = case breakItem text of
+        (before, Nothing) -> [before]
+        (before, Just rest) -> before : splitItems rest
+    breakItem text
+        | null text = ("", Nothing)
+        | ", " `isPrefixOf` text = ("", Just (drop 2 text))
+        | otherwise =
+            let (before, rest) = breakItem (drop 1 text)
+            in  (take 1 text <> before, rest)
+
+unticked :: String -> String
+unticked = filter (/= '`')
 
 readFromEnvironmentOrFile :: SetDoc -> Bool
 readFromEnvironmentOrFile s =

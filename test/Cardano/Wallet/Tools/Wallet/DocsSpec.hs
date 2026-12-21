@@ -148,6 +148,26 @@ envConfigDocumented = describe "env-config-documented" $ do
             without = filter (not . isInfixOf "CWT_BUNDLE") section
         undocumented settings without `shouldSatisfy` (not . null)
         undocumented settings [] `shouldSatisfy` (not . null)
+    it
+        "a row that names --network-magic but not the key network-magic is refused for the key"
+        $ do
+            committed <- readFile "docs/wallet.md"
+            let settings = settingsOfPath ["sign"] tree
+                section = sectionOf "cwt" ["sign"] (lines committed)
+                without = map (dropCell "| `network-magic` |") section
+            without `shouldNotBe` section
+            undocumented settings without
+                `shouldBe` ["--network-magic N CWT_NETWORK_MAGIC"]
+    it
+        "a row that names CWT_SIGNING_KEY_VAULT but not CWT_SIGNING_KEY is refused for the variable"
+        $ do
+            committed <- readFile "docs/wallet.md"
+            let settings = settingsOfPath ["sign"] tree
+                section = sectionOf "cwt" ["sign"] (lines committed)
+                without = map (dropCell "| `CWT_SIGNING_KEY` |") section
+            without `shouldNotBe` section
+            undocumented settings without
+                `shouldBe` ["--signing-key FILE CWT_SIGNING_KEY"]
 
 -- * docs
 
@@ -166,3 +186,7 @@ helpPageShown = describe "docs: a help page as a user sees it" $
                 let block = inBlocks "```text" (sectionOf "cwt" path (lines committed))
                 block `shouldBe` lines (runOut run)
                 length block `shouldSatisfy` (<= 24)
+
+-- | A line with the named cell and its bar replaced by an empty cell.
+dropCell :: String -> String -> String
+dropCell cell = T.unpack . T.replace (T.pack cell) (T.pack "| - |") . T.pack

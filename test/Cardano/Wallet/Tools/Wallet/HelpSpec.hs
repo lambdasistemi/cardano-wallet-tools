@@ -220,6 +220,17 @@ everyOptionListed = describe "every option listed" $ do
             without = filter (not . isInfixOf "--network-magic") whole
         unlistedOnPage settings without `shouldSatisfy` (not . null)
         unlistedOnPage settings [] `shouldSatisfy` (not . null)
+    it
+        "a page that shows --signing-key-vault but not --signing-key is refused for --signing-key"
+        $ do
+            let settings = settingsOfPath ["sign"] tree
+            run <- viaCwt ["sign", "--help"] ""
+            let whole = lines (runOut run)
+                without = filter ((/= ["--signing-key"]) . take 1 . words) whole
+            length without `shouldBe` length whole - 1
+            without `shouldSatisfy` any (isPrefixOf "  --signing-key-vault ")
+            unlistedOnPage settings without
+                `shouldBe` ["--signing-key FILE CWT_SIGNING_KEY"]
 
 {- | The status of a sent run whose receipt copy was not written is read
 from the section of @submit@ in the documentation: the number the tree gives
