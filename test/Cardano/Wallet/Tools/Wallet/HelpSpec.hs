@@ -21,7 +21,11 @@ import Data.Char (isDigit)
 import Data.List (intercalate, isInfixOf, isPrefixOf, stripPrefix)
 import Data.Maybe (isJust)
 import OptEnvConf.Doc (SetDoc (..))
-import Support.Help (allCommandPaths, sectionOf, unlistedOnPage)
+import Support.Help
+    ( acceptedSettings
+    , allCommandPaths
+    , unlistedOnPage
+    )
 import Support.Wallet
 import System.Exit (ExitCode (..))
 import Test.Hspec
@@ -200,7 +204,7 @@ everyOptionListed :: Spec
 everyOptionListed = describe "every option listed" $ do
     let tree = walletParser defaultWalletMount
     forM_ (allCommandPaths tree) $ \path -> do
-        let settings = settingsOfPath path tree
+        let settings = acceptedSettings tree path
         it
             ( "the page of "
                 <> unwords ("cwt" : path)
@@ -213,7 +217,7 @@ everyOptionListed = describe "every option listed" $ do
                 unlistedOnPage settings page `shouldBe` []
                 page `shouldSatisfy` any (isInfixOf "--help")
     it "the check objects to a page that lacks the line of an option" $ do
-        let settings = settingsOfPath ["sign"] tree
+        let settings = acceptedSettings tree ["sign"]
         settings `shouldSatisfy` ((> 1) . length)
         run <- viaCwt ["sign", "--help"] ""
         let whole = lines (runOut run)
@@ -223,7 +227,7 @@ everyOptionListed = describe "every option listed" $ do
     it
         "a page that shows --signing-key-vault but not --signing-key is refused for --signing-key"
         $ do
-            let settings = settingsOfPath ["sign"] tree
+            let settings = acceptedSettings tree ["sign"]
             run <- viaCwt ["sign", "--help"] ""
             let whole = lines (runOut run)
                 without = filter ((/= ["--signing-key"]) . take 1 . words) whole
@@ -231,11 +235,21 @@ everyOptionListed = describe "every option listed" $ do
             without `shouldSatisfy` any (isPrefixOf "  --signing-key-vault ")
             unlistedOnPage settings without
                 `shouldBe` ["--signing-key FILE CWT_SIGNING_KEY"]
+    it
+        "a page of a command without the setting of the program above it is refused for it"
+        $ do
+            let settings = acceptedSettings tree ["sign"]
+            run <- viaCwt ["sign", "--help"] ""
+            let whole = lines (runOut run)
+                without = filter ((/= ["--wallet-config"]) . take 1 . words) whole
+            length without `shouldBe` length whole - 1
+            unlistedOnPage settings without
+                `shouldBe` ["--wallet-config FILE_PATH CWT_CONFIG_FILE"]
 
 {- | The status of a sent run whose receipt copy was not written is read
-from the section of @submit@ in the documentation: the number the tree gives
-it, and that the whole receipt is still on standard output. The page
-keeps to one line for the option and leaves that to the reference.
+from the page of @submit@: the number the tree gives it, and that the
+whole receipt is still on standard output. The control: the page without
+the line that says it does not.
 -}
 submitStatusPage :: Spec
 submitStatusPage = describe "submit help" $
@@ -245,26 +259,37 @@ submitStatusPage = describe "submit help" $
                 | (n, said) <- submitStatuses
                 , "--receipt" `isInfixOf` said
                 ]
-        docs <- readFile "docs/wallet.md"
+        run <- viaCwt ["submit", "--help"] ""
+        runExit run `shouldBe` ExitSuccess
         copyStatus `shouldBe` [26]
-        forM_ copyStatus $ \n ->
-            unlines (sectionOf "cwt" ["submit"] (lines docs))
-                `shouldSatisfy` isInfixOf
-                    ( "status "
+        forM_ copyStatus $ \n -> do
+            let said =
+                    "status "
                         <> show n
                         <> ": the whole receipt is still on standard output"
-                    )
+                page = lines (runOut run)
+            page `shouldSatisfy` any (isInfixOf said)
+            filter (not . isInfixOf said) page
+                `shouldNotSatisfy` any (isInfixOf said)
+            length (filter (isInfixOf said) page) `shouldBe` 1
 
-{- | The status of a refusal of @send@ is read from its section of the
-documentation: the number the tree gives it, and an example of a recipient.
+{- | The status of a refusal of @send@ is read from its page: the number the
+tree gives it, that nothing was signed or sent, and an example of a
+recipient. The control: the page without the line that carries either does
+not carry it.
 -}
 sendStatusPage :: Spec
 sendStatusPage = describe "send help" $
     it "states the status of a refusal of send and an example" $ do
-        docs <- readFile "docs/wallet.md"
-        let section = unlines (sectionOf "cwt" ["send"] (lines docs))
-        section `shouldSatisfy` isInfixOf "status 27: "
-        section `shouldSatisfy` isInfixOf "Example: "
+        run <- viaCwt ["send", "--help"] ""
+        runExit run `shouldBe` ExitSuccess
+        runErr run `shouldBe` ""
+        let page = lines (runOut run)
+        forM_ ["status 27: nothing was signed, sent or written", "example: "] $
+            \said -> do
+                page `shouldSatisfy` any (isInfixOf said)
+                filter (not . isInfixOf said) page
+                    `shouldNotSatisfy` any (isInfixOf said)
 
 snapshots :: Spec
 snapshots = describe "snapshots" $

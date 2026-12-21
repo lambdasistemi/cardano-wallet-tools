@@ -15,6 +15,7 @@ module Support.Help
       allCommandPaths
 
       -- * One page
+    , acceptedSettings
     , unlistedOnPage
 
       -- * The documentation
@@ -35,6 +36,7 @@ import OptEnvConf.Doc
     , SetDoc (..)
     , parserDocs
     )
+import Support.Wallet (settingsOfPath)
 
 {- | Every command the parser declares, the intermediate ones too, and the
 root: @[]@, @["bundle"]@, @["bundle", "check"]@.
@@ -53,6 +55,14 @@ allCommandPaths = ([] :) . go [] . parserDocs
         AnyDocsAnd docs -> concatMap (go path) docs
         AnyDocsOr docs -> concatMap (go path) docs
         AnyDocsSingle _ -> []
+
+{- | The settings a command accepts: its own and those of every level above
+it, such as the wallet configuration file of the program. Read from the
+parser by the walk of 'settingsOfPath', not from what a page selects.
+-}
+acceptedSettings :: Parser a -> [String] -> [SetDoc]
+acceptedSettings tree path =
+    concat [settingsOfPath (take n path) tree | n <- [0 .. length path]]
 
 {- | The settings of a command that a person can pass on the command line
 and that its page therefore lists, with no line of the page that says each
@@ -82,6 +92,7 @@ unlistedOnPage settings page =
                 && all (`elem` wordsOfLine) (toList (setDocMetavar s))
                 && all (`isInfixOf` line) (toList (summaryOf <$> setDocHelp s))
                 && all (`isInfixOf` line) (toList (setDocDefault s))
+                && all ((`isInfixOf` line) . ("example: " <>)) (setDocExamples s)
 
 passedOnTheCommandLine :: SetDoc -> Bool
 passedOnTheCommandLine s =

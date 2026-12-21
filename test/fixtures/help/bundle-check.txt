@@ -7,5 +7,6 @@ Options:
   FILE                       Path to a bundle JSON file, version 1 or 2
   --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory)
   --rules-identity IDENTITY  Identity the rule set package must have (sha256: and 64 lowercase hex digits)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

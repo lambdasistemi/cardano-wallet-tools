@@ -536,7 +536,7 @@ receiptFile =
             , reader str
             , metavar "FILE"
             , help
-                "Also write the JSON receipt to FILE, created before anything is sent; it must not exist. When everything was sent and the copy cannot be completed, submit ends with status 26: the whole receipt is still on standard output and standard error names the file"
+                "Also write the JSON receipt to FILE, created before anything is sent and not to exist already, and when everything was sent and the copy cannot be completed submit ends with status 26: the whole receipt is still on standard output and standard error names the file"
             , example "receipt.json"
             ]
 

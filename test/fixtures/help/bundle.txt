@@ -3,7 +3,10 @@ Usage: cwt bundle COMMAND
 Inspect bundles of unsigned transactions
 
 Options:
-  -h, --help  Show this help text
+  -h, --help                 Show this help text
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Commands:
   check  Run the offline checks and the rules of a bundle file: no network, no key
+
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

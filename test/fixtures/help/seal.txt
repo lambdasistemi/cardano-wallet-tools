@@ -3,10 +3,11 @@ Usage: cwt seal --signing-key FILE --out FILE [--passphrase-fd N] [--work-factor
 Encrypt a signing key into an age scrypt vault
 
 Options:
-  -h, --help          Show this help text
-  --signing-key FILE  Plaintext cardano-cli signing key to seal
-  --out FILE          Vault file to create
-  --passphrase-fd N   Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  --work-factor N     Scrypt work factor, 1 to the cap (default: 18)
+  -h, --help                 Show this help text
+  --signing-key FILE         Plaintext cardano-cli signing key to seal
+  --out FILE                 Vault file to create (example: payment.age)
+  --passphrase-fd N          Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --work-factor N            Scrypt work factor, 1 to the cap (default: 18)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

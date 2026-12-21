@@ -3,10 +3,11 @@ Usage: cwt create --out FILE --network-magic N [--passphrase-fd N] [--work-facto
 Make a new signing key in a new age vault and print its address
 
 Options:
-  -h, --help         Show this help text
-  --out FILE         Vault file to create
-  --network-magic N  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  --passphrase-fd N  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  --work-factor N    Scrypt work factor, 1 to the cap (default: 18)
+  -h, --help                 Show this help text
+  --out FILE                 Vault file to create (example: payment.age)
+  --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  --passphrase-fd N          Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --work-factor N            Scrypt work factor, 1 to the cap (default: 18)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

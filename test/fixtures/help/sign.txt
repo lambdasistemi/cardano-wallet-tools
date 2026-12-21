@@ -5,7 +5,7 @@ Sign the transactions of a bundle offline into detached witness files
 Options:
   -h, --help                 Show this help text
   FILE                       Path to a bundle JSON file, version 1 or 2
-  --out DIR                  Directory for the witness files (default: the directory of the bundle)
+  --out DIR                  Directory for the witness files (default: the directory of the bundle) (example: witnesses)
   --signing-key-vault FILE   Age vault holding the signing key
   --passphrase-fd N          Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
   --vault-identity LABEL     Identity to sign with, in a vault holding several
@@ -14,5 +14,6 @@ Options:
   --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory)
   --rules-identity IDENTITY  Identity the rule set package must have (sha256: and 64 lowercase hex digits)
   --local-overlay FILE       The signer's own overlay (Turtle) joined to the rule set package's
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

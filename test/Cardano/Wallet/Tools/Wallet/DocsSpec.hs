@@ -23,8 +23,13 @@ import Data.Maybe (isJust)
 import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
 import OptEnvConf.Doc (SetDoc (..))
-import Support.Help (allCommandPaths, sectionOf, undocumented)
-import Support.Wallet (Run (..), settingsOfPath, viaCwt)
+import Support.Help
+    ( acceptedSettings
+    , allCommandPaths
+    , sectionOf
+    , undocumented
+    )
+import Support.Wallet (Run (..), viaCwt)
 import System.Exit (ExitCode (..))
 import Test.Hspec
 
@@ -136,14 +141,14 @@ envConfigDocumented = describe "env-config-documented" $ do
                 committed <- readFile "docs/wallet.md"
                 let section = sectionOf "cwt" path (lines committed)
                 section `shouldSatisfy` (not . null)
-                undocumented (settingsOfPath path tree) section `shouldBe` []
+                undocumented (acceptedSettings tree path) section `shouldBe` []
     it "the tree has settings read from the environment and from the file" $ do
-        let settings = concatMap (`settingsOfPath` tree) (allCommandPaths tree)
+        let settings = concatMap (acceptedSettings tree) (allCommandPaths tree)
         settings `shouldSatisfy` any (isJust . setDocEnvVars)
         settings `shouldSatisfy` any (isJust . setDocConfKeys)
     it "the check objects to a section that lacks the row of a setting" $ do
         committed <- readFile "docs/wallet.md"
-        let settings = settingsOfPath ["sign"] tree
+        let settings = acceptedSettings tree ["sign"]
             section = sectionOf "cwt" ["sign"] (lines committed)
             without = filter (not . isInfixOf "CWT_BUNDLE") section
         undocumented settings without `shouldSatisfy` (not . null)
@@ -152,7 +157,7 @@ envConfigDocumented = describe "env-config-documented" $ do
         "a row that names --network-magic but not the key network-magic is refused for the key"
         $ do
             committed <- readFile "docs/wallet.md"
-            let settings = settingsOfPath ["sign"] tree
+            let settings = acceptedSettings tree ["sign"]
                 section = sectionOf "cwt" ["sign"] (lines committed)
                 without = map (dropCell "| `network-magic` |") section
             without `shouldNotBe` section
@@ -162,7 +167,7 @@ envConfigDocumented = describe "env-config-documented" $ do
         "a row that names CWT_SIGNING_KEY_VAULT but not CWT_SIGNING_KEY is refused for the variable"
         $ do
             committed <- readFile "docs/wallet.md"
-            let settings = settingsOfPath ["sign"] tree
+            let settings = acceptedSettings tree ["sign"]
                 section = sectionOf "cwt" ["sign"] (lines committed)
                 without = map (dropCell "| `CWT_SIGNING_KEY` |") section
             without `shouldNotBe` section

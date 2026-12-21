@@ -29,6 +29,8 @@ import Cardano.Wallet.Tools.Wallet
 import Cardano.Wallet.Tools.Wallet.Help
     ( commandPage
     , overviewPage
+    , settingsAbove
+    , settingsOf
     , settingsTable
     )
 import Data.Text (Text)
@@ -56,7 +58,7 @@ walletDocs prefix =
             <> block
                 ( dropVersionRow (overviewPage prefix walletVersion walletSummary docs)
                 )
-            <> settingsTable docs
+            <> settingsTable (settingsOf docs)
             <> concatMap section (commandsOf [] docs)
             <> statuses
   where
@@ -66,13 +68,14 @@ walletDocs prefix =
                 defaultWalletMount{mountInvocation = prefix}
             )
     section (path, doc) =
-        [ "## `" <> T.pack (unwords (prefix : path)) <> "`"
-        , ""
-        ]
-            <> block (commandPage prefix (init' path) doc)
-            <> settingsTable (commandDocs doc)
-            <> examples path
-            <> notes path
+        let above = settingsAbove docs path
+        in  [ "## `" <> T.pack (unwords (prefix : path)) <> "`"
+            , ""
+            ]
+                <> block (commandPage prefix (init' path) above doc)
+                <> settingsTable (settingsOf (commandDocs doc) <> above)
+                <> examples path
+                <> notes path
     init' = reverse . drop 1 . reverse
     notes path =
         concat [[T.pack note, ""] | (p, note) <- walletNotes, p == path]

@@ -3,10 +3,11 @@ Usage: cwt sign-tx [--signing-key-vault FILE [--passphrase-fd N] [--vault-identi
 Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
 
 Options:
-  -h, --help                Show this help text
-  --signing-key-vault FILE  Age vault holding the signing key
-  --passphrase-fd N         Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  --vault-identity LABEL    Identity to sign with, in a vault holding several
-  --signing-key FILE        Plaintext cardano-cli signing key (a key not kept in a vault)
+  -h, --help                 Show this help text
+  --signing-key-vault FILE   Age vault holding the signing key
+  --passphrase-fd N          Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --vault-identity LABEL     Identity to sign with, in a vault holding several
+  --signing-key FILE         Plaintext cardano-cli signing key (a key not kept in a vault)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

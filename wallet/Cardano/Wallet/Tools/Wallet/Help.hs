@@ -23,6 +23,8 @@ module Cardano.Wallet.Tools.Wallet.Help
     , overviewPage
     , commandPage
     , summaryOf
+    , settingsOf
+    , settingsAbove
 
       -- * The reference of the settings
     , settingsTable
@@ -85,7 +87,11 @@ runWalletParser version description parser = do
                             (parserDocs parser)
                     exitSuccess
                 Right (Just (path, command)) -> do
-                    putStr . T.unpack $ commandPage program path command
+                    let above =
+                            settingsAbove
+                                (parserDocs parser)
+                                (path <> [commandDocArgument command])
+                    putStr . T.unpack $ commandPage program path above command
                     exitSuccess
 
 {- | The arguments without the first @--help@, or without the first @-h@,
@@ -114,25 +120,31 @@ overviewPage
     -- ^ what the program is for
     -> AnyDocs (Maybe SetDoc)
     -> Text
-overviewPage program version =
-    page program [] [versionRow]
+overviewPage program version description docs =
+    page program [] [versionRow] description docs (settingsOf docs)
   where
     versionRow =
         ( "--version"
         , "Output version information: " <> showVersion version
         )
 
-{- | The page of a command, given the words that lead to it and what the
-library knows of it.
+{- | The page of a command, given the words that lead to it, the settings
+declared above it, which it accepts too, and what the library knows of it.
 -}
-commandPage :: String -> [String] -> CommandDoc (Maybe SetDoc) -> Text
-commandPage program path command =
+commandPage
+    :: String
+    -> [String]
+    -> [SetDoc]
+    -> CommandDoc (Maybe SetDoc)
+    -> Text
+commandPage program path above command =
     page
         program
         (path <> [commandDocArgument command])
         []
         (commandDocHelp command)
         (commandDocs command)
+        (settingsOf (commandDocs command) <> above)
 
 -- | The page: usage, purpose, options, commands, where the rest is.
 page
@@ -141,8 +153,9 @@ page
     -> [(String, String)]
     -> String
     -> AnyDocs (Maybe SetDoc)
+    -> [SetDoc]
     -> Text
-page program path extra description docs =
+page program path extra description docs settings =
     T.unlines . map (T.stripEnd . T.pack) . concat $
         [ ["Usage: " <> usage]
         , [""]
@@ -167,7 +180,6 @@ page program path extra description docs =
             $ renderShortOptDocs
                 (unwords (program : path))
                 (docsToOptDocs docs)
-    settings = settingsOf docs
     rows = mapMaybe optionRow settings
     commandRows =
         [ (commandDocArgument c, commandDocHelp c)
@@ -201,11 +213,15 @@ optionRow s
     | otherwise = Just (spelled s, description)
   where
     summary = summaryOf (fromMaybe "" (setDocHelp s))
-    description = case setDocDefault s of
-        Just d
-            | not (d `isInfixOf` summary) ->
-                summary <> " (default: " <> d <> ")"
-        _ -> summary
+    description =
+        unwords
+            ( [summary]
+                <> [ "(default: " <> d <> ")"
+                   | Just d <- [setDocDefault s]
+                   , not (d `isInfixOf` summary)
+                   ]
+                <> ["(example: " <> e <> ")" | e <- setDocExamples s]
+            )
 
 reachable :: SetDoc -> Bool
 reachable s =
@@ -253,8 +269,8 @@ commandsOf = \case
 table: the option each sets, its variables, its configuration keys and the
 whole help text. A setting no flag reaches has a row too, for its variable.
 -}
-settingsTable :: AnyDocs (Maybe SetDoc) -> [Text]
-settingsTable docs = case settingsOf docs of
+settingsTable :: [SetDoc] -> [Text]
+settingsTable = \case
     [] -> []
     settings ->
         map
@@ -301,3 +317,18 @@ settingsTable docs = case settingsOf docs of
     newline c = c
     one '|' = "\\|"
     one c = [c]
+
+{- | The settings a command accepts that are declared above it: those of the
+program and of each command on the way to it, not its own. The words are the
+commands that lead to the command, the command itself last.
+-}
+settingsAbove :: AnyDocs (Maybe SetDoc) -> [String] -> [SetDoc]
+settingsAbove docs = \case
+    [] -> []
+    word : rest ->
+        settingsOf docs
+            <> concat
+                [ settingsAbove (commandDocs c) rest
+                | c <- commandsOf docs
+                , commandDocArgument c == word
+                ]

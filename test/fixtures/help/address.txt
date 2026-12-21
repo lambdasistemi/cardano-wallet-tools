@@ -3,11 +3,12 @@ Usage: cwt address [--signing-key-vault FILE [--passphrase-fd N] [--vault-identi
 Print the enterprise address of a signing key on a network
 
 Options:
-  -h, --help                Show this help text
-  --signing-key-vault FILE  Age vault holding the signing key
-  --passphrase-fd N         Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  --vault-identity LABEL    Identity to sign with, in a vault holding several
-  --signing-key FILE        Plaintext cardano-cli signing key (a key not kept in a vault)
-  --network-magic N         Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  -h, --help                 Show this help text
+  --signing-key-vault FILE   Age vault holding the signing key
+  --passphrase-fd N          Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --vault-identity LABEL     Identity to sign with, in a vault holding several
+  --signing-key FILE         Plaintext cardano-cli signing key (a key not kept in a vault)
+  --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
