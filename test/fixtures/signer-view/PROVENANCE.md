@@ -135,7 +135,7 @@ plutus data of the decoded transaction and the titles of the blueprint file.
 
 ## The views recorded for the redeemer lines
 
-`redeemers-no-rules.golden.txt` and `redeemers-none-under-rules.golden.txt` are
+`redeemers-no-rules.golden.txt` and `redeemers-none-under-rules.golden.txt` were first
 the view of the transaction `SignViewRedeemerSpec` builds, written by the
 library at commit `0fe51d0`, before the redeemer lines changed (`ledger/`,
 `wallet/` and `app/` are unchanged between that commit and the one that adds the
@@ -147,3 +147,34 @@ of integer, integer and bytes, with a blueprint written for each of the six
 purposes at run time (`redeemer-<purpose>.cip57.json` in a temporary directory,
 titles `<purpose>_payee`, `<purpose>_bond`, `<purpose>_memo`), so a redeemer
 decoded by the blueprint of another purpose shows other names.
+
+## The pin moved to v0.6.6.0 (`LedgerPinSpec`)
+
+`cabal.project` pins the library at the commit of its tag `v0.6.6.0`:
+`85015fccf0ebd20bbc3c9a528dd904a874ebb79f`, from
+`git ls-remote` of its origin, which names the same commit for `v0.6.6.0^{}`.
+The `--sha256` is `0fcl75bphcj36l19n5vrg125jwjfxzn4s8y1kd1cmakp96dcgsr5`, from
+`nix-prefetch-git` for that commit; the same command gives
+`1z3nqsh6sim6155zi0825rwcipz6fvhw4hr824l69pj3n5rn2vya` for the commit of
+`v0.6.4.0`, the value the file held before, so the method is the one the file
+uses.
+
+## The goldens that gained deposit and refund rows
+
+Three goldens changed with the move to v0.6.6.0, whose asset-flow view
+(cardano-ledger-rdf #134) has a `deposit` row for each deposit a transaction
+pays and a `refund` row for each it takes back. Each is the earlier output plus
+those rows, and nothing else:
+
+| golden | blob before | blob now | rows added |
+|---|---|---|---|
+| `redeemers-no-rules.golden.txt` | `828e842` | `378c344` | two `deposit` rows of `Proposal` (1000241 and 1000242 lovelace) and one `refund` row of `UnRegDeposit` (2000000), after the `fee` row and the `withdrawal` row |
+| `redeemers-none-under-rules.golden.txt` | `1766988` | `384a707` | the same three rows |
+| `scripts-view.golden.txt` | `fbc3fda` | `d0eb47b` | one `deposit` row of `RegDeposit` and one `refund` row of `UnRegDeposit`, 2000000 each |
+
+The two redeemer files were written at `0fe51d0`, where the renderer had no
+deposit or refund rows (see "The views recorded for the redeemer lines"); they
+are no longer that commit's output byte for byte. The proposal deposits come
+from the proposals of the transaction `SignViewRedeemerSpec` builds, and the
+registration and deregistration amounts from the certificates of
+`Support.SignViewScripts.scriptsTransaction`.

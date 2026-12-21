@@ -297,6 +297,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.MountSpec
     Cardano.Wallet.Tools.Wallet.NamesSpec
     Cardano.Wallet.Tools.Wallet.NetworkSettingSpec
+    Cardano.Wallet.Tools.Wallet.OverlayLiteralSpec
     Cardano.Wallet.Tools.Wallet.ResolutionSpec
     Cardano.Wallet.Tools.Wallet.RulePackagesSpec
     Cardano.Wallet.Tools.Wallet.RulesSpec
