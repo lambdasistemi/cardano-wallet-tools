@@ -34,9 +34,12 @@ the package's blueprint gives them (the payee output index, the bond).
   script is the one the ledger runs for that purpose: the spent output's
   payment script, the policy, the reward account's script, the certificate's
   or voter's script credential, or the guardrail script of the proposal.
-- **keri-advance** — a test on a cardano-keri checkpoint advance with the
-  cardano-keri rule set package shows the payee index and the bond by name.
-  Provenance is recorded (transaction, package version). A control in which
+- **keri-advance** — a test on a cardano-keri checkpoint advance shows the payee
+  index and the bond by name. The package is `register-advance` from
+  cardano-ledger-rdf v0.6.3.0, the only package carrying the checkpoint-register
+  blueprint, written from the cardano-keri validator at 58f1c63e; the advance is
+  built by ledger-rdf (the preprod advance has no recorded CBOR). Provenance is
+  recorded (answer A-001). A control in which
   the redeemer's fields do not match makes the mismatch line appear.
 - **view-unchanged-otherwise** — without a rule set, or for a transaction with
   no redeemers, the view is byte-identical to today's. Names go through the
