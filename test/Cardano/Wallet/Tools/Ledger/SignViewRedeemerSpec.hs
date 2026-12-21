@@ -34,7 +34,7 @@ import Cardano.Ledger.Address
     , AccountId (..)
     , Withdrawals (..)
     )
-import Cardano.Ledger.Api.Tx (bodyTxL, witsTxL)
+import Cardano.Ledger.Api.Tx (bodyTxL)
 import Cardano.Ledger.Api.Tx.Body
     ( certsTxBodyL
     , inputsTxBodyL
@@ -47,11 +47,6 @@ import Cardano.Ledger.Api.Tx.Cert
     ( pattern RegPoolTxCert
     , pattern RetirePoolTxCert
     )
-import Cardano.Ledger.Api.Tx.Wits
-    ( AsIx (..)
-    , rdmrsTxWitsL
-    , unRedeemers
-    )
 import Cardano.Ledger.BaseTypes (EpochNo (..), StrictMaybe (..))
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
@@ -61,7 +56,6 @@ import Cardano.Ledger.Conway.Governance
     , Voter (..)
     , VotingProcedures (..)
     )
-import Cardano.Ledger.Conway.Scripts (ConwayPlutusPurpose (..))
 import Cardano.Ledger.Conway.TxCert
     ( ConwayDelegCert (..)
     , ConwayGovCert (..)
@@ -72,11 +66,9 @@ import Cardano.Ledger.Core (TxCert)
 import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.Hashes (ScriptHash (..))
 import Cardano.Ledger.Mary.Value (MultiAsset (..), PolicyID (..))
-import Cardano.Ledger.Plutus.Data (getPlutusData)
-import Cardano.Ledger.Plutus.ExUnits (ExUnits (..))
 import Cardano.Ledger.TxIn (TxIn)
 import Cardano.Tx.RuleSet (RuleSetPackage)
-import Control.Monad (forM_)
+import Control.Monad (forM, forM_)
 import Data.ByteString (ByteString)
 import Data.Foldable (toList)
 import Data.Function ((&))
@@ -296,10 +288,10 @@ drivenItems :: [Item]
 drivenItems = itemsOf driven
 
 {- | The scripts a package registers the blueprint of the redeemers at: the
-second item of each purpose.
+first item of each purpose, the one that carries a label too.
 -}
 registeredScripts :: [ByteString]
-registeredScripts = [scriptBytes (secondSeed role) | role <- [minBound ..]]
+registeredScripts = [scriptBytes (firstSeed role) | role <- [minBound ..]]
 
 registered :: Item -> Bool
 registered item = itemScript item `elem` registeredScripts
@@ -345,9 +337,45 @@ labelOf item = lookup (itemRole item, itemScript item) table
         , ((Rewards, scriptBytes (firstSeed Rewards)), "Alpha Stake")
         ]
 
--- | The blueprint of the redeemers registered at each script of 'registeredScripts'.
-blueprints :: [(String, FilePath)]
-blueprints = [(hexOf script, redeemerBlueprint) | script <- registeredScripts]
+{- | The name a role gives the titles of the blueprint of its redeemers: a
+redeemer is decoded by the blueprint of the script of its own purpose
+only when the names it shows are the ones of that role.
+-}
+roleName :: Role -> String
+roleName = \case
+    Spends -> "spend"
+    Mints -> "mint"
+    Rewards -> "reward"
+    Certifies -> "certify"
+    Votes -> "vote"
+    Proposes -> "propose"
+
+{- | The blueprints written for the roles, one each, registered at the
+scripts of the first items, and the titles each declares, read back
+from its file.
+-}
+data RoleBlueprints = RoleBlueprints
+    { roleFiles :: [(String, FilePath)]
+    , roleTitles :: Role -> [String]
+    }
+
+writeRoleBlueprints :: FilePath -> IO RoleBlueprints
+writeRoleBlueprints dir = do
+    written <- forM [minBound .. maxBound] $ \role -> do
+        file <- roleBlueprint dir (roleName role)
+        titles <- fieldTitles file "Action"
+        pure (role, file, titles)
+    pure
+        RoleBlueprints
+            { roleFiles =
+                [ (hexOf (scriptBytes (firstSeed role)), file)
+                | (role, file, _) <- written
+                ]
+            , roleTitles = \role ->
+                fromMaybe
+                    (error "a role without a blueprint")
+                    (lookup role [(r, titles) | (r, _, titles) <- written])
+            }
 
 -- | The package under test: what it declares and what it types.
 data Package = Package
@@ -357,13 +385,19 @@ data Package = Package
     -- ^ the blueprint is registered at the second items
     }
 
--- | The package written and loaded, in a directory.
-packageOf :: FilePath -> Package -> IO RuleSetPackage
-packageOf dir p =
-    packageWith
-        dir
-        (if named p then declaredNames else [])
-        (if typed p then blueprints else [])
+{- | The package written and loaded, in a directory, with the titles its
+blueprints give the redeemers of each role.
+-}
+packageOf
+    :: FilePath -> Package -> IO (RuleSetPackage, Role -> [String])
+packageOf dir p = do
+    roles <- writeRoleBlueprints dir
+    package <-
+        packageWith
+            dir
+            (if named p then declaredNames else [])
+            (if typed p then roleFiles roles else [])
+    pure (package, roleTitles roles)
 
 -- | What the view is read under.
 data Reading = Reading
@@ -395,14 +429,16 @@ numbered = zip [1 ..] drivenItems
 {- | The view of the one transaction of a bundle: with the producers of
 the inputs when the reading says so.
 -}
-viewUnder :: Reading -> IO [String]
+viewUnder :: Reading -> IO ([String], Role -> [String])
 viewUnder reading = withTempDir "redeemers" $ \dir -> do
-    package <- traverse (packageOf dir) (readPackage reading)
-    let tx = withEveryRedeemer reading
+    loadedPackage <- traverse (packageOf dir) (readPackage reading)
+    let package = fst <$> loadedPackage
+        titles = maybe (const []) snd loadedPackage
+        tx = withEveryRedeemer reading
         bundle
             | readResolved reading = v2Bundle [tx] [producer]
             | otherwise = v1Bundle [tx]
-    pure (firstBlock (bundleView package bundle))
+    pure (firstBlock (bundleView package bundle), titles)
   where
     firstBlock ls = case blocksOf ls of
         b : _ -> b
@@ -422,7 +458,8 @@ redeemerGroups block = groups (drop 1 (sectionOf "redeemers" block))
 reading: the target (named, labelled, unresolved), the data (raw or by the
 names of the blueprint) and the mismatch line.
 -}
-expectedGroup :: [String] -> Reading -> (Integer, Item) -> [String]
+expectedGroup
+    :: (Role -> [String]) -> Reading -> (Integer, Item) -> [String]
 expectedGroup titles reading (n, item) =
     ("    " <> target <> ": " <> shown <> " " <> unitsText)
         : [mismatchLine | mismatched]
@@ -446,21 +483,20 @@ expectedGroup titles reading (n, item) =
         Nothing -> False
     mismatched = decoded && readMismatch reading
     shown
-        | decoded && not (readMismatch reading) = typedAction titles n
+        | decoded && not (readMismatch reading) =
+            typedAction (titles (itemRole item)) n
         | readMismatch reading && registered item =
             renderData (mismatching n)
         | otherwise = renderData (matching n)
 
-{- | The expected groups of a reading, and the groups the view wrote, both
-sorted: the order of the rows is the ledger's order of the redeemers, not
-the specs'.
+{- | The expected groups of a reading and the groups the view wrote, in the
+order of the ledger's redeemers: purpose, then index.
 -}
 agree :: Reading -> Expectation
 agree reading = do
-    titles <- actionTitles
-    block <- viewUnder reading
-    sort (redeemerGroups block)
-        `shouldBe` sort (map (expectedGroup titles reading) numbered)
+    (block, titles) <- viewUnder reading
+    redeemerGroups block
+        `shouldBe` map (expectedGroup titles reading) numbered
 
 -- * The specs
 
@@ -495,15 +531,27 @@ orderAssumed = describe "the transaction the specs build" $
 withoutRules :: Spec
 withoutRules =
     describe
-        "with no rule set the redeemer lines are the ones the view always wrote"
-        $ it
-            "names the input, the policy and the reward account and gives the index of the rest"
-        $ agree
-            Reading
-                { readPackage = Nothing
-                , readResolved = True
-                , readMismatch = False
-                }
+        "with no rule set the view is the one it always was"
+        $ do
+            let reading =
+                    Reading
+                        { readPackage = Nothing
+                        , readResolved = True
+                        , readMismatch = False
+                        }
+            it
+                "is, byte for byte and in the order it was written, the view of the commit that precedes the redeemer lines"
+                $ do
+                    (block, _) <- viewUnder reading
+                    expected <- readFile (goldenOf "redeemers-no-rules.golden.txt")
+                    unlines block `shouldBe` expected
+            it
+                "names the input, the policy and the reward account and gives the index of the rest"
+                $ agree reading
+
+-- | A view recorded before the redeemer lines changed.
+goldenOf :: FilePath -> FilePath
+goldenOf name = "test" </> "fixtures" </> "signer-view" </> name
 
 -- * redeemer-target-named
 
@@ -518,7 +566,7 @@ targetsNamed = describe "a redeemer line names what it drives" $ do
                 , readMismatch = False
                 }
     it "agrees with the certificate rows on the kind of each certificate" $ do
-        block <-
+        (block, _) <-
             viewUnder
                 Reading
                     { readPackage = Just Package{named = False, typed = False}
@@ -526,14 +574,24 @@ targetsNamed = describe "a redeemer line names what it drives" $ do
                     , readMismatch = False
                     }
         let certificates = sectionOf "certificates" block
-        forM_ [i | i <- drivenItems, itemRole i == Certifies] $ \item ->
-            certificates
-                `shouldSatisfy` any
-                    ( isPrefixOf
-                        ( "    "
-                            <> drop (length ("certifying " :: String)) (itemNamed item)
+            rows = concat (redeemerGroups block)
+        forM_
+            [(i, item) | item <- drivenItems, Certify i <- [itemPurpose item]]
+            $ \(i, item) -> do
+                rows
+                    `shouldSatisfy` any
+                        (isPrefixOf ("    " <> itemNamed item <> ": "))
+                certificates
+                    `shouldSatisfy` any
+                        ( isPrefixOf
+                            ( "    "
+                                <> show i
+                                <> ": "
+                                <> drop
+                                    (length ("certifying " <> show i <> " "))
+                                    (itemNamed item)
+                            )
                         )
-                    )
 
 labelsOfTargets :: Spec
 labelsOfTargets = describe
@@ -551,7 +609,7 @@ labelsOfTargets = describe
         it
             "writes the same label on the row of the input, of the withdrawal and on the redeemer"
             $ do
-                block <- viewUnder reading
+                (block, _) <- viewUnder reading
                 let rows = concat (redeemerGroups block)
                 forM_ ["Alpha Spend", "Alpha Policy", "Alpha Stake"] $ \label ->
                     filter (isInfixOf ("(" <> label <> ")")) rows
@@ -768,7 +826,7 @@ mismatchedFields = describe
                     , readMismatch = True
                     }
         agree reading
-        block <- viewUnder reading
+        (block, _) <- viewUnder reading
         length (filter (== mismatchLine) block) `shouldBe` 6
 
 -- * terminal safety
@@ -827,14 +885,18 @@ terminalSafe = describe
 -- * view-unchanged-otherwise, for a transaction with no redeemers
 
 noRedeemers :: Spec
-noRedeemers = describe "a transaction with no redeemers" $
-    it "has the same view under a rule set as under none" $
-        withTempDir "none" $ \dir -> do
-            package <- packageOf dir Package{named = True, typed = True}
-            let plain = firstOf (bundleView Nothing (v1Bundle [driven]))
-                under = firstOf (bundleView (Just package) (v1Bundle [driven]))
-            sectionOf "redeemers" plain `shouldBe` ["  redeemers: none"]
-            sectionOf "redeemers" under `shouldBe` ["  redeemers: none"]
+noRedeemers = describe "a transaction with no redeemers"
+    $ it
+        "has, under a rule set that names and types, the view it had before"
+    $ withTempDir "none"
+    $ \dir -> do
+        (package, _) <- packageOf dir Package{named = True, typed = True}
+        let under =
+                firstOf (bundleView (Just package) (v2Bundle [driven] [producer]))
+        expected <-
+            readFile (goldenOf "redeemers-none-under-rules.golden.txt")
+        sectionOf "redeemers" under `shouldBe` ["  redeemers: none"]
+        unlines under `shouldBe` expected
 
 -- * keri-advance
 
@@ -886,8 +948,8 @@ keriAdvance = describe
                     )
                 ]
             spendRow tx datum =
-                let ref = refOf (Set.toAscList (tx ^. bodyTxL . inputsTxBodyL) !! spendIx tx)
-                    (ExUnits mem steps) = unitsOf tx
+                let (i, _, (mem, steps)) = advanceRedeemer tx
+                    ref = refOf (Set.toAscList (tx ^. bodyTxL . inputsTxBodyL) !! i)
                 in  "    spend "
                         <> ref
                         <> ": "
@@ -897,17 +959,11 @@ keriAdvance = describe
                         <> ", steps "
                         <> show steps
                         <> ")"
-            carried tx = case Map.toAscList (unRedeemers (tx ^. witsTxL . rdmrsTxWitsL)) of
-                [(ConwaySpending (AsIx i), (datum, eu))] -> (fromIntegral i :: Int, getPlutusData datum, eu)
-                other -> error ("not one spend redeemer: " <> show (length other))
-            spendIx tx = let (i, _, _) = carried tx in i
-            unitsOf tx = let (_, _, eu) = carried tx in eu
-            dataOfTx tx = let (_, d, _) = carried tx in d
-            viewOfAdvance = fmap firstOf . advanceView
+            dataOfTx tx = let (_, d, _) = advanceRedeemer tx in d
         forM_ examples $ \(file, what) ->
             it ("shows " <> what <> " (" <> file <> ")") $ do
                 tx <- recorded ("examples" </> file <> ".hex")
-                block <- viewOfAdvance tx
+                block <- advanceBlock tx
                 let expected =
                         fromMaybe
                             (error "data the oracle does not know")
@@ -918,7 +974,7 @@ keriAdvance = describe
             tx <- recorded "examples/keep-pays-the-payee.hex"
             dataOfTx tx
                 `shouldBe` PLC.Constr 0 [PLC.I 1, PLC.Constr 0 [], PLC.I 0]
-            block <- viewOfAdvance tx
+            block <- advanceBlock tx
             concat (sectionOf "redeemers" block)
                 `shouldSatisfy` isInfixOf "payee_output_index: 1"
             concat (sectionOf "redeemers" block)
@@ -927,18 +983,10 @@ keriAdvance = describe
             "says the redeemer does not match when its fields are not the blueprint's"
             $ do
                 tx <- recorded "examples/keep-pays-the-payee.hex"
-                let datum = PLC.Constr 0 [PLC.I 1, PLC.Constr 0 [], PLC.I 0, PLC.I 99]
-                    altered =
-                        tx
-                            & withRedeemers [(Spend (fromIntegral (spendIx tx)), datum, (5, 6))]
-                block <- viewOfAdvance altered
+                let altered = mismatchedAdvance tx
+                block <- advanceBlock altered
                 drop 1 (sectionOf "redeemers" block)
-                    `shouldBe` [ "    spend "
-                                    <> refOf
-                                        (Set.toAscList (altered ^. bodyTxL . inputsTxBodyL) !! spendIx tx)
-                                    <> ": "
-                                    <> renderData datum
-                                    <> " (mem 5, steps 6)"
+                    `shouldBe` [ spendRow altered (renderData (dataOfTx altered))
                                , mismatchLine
                                ]
 

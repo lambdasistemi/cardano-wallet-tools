@@ -88,9 +88,6 @@ fixed key, which the overlay does not name) and `satisfying.hex` is
 the overlay names as the application).
 
 Written for this repository, for the signer view of redeemers (issue 56):
-`packages/blueprints/blueprints/redeemer.cip57.json`, the redeemer of a
-validator of one constructor with three fields (`payee`, `bond`, `memo`), whose
-titles are not in alphabetical order so the view's ordering by name shows, and
 `packages/blueprints/blueprints/hostile-redeemer.cip57.json`, one field whose
 title carries a tab, an escape, a bell and a right-to-left override, to prove
 blueprint text of a redeemer line reaches the terminal only through the view's

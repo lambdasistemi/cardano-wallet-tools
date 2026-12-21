@@ -132,3 +132,18 @@ package is written at run time. The checkpoint advance is the recorded hex of
 `deposit-needs-no-payee` and `convict-is-not-an-advance`, spending the output of
 `producers/register-output.hex`. The expected typed text is derived from the
 plutus data of the decoded transaction and the titles of the blueprint file.
+
+## The views recorded for the redeemer lines
+
+`redeemers-no-rules.golden.txt` and `redeemers-none-under-rules.golden.txt` are
+the view of the transaction `SignViewRedeemerSpec` builds, written by the
+library at commit `0fe51d0`, before the redeemer lines changed (`ledger/`,
+`wallet/` and `app/` are unchanged between that commit and the one that adds the
+files). The first has the twelve redeemers the spec drives, under no rule set;
+the second the same transaction without redeemers, under a package that names
+and types, with the producers of its inputs in the bundle. Each is compared in
+full, line by line and in order. The redeemers of the spec are of three fields
+of integer, integer and bytes, with a blueprint written for each of the six
+purposes at run time (`redeemer-<purpose>.cip57.json` in a temporary directory,
+titles `<purpose>_payee`, `<purpose>_bond`, `<purpose>_memo`), so a redeemer
+decoded by the blueprint of another purpose shows other names.

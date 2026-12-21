@@ -30,8 +30,7 @@ module Support.SignViewRedeemers
     , matching
     , mismatching
     , typedAction
-    , actionTitles
-    , redeemerBlueprint
+    , roleBlueprint
     , hostileRedeemerBlueprint
     , fieldTitles
     , units
@@ -42,7 +41,9 @@ module Support.SignViewRedeemers
       -- * The recorded checkpoint advance
     , keriPackage
     , recorded
-    , advanceView
+    , advanceBlock
+    , advanceRedeemer
+    , mismatchedAdvance
 
       -- * Spelling
     , voterText
@@ -51,11 +52,16 @@ module Support.SignViewRedeemers
 
 import Cardano.Crypto.Hash (hashFromBytes, hashToBytes)
 import Cardano.Ledger.Address (AccountAddress (..), AccountId (..))
-import Cardano.Ledger.Api.Tx (bodyTxL)
+import Cardano.Ledger.Api.Tx (bodyTxL, witsTxL)
 import Cardano.Ledger.Api.Tx.Body
     ( mintTxBodyL
     , proposalProceduresTxBodyL
     , votingProceduresTxBodyL
+    )
+import Cardano.Ledger.Api.Tx.Wits
+    ( AsIx (..)
+    , rdmrsTxWitsL
+    , unRedeemers
     )
 import Cardano.Ledger.BaseTypes
     ( Anchor (..)
@@ -76,6 +82,7 @@ import Cardano.Ledger.Conway.Governance
     , VotingProcedure (..)
     , VotingProcedures (..)
     )
+import Cardano.Ledger.Conway.Scripts (ConwayPlutusPurpose (..))
 import Cardano.Ledger.Core (emptyPParamsUpdate, eraProtVerHigh)
 import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.Hashes (ScriptHash (..), unsafeMakeSafeHash)
@@ -85,9 +92,17 @@ import Cardano.Ledger.Mary.Value
     , MultiAsset (..)
     , PolicyID (..)
     )
+import Cardano.Ledger.Plutus.Data (getPlutusData)
+import Cardano.Ledger.Plutus.ExUnits (ExUnits (..))
 import Cardano.Ledger.TxIn (TxId (..))
 import Cardano.Tx.RuleSet (RuleSetPackage)
-import Data.Aeson (Value (..), eitherDecodeFileStrict)
+import Data.Aeson
+    ( Value (..)
+    , eitherDecodeFileStrict
+    , encodeFile
+    , object
+    , (.=)
+    )
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString (ByteString)
@@ -102,7 +117,7 @@ import Data.OSet.Strict qualified as OSet
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Word (Word64, Word8)
-import Lens.Micro ((&), (.~))
+import Lens.Micro ((&), (.~), (^.))
 import PlutusCore.Data qualified as PLC
 import Support.Ledger (ConwayTx, hexOf)
 import Support.Rules
@@ -112,7 +127,15 @@ import Support.Rules
     , noRules
     , writeRuleSet
     )
-import Support.SignView (Declared, bundleView, namingRules, v2Bundle)
+import Support.SignView
+    ( Declared
+    , Purpose (Spend)
+    , blocksOf
+    , bundleView
+    , namingRules
+    , v2Bundle
+    , withRedeemers
+    )
 import System.FilePath ((</>))
 
 -- * What a transaction drives
@@ -238,13 +261,50 @@ typedAction titles seed =
         , "0x" <> hexOf (BS.pack [fromIntegral seed, 0xff])
         ]
 
--- | The titles of the fields of the action of the redeemer blueprint.
-actionTitles :: IO [String]
-actionTitles = fieldTitles redeemerBlueprint "Action"
+{- | A blueprint written in the directory for the redeemers of one role: one
+constructor of three fields whose titles carry the role, so that the
+names of a redeemer say which blueprint decoded it. The titles are not
+in alphabetical order, the order the view must not depend on.
+-}
+roleBlueprint :: FilePath -> String -> IO FilePath
+roleBlueprint dir role = do
+    let file = dir </> ("redeemer-" <> role <> ".cip57.json")
+        field :: String -> String -> Value
+        field title kind = object ["title" .= title, "dataType" .= kind]
+    encodeFile file $
+        object
+            [ "preamble"
+                .= object ["title" .= role, "plutusVersion" .= ("v3" :: String)]
+            , "validators"
+                .= [ object
+                        [ "title" .= (role <> ".action")
+                        , "redeemer"
+                            .= object
+                                [ "title" .= ("action" :: String)
+                                , "schema"
+                                    .= object ["$ref" .= ("#/definitions/Action" :: String)]
+                                ]
+                        ]
+                   ]
+            , "definitions"
+                .= object
+                    [ "Action"
+                        .= object
+                            [ "title" .= ("Action" :: String)
+                            , "dataType" .= ("constructor" :: String)
+                            , "index" .= (0 :: Int)
+                            , "fields"
+                                .= [ field (role <> "_payee") "integer"
+                                   , field (role <> "_bond") "integer"
+                                   , field (role <> "_memo") "bytes"
+                                   ]
+                            ]
+                    ]
+            ]
+    pure file
 
--- | The blueprints written for the redeemers, named under the fixtures.
-redeemerBlueprint, hostileRedeemerBlueprint :: FilePath
-redeemerBlueprint = "packages/blueprints/blueprints/redeemer.cip57.json"
+-- | The blueprint of one field whose title is hostile, under the fixtures.
+hostileRedeemerBlueprint :: FilePath
 hostileRedeemerBlueprint =
     "packages/blueprints/blueprints/hostile-redeemer.cip57.json"
 
@@ -345,11 +405,41 @@ recorded file = do
             (BL.fromStrict bytes)
         )
 
-{- | The lines of the view of a transaction that spends the register output
-the package records, under the package.
+{- | The lines of the one transaction of the view of a transaction that
+spends the register output the package records, under the package.
 -}
-advanceView :: ConwayTx -> IO [String]
-advanceView tx = do
+advanceBlock :: ConwayTx -> IO [String]
+advanceBlock tx = do
     producerTx <- recorded "producers/register-output.hex"
     package <- loaded keriPackage
-    pure (bundleView (Just package) (v2Bundle [tx] [producerTx]))
+    case blocksOf (bundleView (Just package) (v2Bundle [tx] [producerTx])) of
+        block : _ -> pure block
+        [] -> fail "no transaction in the view"
+
+{- | The one spend redeemer a recorded advance carries: the index of its
+input, its data and its execution units.
+-}
+advanceRedeemer :: ConwayTx -> (Int, PLC.Data, (Word64, Word64))
+advanceRedeemer tx = case Map.toAscList (unRedeemers (tx ^. witsTxL . rdmrsTxWitsL)) of
+    [(ConwaySpending (AsIx i), (datum, ExUnits mem steps))] ->
+        ( fromIntegral i
+        , getPlutusData datum
+        , (fromIntegral mem, fromIntegral steps)
+        )
+    other -> error ("not one spend redeemer: " <> show (length other))
+
+{- | The advance with a field more in its redeemer than the blueprint of
+its script declares, so the blueprint does not decode it.
+-}
+mismatchedAdvance :: ConwayTx -> ConwayTx
+mismatchedAdvance tx =
+    tx
+        & withRedeemers
+            [
+                ( Spend (fromIntegral i)
+                , PLC.Constr 0 [PLC.I 1, PLC.Constr 0 [], PLC.I 0, PLC.I 99]
+                , units 5
+                )
+            ]
+  where
+    (i, _, _) = advanceRedeemer tx
