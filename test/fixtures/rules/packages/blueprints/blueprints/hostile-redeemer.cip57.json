@@ -1,0 +1,19 @@
+{
+  "preamble": { "title": "hostile-redeemer", "plutusVersion": "v3" },
+  "validators": [
+    {
+      "title": "hostile.spend",
+      "redeemer": { "title": "hostile", "schema": { "$ref": "#/definitions/Hostile" } }
+    }
+  ],
+  "definitions": {
+    "Hostile": {
+      "title": "Hostile",
+      "dataType": "constructor",
+      "index": 0,
+      "fields": [
+        { "title": "amount\u0009\u001b[31m\u0007red‮flipped", "dataType": "integer" }
+      ]
+    }
+  }
+}

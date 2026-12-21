@@ -16,6 +16,7 @@ import Data.List (isInfixOf)
 import Data.Text qualified as T
 import Support.LocalOverlay (addOnlyRefusal, localMark, payerRefusal)
 import Support.Resolution (checkName, producerChecks)
+import Support.SignViewRedeemers (advanceView, recorded)
 import Support.Wallet (Run (..), viaCwt)
 import System.Exit (ExitCode (..))
 import Test.Hspec
@@ -73,6 +74,32 @@ spec = do
             , "leaves the transaction like the fee"
             , "does not add up a balance"
             ]
+        -- the redeemer lines are described where the view is
+        mapM_
+            saysInView
+            [ "each redeemer line names what the redeemer drives"
+            , "a redeemer line says `unresolved`"
+            , "the kind of the certificate"
+            , "the voter"
+            , "typed by the names the blueprint gives its fields"
+            , "`redeemer does not match the blueprint of its script`"
+            , "identical to what it was without a rule set"
+            ]
+        it
+            "shows redeemer lines that are what the view writes for the recorded checkpoint advance"
+            $ do
+                tx <- recorded "examples/keep-pays-the-payee.hex"
+                view <- advanceView tx
+                let section = snd (T.breakOn "<!-- redeemer-example -->" (T.pack page))
+                    documented =
+                        lines
+                            . T.unpack
+                            . fst
+                            . T.breakOn "```"
+                            . T.drop (T.length "<!-- redeemer-example -->\n```text\n")
+                            $ section
+                length documented `shouldSatisfy` (>= 2)
+                forM_ documented $ \l -> view `shouldContain` [l]
 
     describe "docs/bundle.md names the constructs a rule may use" $ do
         page <- runIO (readFile "docs/bundle.md")

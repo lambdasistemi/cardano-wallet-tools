@@ -86,3 +86,35 @@ its examples, which are the examples of other packages: `violating.hex` is
 fixed key, which the overlay does not name) and `satisfying.hex` is
 `packages/frozen-destination/examples/violating.hex` (an output at the script
 the overlay names as the application).
+
+Written for this repository, for the signer view of redeemers (issue 56):
+`packages/blueprints/blueprints/redeemer.cip57.json`, the redeemer of a
+validator of one constructor with three fields (`payee`, `bond`, `memo`), whose
+titles are not in alphabetical order so the view's ordering by name shows, and
+`packages/blueprints/blueprints/hostile-redeemer.cip57.json`, one field whose
+title carries a tab, an escape, a bell and a right-to-left override, to prove
+blueprint text of a redeemer line reaches the terminal only through the view's
+filter.
+
+From lambdasistemi/cardano-ledger-rdf at commit
+`ef05ab1f0f034c658bf5ef206c2e38d0f9e2e463` (tag v0.6.3.0, Apache-2.0):
+
+- `packages/register-advance`, the whole package, byte for byte
+  (`test/fixtures/rule-set-packages/packages/register-advance` of that
+  repository): the manifest, the blueprint of the spend redeemer of the
+  `checkpoint_register` validator of cardano-keri, a rule about an advance, a
+  producer output at the validator's script address and six example
+  transactions as hex. Its own provenance note is
+  `test/fixtures/rule-set-packages/ADVANCE-PROVENANCE.md` there. In short: the
+  validator and its redeemer `Advance { payee_output_index, bond,
+  successor_index }` (`bond = Keep | Deposit { signatures }`) are those of
+  `onchain/validators/checkpoint_register.ak` at cardano-keri commit
+  `58f1c63e`; the script hash is the one of the preprod deployment
+  (`deploy/preprod/m1-manifest.json`, `checkpoint.policyId`); the blueprint is
+  written there from that source, because `onchain/plutus.json` is not tracked in
+  cardano-keri; the transactions are built in cardano-ledger-rdf, with the input
+  ids of its builders, not the chain's. The preprod advance of the cardano-keri
+  record (`7798182a7b8389dd0963dc4a7929516b8ed0635fe4bc43f0bdb4ebca7f3d8d2d`)
+  has no recorded transaction bytes in any repository. cardano-keri carries no
+  rule set package with this blueprint; this package is the one that does, until
+  it does.

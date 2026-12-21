@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "name": "register-advance",
+  "version": "1.0.0",
+  "vocabulary": {
+    "iri": "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano/transactions",
+    "version": "0.1.0-phaseA"
+  },
+  "evidence": ["resolved-inputs", "typed-datums"],
+  "blueprints": [
+    {
+      "script": "0c16c12ce8ca60872cadd545d1282f07dc93b5d22a134e4425355734",
+      "file": "blueprints/checkpoint-register.cip57.json"
+    }
+  ],
+  "rules": [
+    {
+      "file": "rules/advance-pays-premium.shacl.ttl",
+      "examples": {
+        "violating": [
+          {
+            "transaction": "examples/keep-names-the-successor.hex",
+            "producers": ["producers/register-output.hex"]
+          },
+          {
+            "transaction": "examples/keep-names-a-missing-index.hex",
+            "producers": ["producers/register-output.hex"]
+          },
+          {
+            "transaction": "examples/keep-pays-less-than-the-premium.hex",
+            "producers": ["producers/register-output.hex"]
+          }
+        ],
+        "satisfying": [
+          {
+            "transaction": "examples/keep-pays-the-payee.hex",
+            "producers": ["producers/register-output.hex"]
+          },
+          {
+            "transaction": "examples/deposit-needs-no-payee.hex",
+            "producers": ["producers/register-output.hex"]
+          },
+          {
+            "transaction": "examples/convict-is-not-an-advance.hex",
+            "producers": ["producers/register-output.hex"]
+          }
+        ]
+      }
+    }
+  ]
+}

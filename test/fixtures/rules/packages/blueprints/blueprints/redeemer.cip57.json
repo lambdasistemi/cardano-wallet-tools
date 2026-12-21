@@ -1,0 +1,21 @@
+{
+  "preamble": { "title": "redeemer", "plutusVersion": "v3" },
+  "validators": [
+    {
+      "title": "action.spend",
+      "redeemer": { "title": "action", "schema": { "$ref": "#/definitions/Action" } }
+    }
+  ],
+  "definitions": {
+    "Action": {
+      "title": "Action",
+      "dataType": "constructor",
+      "index": 0,
+      "fields": [
+        { "title": "payee", "dataType": "integer" },
+        { "title": "bond", "dataType": "integer" },
+        { "title": "memo", "dataType": "bytes" }
+      ]
+    }
+  }
+}

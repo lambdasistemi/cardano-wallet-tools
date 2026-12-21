@@ -1,0 +1,45 @@
+# An advance of the checkpoint register that keeps the bond pays its
+# premium to the output its redeemer names, and that output is not the
+# successor checkpoint. The redeemer is reached from the spent register
+# input by cardano:redeemerFor; payee_output_index and successor_index are
+# read by name from the typed fields of the blueprint (the predicates the
+# emitter mints under the graph name tx), the bond from the
+# plutus data structure of the redeemer (Keep is constructor 0). The index
+# is joined to the transaction's outputs by cardano:hasIndex.
+@prefix sh:  <http://www.w3.org/ns/shacl#> .
+@prefix adv: <https://example.test/rules/register-advance#> .
+
+adv:pays
+    a sh:NodeShape ;
+    sh:targetClass <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#Transaction> ;
+    sh:severity sh:Violation ;
+    sh:sparql [
+        sh:message "{$this} advances the register without paying its premium to an output other than the successor." ;
+        sh:select """
+            PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+            PREFIX fixture: <https://lambdasistemi.github.io/cardano-rdf/fixtures/tx#>
+            SELECT $this WHERE {
+                $this a cardano:Transaction ;
+                    cardano:hasInput ?input .
+                ?input cardano:fromTxOutRef ?ref .
+                ?redeemer cardano:redeemerFor ?ref ;
+                    cardano:hasPurpose "Spend" ;
+                    cardano:hasData ?data .
+                ?data cardano:hasPlutusData ?root .
+                ?root cardano:constrIndex 0 ;
+                    cardano:hasField ?bondField .
+                ?bondField cardano:fieldIndex 1 ;
+                    cardano:fieldValue ?bond .
+                ?bond cardano:constrIndex 0 .
+                ?data fixture:SpendRedeemer_payee_output_index ?payee ;
+                    fixture:SpendRedeemer_successor_index ?successor .
+                FILTER NOT EXISTS {
+                    $this cardano:hasOutput ?output .
+                    ?output cardano:hasIndex ?payee ;
+                        cardano:lovelace ?paid .
+                    FILTER(?payee != ?successor)
+                    FILTER(?paid >= 1000000)
+                }
+            }
+        """ ;
+    ] .
