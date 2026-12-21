@@ -28,6 +28,7 @@ module Cardano.Wallet.Tools.Wallet.Command.Send
     , SendTarget (..)
     , sendParser
     , runSend
+    , runSendWith
     , sendRefused
     ) where
 
@@ -78,6 +79,7 @@ import Cardano.Wallet.Tools.Selection.Strategy (Shortfall (..))
 import Cardano.Wallet.Tools.Sign (Signer)
 import Cardano.Wallet.Tools.Vault.Payload
     ( OpenedKey
+    , signerFromKey
     , verificationKey
     )
 import Cardano.Wallet.Tools.Wallet.Backend
@@ -270,20 +272,25 @@ data End
     | -- | submit's outcome, already told
       Ended ExitCode
 
-{- | Perform the command and say how it ended: the signer is made of the
-opened key by the function given (a test hands it one that counts the
-signatures it is asked for), the label starts its lines on standard error,
-the variables are the names of the development passphrase variable the
-program reads.
+{- | Perform the command and say how it ended: the label starts its lines on
+standard error, the variables are the names of the development passphrase
+variable the program reads.
 -}
 runSend
+    :: String -> [String] -> ChainBackend -> SendOptions -> IO ExitCode
+runSend = runSendWith signerFromKey
+
+{- | The same, with the signer made of the opened key by the function given:
+a test hands it one that counts the signatures it is asked for.
+-}
+runSendWith
     :: (OpenedKey -> Signer IO)
     -> String
     -> [String]
     -> ChainBackend
     -> SendOptions
     -> IO ExitCode
-runSend signerOf label variables backend options =
+runSendWith signerOf label variables backend options =
     runExceptT run >>= \case
         Right () -> pure ExitSuccess
         Left (Refused why) -> say why >> pure (ExitFailure sendRefused)
@@ -521,7 +528,9 @@ renderRefusal = \case
                 <> T.unpack (renderAsset policy name)
                | ((policy, name), quantity) <- Map.toList (shortfallTokens s)
                ]
-            <> [ "the wallet holds none of " <> T.unpack (renderAsset policy name)
+            <> [ "the wallet holds none of "
+                <> T.unpack (renderAsset policy name)
+                <> " in outputs it can spend"
                | (policy, name) <- Set.toList (shortfallUnknown s)
                ]
 

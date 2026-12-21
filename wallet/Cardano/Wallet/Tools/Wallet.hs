@@ -113,7 +113,7 @@ import Cardano.Wallet.Tools.Wallet.Command.LocalOverlay
 import Cardano.Wallet.Tools.Wallet.Command.Seal (sealParser)
 import Cardano.Wallet.Tools.Wallet.Command.Send
     ( SendOptions (..)
-    , runSend
+    , runSendWith
     , sendParser
     , sendRefused
     )
@@ -356,7 +356,7 @@ runWalletSigning signerOf mount backend = \case
     Submit options ->
         runSubmit (mountInvocation mount) backend options
     Send options ->
-        runSend
+        runSendWith
             signerOf
             (mountInvocation mount)
             (passphraseVariables mount)

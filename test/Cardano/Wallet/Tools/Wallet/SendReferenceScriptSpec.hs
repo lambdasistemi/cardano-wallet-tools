@@ -23,9 +23,8 @@ the chain was given. Each judgement is a function of an observation, and
 each is also handed observations of wrong behaviour, which it must
 refuse: a judgement that cannot fail proves nothing.
 
-Whether the signer was asked to sign before a refusal is not observable
-here: the command builds its signer itself and a signature leaves no
-trace.
+The signer of the command is one that counts the signatures it is asked
+for: a refusal asks for none, and a payment asks for at least one.
 -}
 module Cardano.Wallet.Tools.Wallet.SendReferenceScriptSpec (spec) where
 
@@ -113,6 +112,7 @@ spec =
                 ]
             controls
             tokensStaySelectable
+            tokenOnlyInACarrier
             theJudgementsCanFail
 
 -- | What a large output of the wallet carries besides its value.
@@ -262,6 +262,7 @@ data Kind
     | Stdout
     | Shortfall
     | Signed
+    | NotSigned
     | Submitted
     | BundleStatus
     | BundleStdout
@@ -305,6 +306,7 @@ coveredProblems paying tokens spentLabels o =
           , p /= [maryValue paying []]
           ]
         , [Problem Fee (show f) | f <- obsFee o, f <= 0]
+        , [Problem NotSigned (show (obsSigned o)) | obsSigned o <= 0]
         , [ Problem AdaBalance (show (inputs, paid, returned, fee))
           | (inputs, paid, returned, fee) <-
                 zip4
@@ -459,6 +461,35 @@ tokensStaySelectable =
                 o
                 `shouldBe` []
 
+{- | A token held only in an output that carries a datum is not held by the
+wallet as far as the payment goes: the refusal says so, and does not say
+the wallet holds none of it at all.
+-}
+tokenOnlyInACarrier :: Spec
+tokenOnlyInACarrier =
+    describe "a token held only in an output carrying a datum" $
+        it "is refused as held by none of the outputs the wallet can spend" $
+            withWorld [] (\s -> s{fsAddressOutputs = [(walletBytes, held)]}) $
+                \world -> do
+                    o <- observe Nothing world [ask payee 5000000 heldTokens]
+                    obsExit o `shouldBe` ExitFailure 27
+                    obsErr o
+                        `shouldSatisfy` isInfixOf
+                            "the wallet holds none of"
+                    obsErr o
+                        `shouldSatisfy` isInfixOf "in outputs it can spend"
+                    obsSigned o `shouldBe` 0
+  where
+    held =
+        [
+            ( outputAt 0
+            , walletOutput (maryValue 100000000 heldTokens)
+                & datumTxOutL
+                    .~ DatumHash (hashData (Data (PLC.I 42) :: Data ConwayEra))
+            )
+        , (outputAt 1, smallOutput)
+        ]
+
 {- | Each judgement is handed wrong behaviour that differs from the right
 one by one fault, and must report that fault and no other.
 -}
@@ -560,6 +591,8 @@ theJudgementsCanFail =
                         }
                 )
                 `shouldBe` [TokensBack]
+        it "report a payment the signer was never asked to sign alone" $
+            onlyCovered NotSigned good{obsSigned = 0}
         it "report a refusal with another status alone" $
             onlyRefused ExitStatus refused{obsExit = ExitFailure 1} clean
         it "report a refusal that printed on standard output alone" $
