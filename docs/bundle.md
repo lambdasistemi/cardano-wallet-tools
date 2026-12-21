@@ -322,6 +322,55 @@ There is no line when an output has no datum, so a view of a bundle with no
 datum is unchanged. Names a blueprint gives go through the same filter as the
 rest of the view, and bytes are always hex.
 
+With a rule set package, each redeemer line names what the redeemer drives,
+found in the body by the index the ledger gives it. A `spend` line carries
+the label of the overlay entity that declares the payment credential of the
+input it spends, as the row of that input does, and says `unresolved` for an
+input the bundle does not resolve (a redeemer line says `unresolved` where
+the row of the input does). A `mint` line carries the label of the policy and
+a `reward` line the label of the credential of the reward account, as the
+withdrawal does. A `certifying` line gives the index and
+the kind of the certificate, in the words of the certificates section (`certifying 0
+delegation`), and a `voting` line the voter: `committee hot key` or
+`committee hot script`, `DRep key` or `DRep script`, with its hash, or
+`stake pool` with the pool; a `proposing` line gives the index of the proposal.
+An index the body holds nothing at is spelled as it always was.
+
+When the blueprint of the script the ledger runs for the purpose decodes the
+data, the redeemer is typed by the names the blueprint gives its fields, after
+the constructor index and in the notation of a typed datum
+(`Constr 0 {bond: {}, payee_output_index: 1, successor_index: 0}`). That
+script is the payment script of the output a `spend` redeemer spends, the
+policy of a `mint`, the script of the credential of the reward account, of the
+certificate or of the voter, and the guardrail script of a parameter change or
+of a treasury withdrawal that a `proposing` redeemer points at; an input the
+bundle does not resolve has none, so its redeemer is shown as carried. Data the
+blueprint does not decode is shown as carried, followed by the line
+`redeemer does not match the blueprint of its script`. With no blueprint for
+the script, the data is shown as carried. Names a blueprint or an overlay
+gives go through the same filter as the rest of the view. The redeemer of an
+advance of the checkpoint register of cardano-keri, under its rule set
+package, reads:
+
+<!-- redeemer-example -->
+```text
+  redeemers: 1 (shown as carried, not checked against the script integrity hash)
+    spend 74fa79a05b9667bf5858571fa4b1aa94588ff71a6e4de2d42e09dc91bb67f159#0: Constr 0 {bond: {}, payee_output_index: 1, successor_index: 0} (mem 0, steps 0)
+```
+
+and the same redeemer with a field the blueprint does not declare reads:
+
+<!-- redeemer-mismatch-example -->
+```text
+  redeemers: 1 (shown as carried, not checked against the script integrity hash)
+    spend 74fa79a05b9667bf5858571fa4b1aa94588ff71a6e4de2d42e09dc91bb67f159#0: Constr 0 [1, Constr 0 [], 0, 99] (mem 1005, steps 2005)
+    redeemer does not match the blueprint of its script
+```
+
+Without a rule set, and for a transaction with no redeemers, the view is
+identical to what it was without a rule set: the names above appear only
+under a package.
+
 The scripts, certificates and withdrawals of a transaction are shown as
 carried. The reference scripts, certificates and withdrawals come from
 the body; the witness scripts come from the witness set, which the body
