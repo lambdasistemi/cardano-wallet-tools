@@ -20,17 +20,21 @@ import Cardano.Wallet.Tools.Wallet.RulePackage (loadRules)
 import Cardano.Wallet.Tools.Wallet.Settings
     ( RuleSetting
     , bundleFile
+    , networkMagicSetting
     , rulesSetting
     )
 import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
-import OptEnvConf (Parser)
+import Data.Word (Word32)
+import OptEnvConf (Parser, optional)
 import System.IO (stderr)
 
 -- | What @bundle check@ was asked to do.
 data BundleCheckCommand = BundleCheckCommand
     { checkOptions :: BundleCheckOptions
     -- ^ the bundle to check
+    , checkNetworkMagic :: Maybe Word32
+    -- ^ the network magic the command is told it is on, when it is told
     , checkRules :: Maybe RuleSetting
     -- ^ the rule set package its transactions must satisfy, and its pin
     }
@@ -39,7 +43,10 @@ data BundleCheckCommand = BundleCheckCommand
 -- | The settings @bundle check@ reads, from the shared group.
 bundleCheckParser :: Parser BundleCheckCommand
 bundleCheckParser =
-    (BundleCheckCommand . BundleCheckOptions <$> bundleFile)
+    ( BundleCheckCommand . BundleCheckOptions
+        <$> bundleFile
+        <*> optional networkMagicSetting
+    )
         <*> rulesSetting
 
 {- | Read the rule set package, if any, then check the bundle. The
@@ -54,4 +61,7 @@ runBundleCheckCommand command =
         Left refusal -> pure (Left [T.unpack refusal])
         Right package -> do
             mapM_ (TIO.hPutStrLn stderr . packageLine) package
-            runBundleCheckWith package (checkOptions command)
+            runBundleCheckWith
+                package
+                (checkNetworkMagic command)
+                (checkOptions command)

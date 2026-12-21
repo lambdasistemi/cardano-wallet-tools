@@ -48,6 +48,7 @@ module Cardano.Wallet.Tools.Ledger.Bundle
     , renderBundleRefusal
     , signerKeyHashes
     , isNetworkRefusal
+    , networkMagicMismatch
     ) where
 
 import Cardano.Crypto.Hash (hashToBytes, hashWith)
@@ -129,7 +130,7 @@ import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Word (Word64)
+import Data.Word (Word32, Word64)
 import Lens.Micro ((^.))
 
 {- | One line naming the failed check, carrying what it concerns and no
@@ -566,6 +567,16 @@ addressesOf resolved tx =
     networkName = \case
         Mainnet -> "mainnet"
         Testnet -> "testnet"
+
+{- | The sentence that says the network magic a command was told is not the
+one the bundle is built for: the magic told, then the bundle's.
+-}
+networkMagicMismatch :: Word32 -> Word32 -> String
+networkMagicMismatch given declared =
+    "the network magic is "
+        <> show given
+        <> " and the bundle is built for network magic "
+        <> show declared
 
 {- | Whether a refusal is one of the two that say an address is of the other
 network than the bundle declares.
