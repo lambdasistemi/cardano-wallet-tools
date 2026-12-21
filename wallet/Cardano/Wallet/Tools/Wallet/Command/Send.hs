@@ -36,7 +36,9 @@ import Cardano.Crypto.Hash (hashToBytes)
 import Cardano.Ledger.Address (Addr (..))
 import Cardano.Ledger.Api.Tx (mkBasicTx)
 import Cardano.Ledger.Api.Tx.Body (inputsTxBodyL)
+import Cardano.Ledger.Api.Tx.Out (TxOut)
 import Cardano.Ledger.BaseTypes (Network (..))
+import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Hashes (extractHash)
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Cardano.Wallet.Tools.Ledger.Address
@@ -63,9 +65,11 @@ import Cardano.Wallet.Tools.Ledger.Payment
     , PaymentRefusal (..)
     , Recipient (..)
     , buildPayment
+    , holdings
     , paymentSummary
     , renderAda
     , renderAsset
+    , renderHoldings
     )
 import Cardano.Wallet.Tools.Ledger.Recipient
     ( parseAddress
@@ -269,6 +273,9 @@ sendParser =
 data End
     = -- | the command's own refusal, with its words
       Refused String
+    | -- | a payment the wallet cannot cover: the refusal, and the lines that
+      -- say where the wallet's ada is
+      RefusedShort String [String]
     | -- | submit's outcome, already told
       Ended ExitCode
 
@@ -294,6 +301,8 @@ runSendWith signerOf label variables backend options =
     runExceptT run >>= \case
         Right () -> pure ExitSuccess
         Left (Refused why) -> say why >> pure (ExitFailure sendRefused)
+        Left (RefusedShort why held) ->
+            mapM_ say (why : held) >> pure (ExitFailure sendRefused)
         Left (Ended code) -> pure code
   where
     say message = hPutStrLn stderr (label <> ": " <> message)
@@ -348,7 +357,7 @@ runSendWith signerOf label variables backend options =
             ExceptT . fmap (first (readFailed "the protocol parameters")) $
                 protocolParameters provider magic
         payment <-
-            either (refuse . renderRefusal) pure $
+            either (throwE . refusedPayment outputs) pure $
                 buildPayment parameters wallet outputs recipients
         liftIO $
             mapM_
@@ -613,3 +622,16 @@ oneLine =
         . T.unwords
         . T.words
         . T.map (\c -> if isControl c then ' ' else c)
+
+{- | A payment that was not built: the refusal in words, and for a shortfall
+the lines that say where the wallet's ada is, grouped as the selection sees
+the outputs.
+-}
+refusedPayment
+    :: Map.Map TxIn (TxOut ConwayEra) -> PaymentRefusal -> End
+refusedPayment outputs refusal = case refusal of
+    Insufficient _ ->
+        RefusedShort
+            (renderRefusal refusal)
+            (map T.unpack (renderHoldings (holdings outputs)))
+    _ -> Refused (renderRefusal refusal)

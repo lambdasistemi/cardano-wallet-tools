@@ -19,10 +19,14 @@ module Cardano.Wallet.Tools.Ledger.Payment
     , PaymentSummary (..)
     , RecipientLine (..)
     , PaymentRefusal (..)
+    , HoldingGroup (..)
+    , Holding (..)
 
       -- * Building
     , buildPayment
     , paymentSummary
+    , holdings
+    , renderHoldings
     , renderAda
     , renderAsset
 
@@ -187,6 +191,91 @@ spendable out = noScript && noDatum
     noDatum = case out ^. datumTxOutL of
         NoDatum -> True
         _ -> False
+
+-- | Where the wallet's ada is: what 'buildPayment' does with an output.
+data HoldingGroup
+    = -- | spent: no token, no script, no datum
+      PlainOutputs
+    | -- | spent: tokens, and no script and no datum
+      TokenOutputs
+    | -- | left alone: carries a reference script
+      ScriptOutputs
+    | -- | left alone: carries a datum and no reference script
+      DatumOutputs
+    deriving stock (Eq, Ord, Enum, Bounded, Show)
+
+-- | The ada and the count of the outputs in one group.
+data Holding = Holding
+    { holdingGroup :: !HoldingGroup
+    , holdingAda :: !Integer
+    , holdingCount :: !Int
+    }
+    deriving stock (Eq, Show)
+
+{- | The wallet's outputs by group, in the order of 'HoldingGroup', one
+entry for each group with an output. Every output is in exactly one
+group, and the groups sum to the outputs given. The outputs 'buildPayment'
+may spend are exactly those of the first two groups: the split is made by
+'spendable', the rule of the selection.
+-}
+holdings :: Map TxIn (TxOut ConwayEra) -> [Holding]
+holdings outputs =
+    [ Holding g (sum (map fst here)) (length here)
+    | g <- [minBound .. maxBound]
+    , let here = [held | held@(_, group) <- grouped, group == g]
+    , not (null here)
+    ]
+  where
+    grouped =
+        [ (coinOf (out ^. valueTxOutL), groupOf out) | out <- Map.elems outputs
+        ]
+    groupOf out
+        | spendable out = if tokenless out then PlainOutputs else TokenOutputs
+        | otherwise = case out ^. referenceScriptTxOutL of
+            SJust _ -> ScriptOutputs
+            SNothing -> DatumOutputs
+    tokenless out = case out ^. valueTxOutL of
+        MaryValue _ (MultiAsset m) -> Map.null m
+
+{- | The lines that say where the wallet's ada is: the total and each group
+that has an output, then what 'buildPayment' can spend and that it leaves
+the rest alone.
+-}
+renderHoldings :: [Holding] -> [Text]
+renderHoldings held =
+    [ "the wallet holds "
+        <> renderAda (sum (map holdingAda held))
+        <> " in "
+        <> outputsText (sum (map holdingCount held))
+        <> if null held then "" else ":"
+    ]
+        <> [ "  "
+            <> groupName (holdingGroup h)
+            <> ": "
+            <> renderAda (holdingAda h)
+            <> " in "
+            <> outputsText (holdingCount h)
+           | h <- held
+           ]
+        <> [ "send can spend "
+                <> renderAda
+                    ( sum
+                        [ holdingAda h
+                        | h <- held
+                        , holdingGroup h <= TokenOutputs
+                        ]
+                    )
+                <> ", in the plain outputs and the outputs holding tokens; it leaves alone the outputs carrying a reference script or a datum"
+           ]
+  where
+    outputsText n
+        | n == 1 = "1 output"
+        | otherwise = T.pack (show n) <> " outputs"
+    groupName = \case
+        PlainOutputs -> "plain outputs"
+        TokenOutputs -> "outputs holding tokens"
+        ScriptOutputs -> "outputs carrying a reference script"
+        DatumOutputs -> "outputs carrying a datum and no reference script"
 
 -- | The lines a person reads before confirming.
 paymentSummary :: Payment -> [Text]
