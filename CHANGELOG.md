@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.8.0...v0.9.0) (2026-12-21)
+
+
+### Features
+
+* the signer view shows each redeemer with what it drives and its typed fields ([f3b2d38](https://github.com/lambdasistemi/cardano-wallet-tools/commit/f3b2d38c2e07c69717780f88db526e897a8575c2))
+* the signer view shows each redeemer with what it drives and its typed fields ([900b542](https://github.com/lambdasistemi/cardano-wallet-tools/commit/900b542825290b699855f366f0f53a6a9dce173f))
+
 ## [0.8.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.7.0...v0.8.0) (2026-12-21)
 
 
