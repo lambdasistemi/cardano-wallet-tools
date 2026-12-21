@@ -789,6 +789,22 @@ Listed here, not made here:
 
 ## Submitting
 
+`cwt submit BUNDLE` without `--witnesses` reads, for each transaction of the
+bundle, the file `<identity hex>.witness` in the directory of the bundle: the
+name `cwt sign` writes there. A transaction whose file is not there is not
+refused for that alone; a witness that is still missing is refused with the
+key hash and the directory and file name that were looked for. No other file
+of the directory is read, so a witness of another bundle kept beside it is
+never used. Standard error names each witness file used, in the order of the
+transactions. With `--witnesses`, exactly the paths given are read, and
+nothing is added to them. Signing and submitting the same bundle therefore
+needs no option:
+
+```sh
+cwt sign bundle.json --signing-key-vault alice.age
+cwt submit bundle.json --koios-url https://preprod.koios.rest/api/v1 --network-magic 1
+```
+
 The planner of the sublibrary turns a bundle, the detached witnesses,
 the outputs the inputs resolve to, where the chain holds each
 transaction and the tip slot into an ordered plan, or into a refusal.

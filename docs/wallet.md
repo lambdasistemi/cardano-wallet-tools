@@ -310,7 +310,7 @@ Send a signed bundle and print its receipt; running it again sends only the rest
 Options:
   -h, --help                 Show this help text
   FILE                       Path to a bundle JSON file, version 1 or 2
-  --witnesses PATH           A witness file written by sign, or a directory of them (example: witnesses)
+  --witnesses PATH           A witness file written by sign, or a directory of them (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions) (example: witnesses)
   --koios-url URL            Base URL of the Koios API used to read the chain and to submit (example: https://preprod.koios.rest/api/v1)
   --koios-token-file FILE    File holding a Koios bearer token
   --network-time DIR         Directory of pinned network time, for the reads that convert slots and times
@@ -325,7 +325,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 | option | environment variable | configuration key | description |
 |---|---|---|---|
 | `FILE` | `CWT_BUNDLE` | `bundle` | Path to a bundle JSON file, version 1 or 2 |
-| `--witnesses PATH` | - | - | A witness file written by sign, or a directory of them; give it once for each. Example: witnesses. |
+| `--witnesses PATH` | - | - | A witness file written by sign, or a directory of them (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions); give it once for each. Example: witnesses. |
 | `--koios-url URL` | `CWT_KOIOS_URL` | `koios-url` | Base URL of the Koios API used to read the chain and to submit. Example: https://preprod.koios.rest/api/v1. |
 | `--koios-token-file FILE` | `CWT_KOIOS_TOKEN_FILE` | `koios-token-file` | File holding a Koios bearer token; its contents are never printed |
 | `--network-time DIR` | `CWT_NETWORK_TIME` | `network-time` | Directory of pinned network time, for the reads that convert slots and times; submit does not read it |

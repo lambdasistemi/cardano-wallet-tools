@@ -551,7 +551,7 @@ witnessPaths =
             , reader str
             , metavar "PATH"
             , help
-                "A witness file written by sign, or a directory of them; give it once for each"
+                "A witness file written by sign, or a directory of them (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions); give it once for each"
             , example "witnesses"
             ]
         )
