@@ -82,7 +82,7 @@ at the base commit.
 
 ## The pin of cardano-ledger-rdf (`LedgerPinSpec`)
 
-`cabal.project` pins the library at the commit of its tag `v0.6.2.0`:
+Until the move recorded below, `cabal.project` pinned the library at the commit of its tag `v0.6.2.0`:
 `cdd5808da2af25b20fb96d69fdf3a06cc5246955`, from
 `git rev-parse 'v0.6.2.0^{commit}'` in the library's repository, and
 `git ls-remote` of its origin names the same commit for `v0.6.2.0^{}`. The
