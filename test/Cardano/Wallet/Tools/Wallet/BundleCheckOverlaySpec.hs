@@ -96,7 +96,7 @@ checkAbsent dir rules extra =
         ( ["bundle", "check", dir </> "absent.json", "--rules", rules] <> extra
         )
 
--- | The refusal of the overlay in a run, from its first word, line by line.
+-- | The refusal of the overlay in a run, from its first word to the end of its line.
 overlayRefusal :: Run -> [String]
 overlayRefusal run =
     [ r
@@ -300,15 +300,23 @@ addOnlyAndMalformed =
                         runExit signRun `shouldBe` ExitFailure 25
                         let wanted = overlayRefusal signRun
                         length wanted `shouldBe` 1
+                        -- whole lines: sign prefixes its refusals with the program, bundle
+                        -- check prints its failures bare; the refusal text is the same
+                        forM_ wanted $ \line ->
+                            errLines signRun `shouldSatisfy` elem ("cwt: " <> line)
                         -- the bundle is not there: the overlay is refused first
                         absent <- checkAbsent dir rules (localArg local)
                         refused absent
                         overlayRefusal absent `shouldBe` wanted
+                        forM_ wanted $ \line ->
+                            errLines absent `shouldSatisfy` elem line
                         runErr absent `shouldNotSatisfy` isInfixOf "cannot read"
                         -- and with the bundle there, the same
                         there <- checkWith dir rules (localArg local)
                         refused there
                         overlayRefusal there `shouldBe` wanted
+                        forM_ wanted $ \line ->
+                            errLines there `shouldSatisfy` elem line
             it
                 "the overlay of the key is not refused, the control of the two above"
                 $ withStage [paysPayer]
