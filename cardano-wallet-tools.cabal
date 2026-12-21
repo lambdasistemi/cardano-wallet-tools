@@ -333,6 +333,7 @@ test-suite spec
     Support.Loopback
     Support.Offline
     Support.Payment
+    Support.Receipts
     Support.Resolution
     Support.RuleRuns
     Support.Rules

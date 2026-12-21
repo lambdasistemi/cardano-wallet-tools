@@ -130,6 +130,12 @@ spec = describe "Cardano.Wallet.Tools.Wallet.Docs: the documentation page" $ do
             prose
                 `shouldSatisfy` any
                     (\l -> "--json" `isInfixOf` l && "terminal" `isInfixOf` l)
+            prose
+                `shouldSatisfy` any
+                    ( \l ->
+                        "could not be completed" `isInfixOf` l
+                            && "JSON receipt at a terminal too" `isInfixOf` l
+                    )
     it "the site lists the page" $ do
         nav <- readFile "mkdocs.yml"
         nav `shouldSatisfy` isInfixOf "wallet.md"

@@ -165,7 +165,8 @@ import Test.Hspec (expectationFailure)
 -- | What the fake chain does with one submission, in the order they come.
 data Plan
     = -- | accepted; the transaction is seen on the chain after this many
-      -- questions about it
+      -- questions about it, with as many confirmations as that number,
+      -- and at least one
       Accept Int
     | -- | accepted, and never seen on the chain
       AcceptNeverLands
@@ -317,6 +318,8 @@ data Fake = Fake
 data World = World
     { wHeld :: Map ByteString Word64
     , wPending :: Map ByteString Int
+    , wCounted :: Map ByteString Word64
+    -- ^ the confirmations a transaction has once it is seen, when not 1
     , wPlans :: [Plan]
     , wEvents :: [Event]
     , wSent :: [ByteString]
@@ -332,6 +335,7 @@ newFake FakeSetup{..} = do
             World
                 { wHeld = Map.fromList [(i, fsTip) | i <- fsHeld]
                 , wPending = Map.empty
+                , wCounted = Map.empty
                 , wPlans = fsPlans
                 , wEvents = []
                 , wSent = []
@@ -508,7 +512,12 @@ newFake FakeSetup{..} = do
                     Accept lag -> do
                         modifyIORef'
                             ref
-                            (\w -> w{wPending = Map.insert identity lag (wPending w)})
+                            ( \w ->
+                                w
+                                    { wPending = Map.insert identity lag (wPending w)
+                                    , wCounted = Map.insert identity (fromIntegral (max 1 lag)) (wCounted w)
+                                    }
+                            )
                         pure (Submitted (TxId identity))
                     AcceptNeverLands -> pure (Submitted (TxId identity))
                     Reject answer -> pure (Rejected answer)
@@ -534,7 +543,8 @@ lookupId ref slot identity = do
     case ( Map.lookup identity (wHeld world)
          , Map.lookup identity (wPending world)
          ) of
-        (Just at, _) -> pure (Included (ChainPoint at blockHash) 1)
+        (Just at, _) ->
+            pure (Included (ChainPoint at blockHash) (countOf world identity))
         (Nothing, Just lag)
             | lag <= 0 -> do
                 modifyIORef'
@@ -545,13 +555,17 @@ lookupId ref slot identity = do
                             , wPending = Map.delete identity (wPending w)
                             }
                     )
-                pure (Included (ChainPoint slot blockHash) 1)
+                pure (Included (ChainPoint slot blockHash) (countOf world identity))
             | otherwise -> do
                 modifyIORef'
                     ref
                     (\w -> w{wPending = Map.insert identity (lag - 1) (wPending w)})
                 pure NotFound
         _ -> pure NotFound
+
+-- | The confirmations of a transaction the chain holds: what its plan said, or one.
+countOf :: World -> ByteString -> Word64
+countOf world identity = Map.findWithDefault 1 identity (wCounted world)
 
 txInputOf :: L.TxIn -> TxInput
 txInputOf (L.TxIn (L.TxId h) (TxIx ix)) =

@@ -28,6 +28,7 @@ import Data.Text qualified as T
 import GHC.IO.Handle (hDuplicateTo)
 import Support.Chain
 import Support.Ledger (hexTextOf)
+import Support.Receipts (threeChainedJson)
 import Support.Terminal (Outcome (..), onTerminalOn)
 import System.Directory (listDirectory, removeFile)
 import System.Exit (ExitCode (..))
@@ -67,8 +68,9 @@ summaryAtATerminal = describe "summary-at-a-terminal" $ do
             length (lines out) `shouldBe` 2 + length (scTxs s)
             out `shouldSatisfy` (not . ("{" `isInfixOf`))
     it
-        "says how a confirmed transaction came to be on the chain, sent or found" $
-        withScenario $ \s -> do
+        "says how a confirmed transaction came to be on the chain, sent or found"
+        $ withScenario
+        $ \s -> do
             fakeSetPlans (scFake s) (replicate 3 (Accept 0))
             _ <- runSubmitOnTerminal False (scFake s) (submitArgs s)
             (code, out, receipt) <- atTerminal s []
@@ -82,9 +84,39 @@ summaryAtATerminal = describe "summary-at-a-terminal" $ do
             fakeSetPlans (scFake s) (replicate 3 (Accept 2))
             (_, out, receipt) <- atTerminal s []
             lines out `shouldBe` summaryOf receipt
+            -- the count is the chain's, not a constant: two confirmations
             mapM_
-                (\l -> l `shouldSatisfy` isInfixOf "slot 100")
+                ( \l -> do
+                    l `shouldSatisfy` isInfixOf "slot 100"
+                    l `shouldSatisfy` isInfixOf "confirmations 2"
+                )
                 [l | l <- lines out, "transaction " `isInfixOf` l]
+    it
+        "a run at a terminal with no --receipt prints the summary of the run, not its JSON"
+        $ withScenario
+        $ \a -> withScenario $ \b -> do
+            -- the facts come from the JSON of an identical run
+            fakeSetPlans (scFake a) (replicate 3 (Accept 2))
+            (_, _, receipt) <- atFile False a
+            fakeSetPlans (scFake b) (replicate 3 (Accept 2))
+            (code, out, _) <-
+                runSubmitOnTerminal True (scFake b) (submitArgs b)
+            code `shouldBe` ExitSuccess
+            lines out `shouldBe` summaryOf receipt
+            out `shouldSatisfy` (not . ("{" `isInfixOf`))
+    it
+        "a stopped run at a terminal with no --receipt prints its summary, with the reason"
+        $ withScenario
+        $ \a -> withScenario $ \b -> do
+            let plans = [Accept 0, Unknown "the relay did not answer" False]
+            fakeSetPlans (scFake a) plans
+            (_, _, receipt) <- atFile False a
+            fakeSetPlans (scFake b) plans
+            (code, out, _) <-
+                runSubmitOnTerminal True (scFake b) (submitArgs b)
+            code `shouldBe` ExitFailure 15
+            lines out `shouldBe` summaryOf receipt
+            out `shouldSatisfy` isInfixOf "reason: "
     it
         "a run that stopped shows its reason, the transaction it sent with an unknown outcome and the ones it did not send"
         $ withScenario
@@ -110,8 +142,9 @@ summaryAtATerminal = describe "summary-at-a-terminal" $ do
             map snd (outcomesOf receipt)
                 `shouldBe` ["confirmed", "refused", "not-sent"]
     it
-        "a run refused before it sent anything shows its reason, and no JSON" $
-        withScenario $ \s -> do
+        "a run refused before it sent anything shows its reason, and no JSON"
+        $ withScenario
+        $ \s -> do
             files <- listDirectory (scWitnessDir s)
             mapM_ (removeFile . (scWitnessDir s </>)) (take 1 files)
             (code, out, receipt) <- atTerminal s []
@@ -149,8 +182,10 @@ jsonUnchanged = describe "json-unchanged" $ do
             code `shouldBe` ExitSuccess
             written <- BC.unpack <$> BS.readFile path
             out `shouldBe` written
-            length (lines out) `shouldBe` 1
-            out `shouldSatisfy` ("{\"bundleHash\":\"" `isPrefixOfS`)
+            -- and they are the bytes of the base, not only each other's
+            golden <- BC.unpack <$> threeChainedJson
+            out `shouldBe` golden
+            written `shouldBe` golden
     it
         "at a terminal the file of --receipt holds the very bytes a run with standard output not a terminal prints"
         $ do
@@ -158,7 +193,7 @@ jsonUnchanged = describe "json-unchanged" $ do
                 fakeSetPlans (scFake s) (replicate 3 (Accept 1))
                 (_, out, _) <- runSubmitOnTerminal False (scFake s) (submitArgs s)
                 pure out
-            (atFile, shown) <- withScenario $ \s -> do
+            (copied, shown) <- withScenario $ \s -> do
                 fakeSetPlans (scFake s) (replicate 3 (Accept 1))
                 let path = scDir s </> "receipt.json"
                 (_, out, _) <-
@@ -168,12 +203,13 @@ jsonUnchanged = describe "json-unchanged" $ do
                         (submitArgs s <> ["--receipt", path])
                 written <- BC.unpack <$> BS.readFile path
                 pure (written, out)
-            atFile `shouldBe` piped
+            copied `shouldBe` piped
             -- the control: what a terminal is shown is not those bytes
             shown `shouldNotBe` piped
     it
-        "a run that stopped prints its JSON receipt, as before, with its status" $
-        withScenario $ \s -> do
+        "a run that stopped prints its JSON receipt, as before, with its status"
+        $ withScenario
+        $ \s -> do
             fakeSetPlans
                 (scFake s)
                 [Accept 0, Reject "BadInputsUTxO the input is spent"]
@@ -183,10 +219,10 @@ jsonUnchanged = describe "json-unchanged" $ do
             map snd (outcomesOf receipt)
                 `shouldBe` ["confirmed", "refused", "not-sent"]
     it
-        "a receipt copy that cannot be completed still ends with status 26 at a terminal, standard output showing the run and standard error naming the file"
+        "a receipt copy that cannot be completed still ends with status 26 at a terminal, standard output the whole JSON receipt and standard error naming the file"
         $ withScenario
         $ \s -> do
-            fakeSetPlans (scFake s) (replicate 3 (Accept 0))
+            fakeSetPlans (scFake s) (replicate 3 (Accept 1))
             let path = scDir s </> "receipt.json"
             (code, out, err) <-
                 runSubmitOnTerminalWith
@@ -196,11 +232,28 @@ jsonUnchanged = describe "json-unchanged" $ do
                     (submitArgs s <> ["--receipt", path])
             code `shouldBe` ExitFailure 26
             sentIds (scFake s) `shouldReturn` idsOf (scTxs s)
-            lines out
-                `shouldSatisfy` ( \ls ->
-                                    length ls == 2 + length (scTxs s)
-                                        && "outcome: success" `elem` ls
-                                )
+            -- the copy was not made, so nothing may depend on the summary:
+            -- standard output is the whole JSON receipt, the bytes of the base
+            golden <- BC.unpack <$> threeChainedJson
+            out `shouldBe` golden
+            err `shouldSatisfy` isInfixOf path
+    it
+        "a run that stopped, whose receipt copy cannot be completed, prints the whole JSON receipt at a terminal too"
+        $ withScenario
+        $ \s -> do
+            fakeSetPlans (scFake s) [Accept 0, Unknown "no answer" False]
+            let path = scDir s </> "receipt.json"
+            (code, out, err) <-
+                runSubmitOnTerminalWith
+                    True
+                    withNoFileWrites
+                    (scFake s)
+                    (submitArgs s <> ["--receipt", path])
+            code `shouldBe` ExitFailure 15
+            receipt <- receiptOf out
+            map snd (outcomesOf receipt)
+                `shouldBe` ["confirmed", "sent-unknown", "not-sent"]
+            out `shouldSatisfy` isInfixOf "\"claims\":"
             err `shouldSatisfy` isInfixOf path
 
 -- * json-option
@@ -221,6 +274,8 @@ jsonOption = describe "json-option" $ do
             code `shouldBe` ExitSuccess
             written <- BC.unpack <$> BS.readFile path
             out `shouldBe` written
+            golden <- BC.unpack <$> threeChainedJson
+            out `shouldBe` golden
             length (lines out) `shouldBe` 1
             receipt <- receiptOf out
             map snd (outcomesOf receipt) `shouldBe` replicate 3 "confirmed"
@@ -275,8 +330,9 @@ terminalDetectedHonestly = describe "terminal-detected-honestly" $ do
             snd (outcomeResult shown) `shouldBe` written
             length (lines (snd (outcomeResult shown))) `shouldBe` 1
     it
-        "standard output on a terminal and --json: the JSON receipt is shown on it" $
-        withScenario $ \s -> do
+        "standard output on a terminal and --json: the JSON receipt is shown on it"
+        $ withScenario
+        $ \s -> do
             fakeSetPlans (scFake s) (replicate 3 (Accept 1))
             let path = scDir s </> "receipt.json"
             shown <-
@@ -298,11 +354,19 @@ terminal, and write the receipt to a file as well: the status, what was
 printed, and the JSON receipt of the same run.
 -}
 atTerminal :: Scenario -> [String] -> IO (ExitCode, String, Value)
-atTerminal s extra = do
+atTerminal = runWithCopy True
+
+-- | The same with standard output told not to be a terminal.
+atFile :: Bool -> Scenario -> IO (ExitCode, String, Value)
+atFile terminal s = runWithCopy terminal s []
+
+runWithCopy
+    :: Bool -> Scenario -> [String] -> IO (ExitCode, String, Value)
+runWithCopy terminal s extra = do
     let path = scDir s </> ("receipt-" <> show (length extra) <> ".json")
     (code, out, _) <-
         runSubmitOnTerminal
-            True
+            terminal
             (scFake s)
             (submitArgs s <> extra <> ["--receipt", path])
     receipt <- jsonOf path
@@ -367,6 +431,3 @@ withoutReturns = filter (/= '\r')
 quietStandardError :: IO ()
 quietStandardError =
     openFile "/dev/null" WriteMode >>= \nowhere -> hDuplicateTo nowhere stderr
-
-isPrefixOfS :: String -> String -> Bool
-isPrefixOfS prefix = (prefix ==) . take (length prefix)
