@@ -28,6 +28,12 @@ from the release page, as x86_64 users do today.
 - **docs** — docs/install.md names the aarch64-linux artifacts and how to
   install each.
 
+## Decisions
+
+- The aarch64 job pushes its builds to the paolino Cachix cache on a pull request,
+  as the darwin release job already does on a hosted runner. It does so through
+  paolino/dev-assets/setup-nix, the same action cardano-tx-tools uses.
+
 ## Out of scope
 
 aarch64 builds of the devnet acceptance. Other architectures.

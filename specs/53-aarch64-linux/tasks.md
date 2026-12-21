@@ -1,7 +1,7 @@
 # Tasks — 53
 
-- [ ] arm-artifacts
-- [ ] arm-smoke
-- [ ] existing-flows-unchanged
-- [ ] ledger-rdf-pin
-- [ ] docs
+- [x] arm-artifacts
+- [x] arm-smoke
+- [x] existing-flows-unchanged
+- [x] ledger-rdf-pin
+- [x] docs
