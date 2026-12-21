@@ -175,6 +175,7 @@ library wallet
     Cardano.Wallet.Tools.Wallet.Identity
     Cardano.Wallet.Tools.Wallet.Passphrase
     Cardano.Wallet.Tools.Wallet.Receipt
+    Cardano.Wallet.Tools.Wallet.ReceiptExample
     Cardano.Wallet.Tools.Wallet.ReceiptSummary
     Cardano.Wallet.Tools.Wallet.RulePackage
     Cardano.Wallet.Tools.Wallet.Settings
