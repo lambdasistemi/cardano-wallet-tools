@@ -32,6 +32,14 @@ tokens only.
 - **docs** — the help of `send` and docs/wallet.md say which outputs `send`
   spends and which it leaves alone.
 
+## Decisions
+
+- The filter sits in `buildPayment`, where the candidates of the selection are made, so a payment `send` signs and a bundle for an external signer obey the same rule through one place.
+- An output is spendable when it carries no reference script and no datum, neither inline nor by hash. Its amount and tokens play no part.
+- A payment that only such outputs could cover is a shortfall of the spendable outputs: status 27, refused before the signer is reached.
+- The signer is handed to the command through a new export, `runSendWith`; `runSend` keeps its signature and is `runSendWith` with the signer made from the key, so existing callers do not change.
+- A token held only in outputs `send` leaves alone is reported as missing "in outputs it can spend", because the wallet does hold it. What else the shortfall says about those outputs is #112.
+
 ## Out of scope
 
 What the shortfall message says about outputs left alone (#112); any balance
