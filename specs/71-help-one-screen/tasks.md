@@ -1,7 +1,7 @@
 # Tasks — 71
 
-- [ ] one-screen
-- [ ] every-option-listed
-- [ ] env-config-documented
-- [ ] parsing-unchanged
-- [ ] docs
+- [x] one-screen
+- [x] every-option-listed
+- [x] env-config-documented
+- [x] parsing-unchanged
+- [x] docs

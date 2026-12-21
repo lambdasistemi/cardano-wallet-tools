@@ -30,6 +30,18 @@ variables and config keys remain documented, but they are not on the page.
 - **docs** — the docs show one help page as a user sees it, and the help
   snapshots under `test/fixtures/help/` are regenerated.
 
+## Decisions
+
+- The page is rendered by the wallet itself (A-001). The library renders a page of
+  three lines or more per setting, with no hook. A sibling module answers
+  `--help` from the parser's own docs and hands every other invocation to the
+  library unchanged.
+- A command's page lists the settings declared above it that it accepts (for
+  example `--wallet-config`).
+- Only environment variables and config keys move to the docs. A page keeps the
+  exit statuses and examples it carried before (status 26 on `submit`, status
+  27 and the example on `send`).
+
 ## Out of scope
 
 Renaming options, environment variables or config keys. Error messages.
