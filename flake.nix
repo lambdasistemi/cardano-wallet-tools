@@ -130,6 +130,7 @@
           hostExample = components.exes.wallet-host-example;
           # test setup of the devnet acceptance, not a product program
           mintToken = components.exes.devnet-mint-token;
+          seedOutputs = components.exes.devnet-seed-outputs;
           # The release the manifest states, and the revision the flake
           # stands at: what `cwt --version` must say.
           release =
@@ -155,7 +156,7 @@
           # The devnet acceptance of `cwt submit` and `cwt send`: Singular's
           # relocatable bundle (its development network and the bundles it
           # writes; resolved at the revision of nix/test-pins.json), the stamped
-          # cwt, the example host and the test setup that mints a token, run by
+          # cwt, the example host and the test setup that mints a token and seeds outputs, run by
           # one script. Linux only, as the bundle is.
           devnetAcceptance = pkgs.writeShellApplication {
             name = "devnet-acceptance";
@@ -182,7 +183,8 @@
               tarball=$(find "$bundle" -name '*.tar.gz' | head -n 1)
               exec bash ${./devnet/acceptance.sh} ${cwtStamped}/bin/cwt \
                 ${hostExample}/bin/wallet-host-example \
-                ${mintToken}/bin/devnet-mint-token "$tarball" \
+                ${mintToken}/bin/devnet-mint-token \
+                ${seedOutputs}/bin/devnet-seed-outputs "$tarball" \
                 ${./test/fixtures/rules/devnet}
             '';
           };

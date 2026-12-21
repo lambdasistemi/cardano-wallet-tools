@@ -5,12 +5,14 @@
 # and signed by `cwt` and submitted by `cwt` to Singular's development
 # network, through the Koios-shaped facade its `devnet` program serves.
 #
-# usage: acceptance.sh CWT HOST MINT SINGULAR_BUNDLE_TARBALL RULES
+# usage: acceptance.sh CWT HOST MINT SEED SINGULAR_BUNDLE_TARBALL RULES
 #
 # CWT is the cwt executable. HOST is wallet-host-example, a program that
 # mounts the wallet tree under `wallet`. MINT is the test setup that makes a
 # native token for a throwaway wallet (devnet/mint-token.hs; test tooling, not
-# a product command). SINGULAR_BUNDLE_TARBALL is the relocatable
+# a product command). SEED is the test setup that puts an output carrying
+# a reference script or a datum, and a plain one, at a throwaway wallet
+# (devnet/SeedOutputs.hs). SINGULAR_BUNDLE_TARBALL is the relocatable
 # bundle of Singular (its singular, open-datum and devnet programs and the
 # compiled validators). RULES is the directory of the rule set packages of the
 # devnet (test/fixtures/rules/devnet). Everything the run makes lives in one directory
@@ -36,6 +38,13 @@
 #                 refused with status 27 and moves nothing; the bundle that
 #                 send writes for an external signer is completed by cwt sign
 #                 and cwt submit
+#   reference scripts and datums
+#                 a wallet address that holds a large output carrying a
+#                 reference script, or an inline datum, or a datum hash, and a
+#                 smaller plain output: a payment the plain output covers is
+#                 paid from it only, and a payment only the large output could
+#                 cover is refused with status 27 and moves nothing; the same
+#                 payment at an address of plain outputs only is the control
 #   rule refusal  a rule set package that reads the resolved value of the
 #                 inputs, its identity pinned, refuses that version 2 bundle
 #                 (check 22, sign 25, no witness, the passphrase never read); a
@@ -45,15 +54,16 @@
 #                 witness and the passphrase unread
 set -euo pipefail
 
-[ "$#" -eq 5 ] || {
-  echo "usage: $0 CWT HOST MINT SINGULAR_BUNDLE_TARBALL RULES" >&2
+[ "$#" -eq 6 ] || {
+  echo "usage: $0 CWT HOST MINT SEED SINGULAR_BUNDLE_TARBALL RULES" >&2
   exit 2
 }
 cwt="$1"
 host="$2"
 mint="$3"
-tarball="$4"
-rules_dir="$5"
+seed="$4"
+tarball="$5"
+rules_dir="$6"
 magic=42
 
 root="$(mktemp -d "${TMPDIR:-/tmp}/cwt-devnet.XXXXXX")"
@@ -532,5 +542,97 @@ say "rules: the version 2 bundle is refused by a rule set package on the resolve
   fail "cwt submit refused the bundle: $(tail -n 3 "$work/evidence/send-submit.err")"
 expect_paid send-bundle "$erin" "$txid" 7000000 "$no_token" 00 0
 say "send: the version 2 bundle for an external signer, checked, signed and submitted, is on the chain"
+
+
+# --- reference scripts and datums: what send selects ---------------------------
+# An address holds a large output (100 ada) that carries a reference script, or
+# an inline datum, or a datum hash, and a smaller plain one (10 ada). Every case
+# is run and recorded in evidence/carriers.txt before the leg fails, so that one
+# run measures all of them. What send selected is read from the chain: the
+# outputs of the address that were there before the payment and are not after.
+carrier_failures=0
+carrier_record() { echo "$*" | tee -a "$work/evidence/carriers.txt" >&2; }
+carrier_miss() { # WORDS: one case did not come out as it must
+  carrier_failures=$((carrier_failures + 1))
+  carrier_record "MISS $*"
+}
+references() { # ADDRESS -> the sorted references of its outputs, as a JSON array
+  chain "$1" | jq -c '[.[] | "\(.tx_hash)#\(.tx_index)"] | sort'
+}
+carries() { # ADDRESS CARRIER -> yes when the large output carries what CARRIER says
+  chain "$1" | jq -r --arg c "$2" '.[] | select((.value | tonumber) == 100000000)
+    | if $c == "reference-script" then (.reference_script != null)
+      elif $c == "inline-datum" then (.inline_datum != null)
+      elif $c == "datum-hash" then (.datum_hash != null)
+      else (.reference_script == null and .inline_datum == null and .datum_hash == null) end
+    | if . then "yes" else "no" end'
+}
+# the seeding spends a plain output of the funder: one holding a token would burn it
+seeded_address=""
+seed_outputs() { # NAME CARRIER -> the new wallet's address in $seeded_address
+  local name="$1" carrier="$2" input lovelace
+  seeded_address="$(make_wallet "$name")"
+  input="$(chain "$carol" | jq -r '[.[] | select((.asset_list | length) == 0)] | sort_by(.value | tonumber) | reverse | .[0] | "\(.tx_hash)#\(.tx_index)"')"
+  lovelace="$(chain "$carol" | jq -r '[.[] | select((.asset_list | length) == 0)] | sort_by(.value | tonumber) | reverse | .[0].value | tonumber')"
+  "$seed" --funder "$carol" --address "$seeded_address" --tx-in "$input" \
+    --lovelace "$lovelace" --carrier "$carrier" --network-magic "$magic" \
+    --out "$work/seed-$name.json" ||
+    fail "the seeding setup failed for $name"
+  "$cwt" sign "$work/seed-$name.json" "${carol_signer[@]}" \
+    3<"$work/passphrase" >/dev/null 2>"$work/evidence/seed-$name-sign.err" ||
+    fail "cwt sign refused the seeding bundle of $name: $(tail -n 3 "$work/evidence/seed-$name-sign.err")"
+  "$cwt" submit "$work/seed-$name.json" "${send_args[@]}" \
+    >"$work/evidence/seed-$name.out" 2>"$work/evidence/seed-$name.err" ||
+    fail "cwt submit refused the seeding bundle of $name: $(tail -n 3 "$work/evidence/seed-$name.err")"
+  chain "$seeded_address" >"$work/evidence/outputs-$name.json"
+  [ "$(chain "$seeded_address" | jq length)" = "2" ] ||
+    fail "$name: the address does not hold the two seeded outputs: $(cat "$work/evidence/outputs-$name.json")"
+  [ "$(carries "$seeded_address" "$carrier")" = "yes" ] ||
+    fail "$name: the provider does not show the large output carrying $carrier: $(cat "$work/evidence/outputs-$name.json")"
+}
+
+carrier_case() { # CARRIER PAYMENT-ADA WANT(plain|refused)
+  local carrier="$1" ada="$2" want="$3" name before after spent kinds
+  name="carrier-$carrier-$ada"
+  seed_outputs "$name" "$carrier"
+  local address="$seeded_address"
+  local signer=(--signing-key-vault "$work/$name.vault" --passphrase-fd 3)
+  before="$(references "$address")"
+  local dave_before
+  dave_before="$(snapshot "$dave")"
+  run "$name" "$cwt" send "${signer[@]}" "${send_args[@]}" --yes --to "$dave $ada ada"
+  after="$(references "$address")"
+  spent="$(jq -c -n --argjson b "$before" --argjson a "$after" '[$b[] | select(. as $r | $a | index($r) | not)]')"
+  # a spent output is no longer on the chain: its kind is the one that was read before
+  kinds="$(jq -r -n --argjson s "$spent" --slurpfile o "$work/evidence/outputs-$name.json" \
+    '[$s[] as $r | $o[0][] | select("\(.tx_hash)#\(.tx_index)" == $r) | if (.value | tonumber) == 100000000 then "large" else "small" end] | join("+")')"
+  carrier_record "CASE carrier=$carrier payment=${ada}ada status=$status spent=[${kinds:-none}] stdout=$(wc -c <"$work/evidence/$name.out")bytes stderr=\"$(tail -n 2 "$work/evidence/$name.err" | tr '\n' '|')\""
+  case "$want" in
+    plain)
+      [ "$status" -eq 0 ] || carrier_miss "$name: status $status, expected 0"
+      [ "$kinds" = "small" ] || carrier_miss "$name: spent [${kinds:-none}], expected the small plain output only"
+      ;;
+    large-plain)
+      [ "$status" -eq 0 ] || carrier_miss "$name: status $status, expected 0"
+      [ "$kinds" = "large" ] || carrier_miss "$name: spent [${kinds:-none}], expected the large plain output (the control)"
+      ;;
+    refused)
+      [ "$status" -eq 27 ] || carrier_miss "$name: status $status, expected 27"
+      [ ! -s "$work/evidence/$name.out" ] || carrier_miss "$name: printed on standard output"
+      [ "$after" = "$before" ] || carrier_miss "$name: the outputs of the address changed: spent [${kinds:-none}]"
+      [ "$(snapshot "$dave")" = "$dave_before" ] || carrier_miss "$name: the recipient's outputs changed"
+      ;;
+  esac
+}
+
+: >"$work/evidence/carriers.txt"
+carrier_case none 5 large-plain
+for carrier in reference-script inline-datum datum-hash; do
+  carrier_case "$carrier" 5 plain
+  carrier_case "$carrier" 50 refused
+done
+[ "$carrier_failures" -eq 0 ] ||
+  fail "send selected an output carrying a reference script or a datum in $carrier_failures check(s); see evidence/carriers.txt"
+say "carriers: a payment the plain output covers is paid from it only, and one only the large output could cover is refused with status 27 and moves nothing, for a reference script, an inline datum and a datum hash"
 
 say "OK: $count transactions landed, resumed after the first, and skipped on the rerun; send paid ada and a token, refused what it could not cover, and wrote a bundle for an external signer that a rule on the value of its inputs refuses"
