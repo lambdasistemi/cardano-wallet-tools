@@ -623,6 +623,6 @@ jsonReceipt =
                 [ switch True
                 , long "json"
                 , help
-                    "Print the JSON receipt, not the summary that submit prints at a terminal; standard output that is not a terminal always gets the JSON receipt, and the file of --receipt always holds it"
+                    "Print the JSON receipt, as it is printed when standard output is not a terminal, instead of the summary of the run, one fact per line, that a terminal gets by default"
                 ]
             )
