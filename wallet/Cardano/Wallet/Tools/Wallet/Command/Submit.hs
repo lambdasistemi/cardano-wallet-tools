@@ -36,6 +36,7 @@ module Cardano.Wallet.Tools.Wallet.Command.Submit
     , SubmitTerms (..)
     , submitParser
     , runSubmit
+    , runSubmitOn
     , submitBundle
     , submitStatuses
     ) where
@@ -138,7 +139,14 @@ import Lockness.Submit
 import OptEnvConf (Parser)
 import System.Directory (doesPathExist)
 import System.Exit (ExitCode (..))
-import System.IO (Handle, hClose, hPutStrLn, stderr)
+import System.IO
+    ( Handle
+    , hClose
+    , hIsTerminalDevice
+    , hPutStrLn
+    , stderr
+    , stdout
+    )
 import System.IO.Error (isAlreadyExistsError)
 import System.Posix.IO
     ( OpenMode (WriteOnly)
@@ -227,7 +235,16 @@ receipt on standard output and, when asked, into its file, say why it
 stopped on standard error, and end with the status of the run.
 -}
 runSubmit :: String -> ChainBackend -> SubmitOptions -> IO ExitCode
-runSubmit label backend options =
+runSubmit label backend options = do
+    terminal <- hIsTerminalDevice stdout
+    runSubmitOn terminal label backend options
+
+{- | The same, told whether standard output is a terminal: the seam the
+command calls with what it detected.
+-}
+runSubmitOn
+    :: Bool -> String -> ChainBackend -> SubmitOptions -> IO ExitCode
+runSubmitOn _terminal label backend options =
     receiptPathFree (submitReceiptPath options) >>= \case
         Left message -> refusedPlainly message
         Right () ->

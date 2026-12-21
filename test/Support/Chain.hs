@@ -48,6 +48,9 @@ module Support.Chain
     , runSubmit
     , runSubmitArgs
     , runSubmitWith
+    , runSubmitOnTerminal
+    , runSubmitOnTerminalWith
+    , runSubmitUncaptured
     , capture
     , captureOut
     , withNoFileWrites
@@ -86,10 +89,13 @@ import Cardano.Wallet.Tools.Ledger.Envelope
 import Cardano.Wallet.Tools.Sign (DetachedWitness (..))
 import Cardano.Wallet.Tools.Wallet
     ( ChainBackend (..)
+    , WalletCommand (Submit)
+    , WalletMount (..)
     , defaultWalletMount
     , runWallet
     , unavailableChainBackend
     )
+import Cardano.Wallet.Tools.Wallet.Command.Submit (runSubmitOn)
 import Codec.CBOR.Decoding
     ( decodeListLenOrIndef
     , decodeWithByteSpan
@@ -691,6 +697,55 @@ runSubmitWith wrap fake args =
         Right command ->
             capture
                 (wrap (runWallet defaultWalletMount (fakeBackend fake) command))
+
+{- | The same, with the command told that standard output is a terminal
+(or is not): the seam the command calls with what it detected. Standard
+output is still captured, so the specs read what it printed.
+-}
+runSubmitOnTerminal
+    :: Bool -> Fake -> [String] -> IO (ExitCode, String, String)
+runSubmitOnTerminal terminal = runSubmitOnTerminalWith terminal id
+
+-- | The same, with the command run inside a wrapper.
+runSubmitOnTerminalWith
+    :: Bool
+    -> (IO ExitCode -> IO ExitCode)
+    -> Fake
+    -> [String]
+    -> IO (ExitCode, String, String)
+runSubmitOnTerminalWith terminal wrap fake args =
+    parseWallet args >>= \case
+        Right (Submit options) ->
+            capture
+                ( wrap
+                    ( runSubmitOn
+                        terminal
+                        (mountInvocation defaultWalletMount)
+                        (fakeBackend fake)
+                        options
+                    )
+                )
+        other -> do
+            expectationFailure
+                ( "the tree does not read "
+                    <> unwords args
+                    <> " as submit: "
+                    <> either show (const "another command") other
+                )
+            error "unreachable"
+
+{- | Run the command as the program does, detecting standard output
+itself, and with no capture: where standard output goes is the caller's.
+-}
+runSubmitUncaptured :: Fake -> [String] -> IO ExitCode
+runSubmitUncaptured fake args =
+    parseWallet args >>= \case
+        Left refusal -> do
+            expectationFailure
+                ("the tree does not read " <> unwords args <> ": " <> show refusal)
+            error "unreachable"
+        Right command ->
+            runWallet defaultWalletMount (fakeBackend fake) command
 
 {- | Run an action with both standard streams going into pipes, and read
 them back. Pipes and not files, so that a limit on the size of files, set
