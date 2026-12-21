@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.8.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.7.0...v0.8.0) (2026-12-21)
+
+
+### Features
+
+* a signer's own overlay beside a pinned rule set package ([d6ff89d](https://github.com/lambdasistemi/cardano-wallet-tools/commit/d6ff89df8ec92a39bccb82e469afa840354c969f))
+* cwt local-overlay writes the overlay of a signing key for sign ([733afb4](https://github.com/lambdasistemi/cardano-wallet-tools/commit/733afb4cc600e690fe22417d2b1eae40ba51c1b1))
+* sign joins a signer's own overlay to the rule set package ([6a9544a](https://github.com/lambdasistemi/cardano-wallet-tools/commit/6a9544a935d53b3f90d18f5239cee01806d09ba6))
+* sign refuses a local overlay that declares a payment key it does not sign with ([085378b](https://github.com/lambdasistemi/cardano-wallet-tools/commit/085378be9079c875c4ef9e84bb0f4d7b98e3317d))
+* sign refuses a local overlay that redefines a term of the package ([7009ffe](https://github.com/lambdasistemi/cardano-wallet-tools/commit/7009ffe3013d4b137eb729eb89c01a0f799cf2b0))
+* the view names the signer's own overlay and marks its names ([56dd448](https://github.com/lambdasistemi/cardano-wallet-tools/commit/56dd448b99d6608ef41fba6afd8f60801c8802a2))
+
+
+### Bug Fixes
+
+* a statement about a package term is refused as a redefinition first ([9a8cee4](https://github.com/lambdasistemi/cardano-wallet-tools/commit/9a8cee431865e2033eb07821ad29dd4f0c9828c4))
+* every payment key the local overlay declares must sign, whatever its node ([893898a](https://github.com/lambdasistemi/cardano-wallet-tools/commit/893898a29cd83ba55d7a44cdaaf6323d53b87d18))
+
 ## [0.7.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.6.0...v0.7.0) (2026-12-20)
 
 
