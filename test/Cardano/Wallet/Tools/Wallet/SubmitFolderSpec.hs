@@ -18,7 +18,8 @@ module Cardano.Wallet.Tools.Wallet.SubmitFolderSpec (spec) where
 import Cardano.Wallet.Tools.Sign (DetachedWitness)
 import Control.Monad (forM_, when)
 import Data.ByteString qualified as BS
-import Data.List (elemIndex, findIndex, isInfixOf, sort)
+import Data.List (isInfixOf, sort, sortOn)
+import Data.Ord (Down (..))
 import Support.Chain
 import Support.Ledger
 import Support.Offline (headOf)
@@ -50,13 +51,16 @@ noTransaction = "verifies against no transaction of the bundle"
 noNeed :: String
 noNeed = "carries a key no transaction of the bundle needs"
 
+-- | A file a folder holds besides the witnesses of the bundle, why it is set aside.
+type Held = (FilePath, String, DetachedWitness)
+
 {- | The files a folder holds besides the witnesses of the bundle: the
 three witnesses of another bundle, under the names of their own
 transactions, and a witness of a key no transaction needs. Each with
 the reason it is set aside. The names are chosen so that name order
 interleaves them with the witnesses the bundle needs.
 -}
-extras :: Scenario -> [(FilePath, String, DetachedWitness)]
+extras :: Scenario -> [Held]
 extras s =
     [ (name, noTransaction, witness)
     | tx <- otherBundle
@@ -129,55 +133,64 @@ uses = describe "folder-uses-what-fits" $ do
             [l | l <- lines err, "witness file:" `isInfixOf` l]
                 `shouldBe` ["cwt: witness file: " <> f | f <- needed s]
 
+{- | What standard error holds of the files read, whole: a line for each
+file used, in the order of the transactions, then a line for each file
+set aside with why, in name order, each on a line of its own.
+-}
+report :: Scenario -> [Held] -> [FilePath] -> [String]
+report s held used =
+    ["cwt: witness file: " <> f | f <- used]
+        <> [ "cwt: witness file set aside: " <> path <> ": " <> why
+           | (path, why) <-
+                sort [(scWitnessDir s </> name, why) | (name, why, _) <- held]
+           ]
+
 namesWhatItSetAside :: Spec
 namesWhatItSetAside = describe "set-aside-named" $ do
-    it "names each file it set aside with why, each on a line of its own" $
-        withExtras $ \s held -> do
-            fakeSetPlans (scFake s) (replicate 3 (Accept 0))
-            (code, _, err) <- runSubmit s
-            code `shouldBe` ExitSuccess
-            forM_ held $ \(name, why, _) ->
-                [l | l <- lines err, (scWitnessDir s </> name) `isInfixOf` l]
-                    `shouldSatisfy` \case
-                        [line] -> why `isInfixOf` line
-                        _ -> False
-    it "names no file it used as set aside" $
-        withExtras $ \s _ -> do
-            fakeSetPlans (scFake s) (replicate 3 (Accept 0))
-            (code, _, err) <- runSubmit s
-            code `shouldBe` ExitSuccess
-            forM_ (needed s) $ \f ->
-                [ l
-                | l <- lines err
-                , f `isInfixOf` l
-                , noTransaction `isInfixOf` l || noNeed `isInfixOf` l
-                ]
-                    `shouldBe` []
-    it "names them in name order, before anything is sent" $
-        withExtras $ \s held -> do
-            fakeSetPlans (scFake s) (replicate 3 (Accept 0))
-            (code, _, err) <- runSubmit s
-            code `shouldBe` ExitSuccess
-            let path (name, _, _) = scWitnessDir s </> name
-                ordered = sort (map path held)
-                position p = findIndex (p `isInfixOf`) (lines err)
-                sentAt = elemIndex "SENT-FIRST" (lines err)
-            map position ordered `shouldSatisfy` notElem Nothing
-            map position ordered `shouldBe` sort (map position ordered)
-            -- the first send is marked on standard error by the fake chain
-            sentAt `shouldSatisfy` (/= Nothing)
-            maximum (map position ordered) `shouldSatisfy` (< sentAt)
     it
-        "names what it set aside when the run is then refused, before anything is sent"
+        "names each file it set aside with why, in name order, apart from the files it used, before the first send"
         $ withExtras
         $ \s held -> do
-            removeFile
-                (scWitnessDir s </> fst (witnessFor fixedKey (last (scTxs s))))
+            fakeSetPlans (scFake s) (replicate 3 (Accept 0))
+            (code, _, err) <- runSubmit s
+            code `shouldBe` ExitSuccess
+            -- the first send is marked on standard error by the fake chain
+            lines err `shouldBe` report s held (needed s) <> ["SENT-FIRST"]
+    it
+        "names them all, none as used, when the run is then refused for a witness still missing, before anything is sent"
+        $ withExtras
+        $ \s held -> do
+            let lastTx = last (scTxs s)
+            removeFile (scWitnessDir s </> fst (witnessFor fixedKey lastTx))
             (code, _, err) <- runSubmit s
             code `shouldBe` ExitFailure 10
-            forM_ held $ \(name, _, _) ->
-                err `shouldSatisfy` isInfixOf (scWitnessDir s </> name)
+            case reverse (lines err) of
+                refusal : reported -> do
+                    refusal `shouldSatisfy` isInfixOf "needs a witness for the key hash"
+                    reverse reported
+                        `shouldBe` report s held (take 2 (needed s))
+                [] -> expectationFailure "standard error is empty"
             sentIds (scFake s) `shouldReturn` []
+    it
+        "the pinned report rejects extras reported as used, out of order, or without a reason"
+        $ withExtras
+        $ \s held -> do
+            let right = report s held (needed s)
+                (usedLines, asideLines) = splitAt 3 right
+                paths = [scWitnessDir s </> name | (name, _, _) <- held]
+            forM_
+                [ -- every extra reported as used, in reverse order, no reasons
+                  usedLines <> ["cwt: witness file: " <> p | p <- sortDown paths]
+                , -- the reasons dropped
+                  usedLines <> ["cwt: witness file set aside: " <> p | p <- sort paths]
+                , -- the reasons kept, the order reversed
+                  usedLines <> reverse asideLines
+                , -- the used files reported after the set-aside ones
+                  asideLines <> usedLines
+                ]
+                $ \wrong -> wrong `shouldNotBe` right
+  where
+    sortDown = sortOn Down
 
 missing :: Spec
 missing = describe "missing-still-refused"
@@ -291,14 +304,30 @@ sameKey = describe "same-key-twice"
         err `shouldSatisfy` isInfixOf "needs no witness"
         sentIds (scFake s) `shouldReturn` []
 
+{- | Whether a text says what a directory's extra files come to: the ones
+that fit no transaction of the bundle are named on standard error and set
+aside.
+-}
+says :: String -> Bool
+says text =
+    all
+        (`isInfixOf` unwords (words text))
+        [ "fits no transaction of the bundle"
+        , "named on standard error and set aside"
+        ]
+
 docs :: Spec
 docs = describe "docs" $ do
     it
-        "the help of --witnesses says the files of a directory that do not fit are set aside"
+        "the help of --witnesses says the extra files of a directory are named on standard error and set aside"
         $ do
             run <- viaCwt ["submit", "--help"] ""
             runExit run `shouldBe` ExitSuccess
-            unwords (words (runOut run)) `shouldSatisfy` isInfixOf "set aside"
+            runOut run `shouldSatisfy` says
     it "docs/wallet.md says the same of submit" $ do
         page <- readFile "docs/wallet.md"
-        unwords (words page) `shouldSatisfy` isInfixOf "set aside"
+        page `shouldSatisfy` says
+    it "a text that sets the extra files aside silently does not say it" $ do
+        "--witnesses PATH: a witness file, or a directory of them; a file that fits no transaction of the bundle is set aside silently"
+            `shouldSatisfy` (not . says)
+        "extra files are set aside" `shouldSatisfy` (not . says)
