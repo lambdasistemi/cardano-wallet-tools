@@ -1,9 +1,9 @@
 # Tasks — 82
 
-- [ ] overlay-joined
-- [ ] overlay-line
-- [ ] add-only-and-malformed
-- [ ] declared-keys-shown
-- [ ] issue-reproduction
-- [ ] rest-unchanged
-- [ ] docs
+- [x] overlay-joined
+- [x] overlay-line
+- [x] add-only-and-malformed
+- [x] declared-keys-shown
+- [x] issue-reproduction
+- [x] rest-unchanged
+- [x] docs

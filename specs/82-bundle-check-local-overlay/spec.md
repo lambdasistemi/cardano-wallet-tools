@@ -49,6 +49,14 @@ package is to start `sign`. With this change,
   checked when signing (A-033). The Local overlay section of docs/bundle.md
   names `bundle check`, with its line and its refusal.
 
+## Decisions
+
+- **Declared payment keys (A-033):** `bundle check` opens no key. It prints each declared key with its labels, says the key is checked when signing, and does not refuse on it. `sign` still refuses a foreign key.
+- **Refusal lines:** `bundle check` prints all of its failures without the `cwt: ` prefix, and `sign` prefixes all of its refusals. The overlay refusals therefore carry the same text in each command's own form, and the tests compare both whole lines.
+- **Reuse:** the join, the overlay line, both refusals and the key listing reuse the functions `sign` uses. `sign` is unchanged.
+- **Fixture:** cardano-keri `rules-packages/other-steps` is copied at 02dd5083 into test/fixtures/rules/cardano-keri, and its provenance is recorded there.
+- **History:** a build fix for -Werror (name shadowing in the spec) was folded into the commit that needed it before the push, so every commit builds. The map is in the decision record.
+
 ## Out of scope
 
 A key setting on `bundle check`, and any change to `sign`.
