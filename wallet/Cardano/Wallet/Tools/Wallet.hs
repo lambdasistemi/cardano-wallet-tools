@@ -570,6 +570,10 @@ walletNotes =
         , "The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with the line that says which rules were applied, and a bundle refused by the rules is preceded, before the violations, by the line of the package that refused it:\n\n```\nrule set: <name> <version> <identity>, identity matched\nrule set: <name> <version> <identity>, identity not pinned\nno rules applied\n```\n\nThe first is for a package whose identity was pinned, the second for one that nothing pinned, the third when no rule set package was given."
         )
     ,
+        ( ["send"]
+        , "A payment the wallet cannot cover is refused with status 27, and standard error says where the wallet's ada is: the ada and the number of outputs in each group, one line for each group that has an output, then what `send` can spend. `send` spends plain outputs and outputs holding tokens, and leaves alone every output that carries a reference script or a datum, at any amount. For an address that holds 527.9 ada, of which 61.4 ada is in outputs `send` can spend:\n\n```\ncwt: the wallet cannot cover the payment: short by 999939.952119 ada (1.352119 ada of it is the minimum ada of the outputs and the fee)\ncwt: the wallet holds 527.900000 ada in 12 outputs:\ncwt:   plain outputs: 59.100000 ada in 3 outputs\ncwt:   outputs holding tokens: 2.300000 ada in 2 outputs\ncwt:   outputs carrying a reference script: 460.800000 ada in 4 outputs\ncwt:   outputs carrying a datum and no reference script: 5.700000 ada in 3 outputs\ncwt: send can spend 61.400000 ada, in the plain outputs and the outputs holding tokens; it leaves alone the outputs carrying a reference script or a datum\n```\n\nThe balance a provider shows for the address includes the outputs `send` leaves alone, so it is more than `send` can spend."
+        )
+    ,
         ( ["submit"]
         , submitNote
         )
