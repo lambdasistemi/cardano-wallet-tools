@@ -28,13 +28,6 @@ for: a refusal asks for none, and a payment asks for at least one.
 -}
 module Cardano.Wallet.Tools.Wallet.SendReferenceScriptSpec (spec) where
 
-import Cardano.Crypto.DSIGN (deriveVerKeyDSIGN)
-import Cardano.Ledger.Api.Scripts.Data
-    ( Data (..)
-    , Datum (..)
-    , dataToBinaryData
-    , hashData
-    )
 import Cardano.Ledger.Api.Tx (bodyTxL)
 import Cardano.Ledger.Api.Tx.Body
     ( feeTxBodyL
@@ -44,22 +37,11 @@ import Cardano.Ledger.Api.Tx.Body
 import Cardano.Ledger.Api.Tx.Out
     ( TxOut
     , addrTxOutL
-    , datumTxOutL
-    , referenceScriptTxOutL
     , valueTxOutL
     )
-import Cardano.Ledger.BaseTypes (StrictMaybe (..))
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
-import Cardano.Ledger.Conway.Scripts
-    ( AlonzoScript (..)
-    , PlutusScript (..)
-    )
-import Cardano.Ledger.Core (Script, fromNativeScript)
-import Cardano.Ledger.Keys (VKey (..), coerceKeyRole, hashKey)
 import Cardano.Ledger.Mary.Value (MaryValue (..), MultiAsset)
-import Cardano.Ledger.Plutus.Language (Plutus (..), PlutusBinary (..))
-import Cardano.Ledger.Shelley.Scripts (mkRequireSignature)
 import Cardano.Ledger.TxIn (TxIn)
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
@@ -70,15 +52,18 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     ( decodeTransactionEnvelope
     )
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.Foldable (toList)
 import Data.List (isInfixOf, zip4)
 import Data.Set qualified as Set
 import Data.Text qualified as T
-import Lens.Micro ((&), (.~), (^.))
-import PlutusCore.Data qualified as PLC
+import Lens.Micro ((^.))
+import Support.Carriers
+    ( withDatumHash
+    , withInlineDatum
+    , withNativeScript
+    , withPlutusScript
+    )
 import Support.Chain (FakeSetup (..))
-import Support.Ledger (fixedKey)
 import Support.Payment
     ( maryValue
     , outputAt
@@ -131,23 +116,6 @@ carrierName = \case
     HashedDatum -> "a datum hash"
     Tokens -> "tokens"
 
-nativeScript :: Script ConwayEra
-nativeScript =
-    fromNativeScript
-        ( mkRequireSignature
-            ( coerceKeyRole
-                (hashKey (VKey (deriveVerKeyDSIGN fixedKey)))
-            )
-        )
-
--- | A Plutus V3 script by its bytes: the fake chain does not run it.
-plutusScript :: Script ConwayEra
-plutusScript =
-    PlutusScript
-        ( ConwayPlutusV3
-            (Plutus (PlutusBinary (SBS.toShort (BS.replicate 96 7))))
-        )
-
 -- | The tokens the large output holds when it holds tokens.
 heldTokens :: [((Int, Int), Integer)]
 heldTokens = [((0, 0), 10)]
@@ -156,18 +124,13 @@ heldTokens = [((0, 0), 10)]
 largeOutput :: Maybe Carrier -> TxOut ConwayEra
 largeOutput = \case
     Nothing -> walletOutput hundred
-    Just ReferenceScript ->
-        walletOutput hundred & referenceScriptTxOutL .~ SJust nativeScript
-    Just PlutusReferenceScript ->
-        walletOutput hundred & referenceScriptTxOutL .~ SJust plutusScript
-    Just InlineDatum ->
-        walletOutput hundred & datumTxOutL .~ Datum (dataToBinaryData datum)
-    Just HashedDatum ->
-        walletOutput hundred & datumTxOutL .~ DatumHash (hashData datum)
+    Just ReferenceScript -> withNativeScript (walletOutput hundred)
+    Just PlutusReferenceScript -> withPlutusScript (walletOutput hundred)
+    Just InlineDatum -> withInlineDatum (walletOutput hundred)
+    Just HashedDatum -> withDatumHash (walletOutput hundred)
     Just Tokens -> walletOutput (maryValue 100000000 heldTokens)
   where
     hundred = maryValue 100000000 []
-    datum = Data (PLC.I 42) :: Data ConwayEra
 
 -- | The small output: ten ada and nothing else.
 smallOutput :: TxOut ConwayEra
@@ -483,9 +446,7 @@ tokenOnlyInACarrier =
     held =
         [
             ( outputAt 0
-            , walletOutput (maryValue 100000000 heldTokens)
-                & datumTxOutL
-                    .~ DatumHash (hashData (Data (PLC.I 42) :: Data ConwayEra))
+            , withDatumHash (walletOutput (maryValue 100000000 heldTokens))
             )
         , (outputAt 1, smallOutput)
         ]
