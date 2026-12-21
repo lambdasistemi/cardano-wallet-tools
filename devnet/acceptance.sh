@@ -343,7 +343,8 @@ txid="$(expect_sent send-ada-host)"
 expect_paid send-ada-host "$dave" "$txid" 6000000 "$no_token" 00 0
 say "send: 6 ada to one address through the mounted tree, on the chain"
 
-# a wallet that holds a native token: test setup, then the existing sign and submit
+# a wallet that holds a native token: test setup, then sign and submit of one bundle
+# with no option: sign writes the witness beside the bundle and submit finds it there (#98)
 asset_name="6d696e74"
 carol_input="$(chain "$carol" | jq -r 'sort_by(.value | tonumber) | reverse | .[0] | "\(.tx_hash)#\(.tx_index)"')"
 carol_lovelace="$(chain "$carol" | jq -r 'sort_by(.value | tonumber) | reverse | .[0].value | tonumber')"
@@ -351,12 +352,14 @@ policy="$("$mint" --address "$carol" --tx-in "$carol_input" --lovelace "$carol_l
   --asset-name "$asset_name" --quantity 1000 --network-magic "$magic" \
   --out "$work/mint-bundle.json")"
 [[ "$policy" =~ ^[0-9a-f]{56}$ ]] || fail "the mint setup printed $policy, not a policy id"
-"$cwt" sign "$work/mint-bundle.json" "${carol_signer[@]}" --out "$work/mint-witnesses" \
+"$cwt" sign "$work/mint-bundle.json" "${carol_signer[@]}" \
   3<"$work/passphrase" >/dev/null 2>"$work/evidence/mint-sign.err" ||
   fail "cwt sign refused the mint bundle: $(tail -n 3 "$work/evidence/mint-sign.err")"
-"$cwt" submit "$work/mint-bundle.json" --witnesses "$work/mint-witnesses" \
+"$cwt" submit "$work/mint-bundle.json" \
   "${send_args[@]}" >"$work/evidence/mint.out" 2>"$work/evidence/mint.err" ||
   fail "cwt submit refused the mint bundle: $(tail -n 3 "$work/evidence/mint.err")"
+grep -q "witness file: $work/$(jq -r '.transactions[0].identity' "$work/mint-bundle.json").witness" "$work/evidence/mint.err" ||
+  fail "cwt submit did not name the witness file it used: $(tail -n 3 "$work/evidence/mint.err")"
 mint_id="$(jq -r '.transactions[0].identity' "$work/mint-bundle.json")"
 [ "$(tokens_to "$carol" "$mint_id" "$policy" "$asset_name")" = "1000" ] ||
   fail "the wallet does not hold the token it minted"
