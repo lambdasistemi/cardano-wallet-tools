@@ -1,8 +1,9 @@
 name: Linux Release
 
-# Builds the AppImage, the DEB and the RPM of the program, proves each on a machine without Nix, and publishes them.
-# A pull request builds and tests and publishes nothing. A publication is a dispatch with the tag of the release: the
-# release planner makes it when release-please creates a release or a person pushes a pre-release tag.
+# Builds the AppImage, the DEB and the RPM of the program for x86_64 and aarch64 (and the static tarball for aarch64),
+# proves each on a machine without Nix, and publishes them. A pull request builds and tests and publishes nothing.
+# A publication is a dispatch with the tag of the release: the release planner makes it when release-please creates a
+# release or a person pushes a pre-release tag.
 
 on:
   pull_request:
@@ -28,9 +29,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    name: Build and smoke
-    runs-on: nixos
+  plan:
+    name: Decide the mode
+    runs-on: ubuntu-latest
     outputs:
       mode: ${{ steps.mode.outputs.mode }}
       tag: ${{ steps.mode.outputs.tag }}
@@ -40,10 +41,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.tag || github.ref }}
-      - uses: cachix/cachix-action@v17
-        with:
-          name: paolino
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - name: The checks refuse what they must
         run: |
           .github/scripts/release-mode --self-test
@@ -54,16 +51,44 @@ jobs:
           EVENT: ${{ github.event_name }}
           TAG: ${{ inputs.tag }}
         run: .github/scripts/release-mode
+
+  build:
+    name: Build and smoke (${{ matrix.arch.id }})
+    needs: plan
+    runs-on: ${{ matrix.arch.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - id: x86_64
+            runner: nixos
+          - id: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      # The self-hosted runner has Nix; a runner of GitHub has none and installs it with the substituters that hold the
+      # compiler of the aarch64 build.
+      - if: matrix.arch.runner == 'nixos'
+        uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - if: matrix.arch.runner != 'nixos'
+        uses: paolino/dev-assets/setup-nix@v0.1.0
+        with:
+          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - name: Build the artifacts
         env:
-          MODE: ${{ steps.mode.outputs.mode }}
+          MODE: ${{ needs.plan.outputs.mode }}
         run: |
           output=linux-release-artifacts
           [ "$MODE" = release ] || output=linux-dev-release-artifacts
           nix build --quiet --out-link "$RUNNER_TEMP/artifacts" ".#$output"
       - name: Unpack each artifact and run the program
         env:
-          ARTIFACT_VERSION: ${{ steps.mode.outputs.artifact_version }}
+          ARTIFACT_VERSION: ${{ needs.plan.outputs.artifact_version }}
         run: >-
           nix run --quiet .#linux-artifact-smoke --
           --artifacts-dir "$RUNNER_TEMP/artifacts"
@@ -75,50 +100,61 @@ jobs:
           ls -l artifacts
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-artifacts
+          name: linux-artifacts-${{ matrix.arch.id }}
           path: artifacts/*
           if-no-files-found: error
           retention-days: 14
 
   # A runner of GitHub has no Nix: the DEB is installed on Ubuntu, the RPM on Fedora and the AppImage run, each in a
-  # container with no /nix, and every one answers the version and the help of each command.
+  # container with no /nix, and every one answers the version and the help of each command. The aarch64 tarball is
+  # unpacked and run the same way. Each architecture runs on a machine of its own.
   install:
-    name: Install without Nix
-    needs: build
-    runs-on: ubuntu-latest
+    name: Install without Nix (${{ matrix.arch.id }})
+    needs: [plan, build]
+    runs-on: ${{ matrix.arch.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - id: x86_64
+            runner: ubuntu-latest
+          - id: aarch64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v6
       - name: The runner has no Nix
         run: "! command -v nix && ! test -e /nix"
       - uses: actions/download-artifact@v8
         with:
-          name: linux-artifacts
+          name: linux-artifacts-${{ matrix.arch.id }}
           path: artifacts
       - name: The checksums verify the downloaded bytes
         run: cd artifacts && sha256sum --check --strict ./*.SHA256SUMS
       - name: Install and run each artifact
         env:
           ARTIFACTS: artifacts
-          VERSION: ${{ needs.build.outputs.artifact_version }}
-          BANNER: ${{ needs.build.outputs.banner }}
+          ARCH: ${{ matrix.arch.id }}
+          VERSION: ${{ needs.plan.outputs.artifact_version }}
+          BANNER: ${{ needs.plan.outputs.banner }}
         run: .github/scripts/linux-install-test
 
   publish:
     name: Publish
-    needs: [build, install]
+    needs: [plan, build, install]
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ needs.build.outputs.tag }}
-      MODE: ${{ needs.build.outputs.mode }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      MODE: ${{ needs.plan.outputs.mode }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with:
-          name: linux-artifacts
+          pattern: linux-artifacts-*
+          merge-multiple: true
           path: artifacts
       - name: Attach the artifacts to the release
         env:

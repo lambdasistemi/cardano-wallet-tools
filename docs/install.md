@@ -18,27 +18,42 @@ with `cwt`.
 The release also attaches `cwt-<version>-aarch64-darwin.tar.gz` and its
 `cwt-<version>-aarch64-darwin.SHA256SUMS`.
 
-## Linux (x86_64)
+## Linux (x86_64 and aarch64)
 
-The release attaches an AppImage, a DEB package and an RPM package, and the
-checksums of all three.
+The release attaches an AppImage, a DEB package and an RPM package for each of
+the two architectures, and the checksums of the three. Written `<arch>` below,
+the architecture is `x86_64` for a PC and a server, `aarch64` for an ARM
+machine such as a Raspberry Pi (`uname -m` says which).
 
 ```bash
 version=<version>
+arch=<arch>
 base=https://github.com/lambdasistemi/cardano-wallet-tools/releases/download/v$version
-curl -L -O $base/cwt-$version-x86_64-linux.AppImage
-curl -L -O $base/cwt-$version-x86_64-linux.SHA256SUMS
-sha256sum --check --ignore-missing cwt-$version-x86_64-linux.SHA256SUMS
-chmod +x cwt-$version-x86_64-linux.AppImage
-./cwt-$version-x86_64-linux.AppImage --version
+curl -L -O $base/cwt-$version-$arch-linux.AppImage
+curl -L -O $base/cwt-$version-$arch-linux.SHA256SUMS
+sha256sum --check --ignore-missing cwt-$version-$arch-linux.SHA256SUMS
+chmod +x cwt-$version-$arch-linux.AppImage
+./cwt-$version-$arch-linux.AppImage --version
 ```
 
 A machine without FUSE runs the same file with
-`./cwt-$version-x86_64-linux.AppImage --appimage-extract-and-run --version`.
+`./cwt-$version-$arch-linux.AppImage --appimage-extract-and-run --version`.
 
-Debian and Ubuntu install the package with `sudo apt install ./cwt-<version>-x86_64-linux.deb`,
-Fedora and other RPM systems with `sudo rpm -i cwt-<version>-x86_64-linux.rpm`.
+Debian and Ubuntu install the package with `sudo apt install ./cwt-<version>-<arch>-linux.deb`,
+Fedora and other RPM systems with `sudo rpm -i cwt-<version>-<arch>-linux.rpm`.
 Both put `cwt` on the path.
+
+### Static executable (aarch64)
+
+The aarch64 release also attaches `cwt-<version>-aarch64-linux-musl.tar.gz`,
+which holds one statically linked `cwt` that needs no library of the system,
+for a machine where none of the packages above fits. The checksums of the
+`cwt-<version>-aarch64-linux.SHA256SUMS` file cover it.
+
+```bash
+tar -xzf cwt-$version-aarch64-linux-musl.tar.gz
+./cwt --version
+```
 
 ## Check the installation
 

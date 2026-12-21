@@ -187,15 +187,28 @@
           # two builds of one version are not mistaken for each other.
           shortRevision = builtins.substring 0 7 revision;
           devVersion = "${release}-${shortRevision}";
+          # The static (musl) tarball is an aarch64-linux artifact: cwt is
+          # cross-compiled from the native build platform, so the plan
+          # evaluates without an aarch64 builder, and stamped like the others.
+          withMusl = system == "aarch64-linux";
+          muslArgs = lib.optionalAttrs withMusl {
+            muslPackage = stamp {
+              exe =
+                project.projectCross.aarch64-multiplatform-musl.hsPkgs.cardano-wallet-tools.components.exes.cwt;
+              program = "cwt";
+              commit = revision;
+            };
+          };
           linuxRelease = artifactVersion:
-            import ./nix/linux-release.nix {
+            import ./nix/linux-release.nix ({
               inherit pkgs bundlers dev-assets system artifactVersion;
               version = release;
               package = cwtStamped;
-            };
+            } // muslArgs);
           linuxArtifactSmoke = import ./nix/linux-artifact-smoke.nix {
             inherit pkgs revision;
             version = release;
+            musl = withMusl;
           };
           darwinRelease = args:
             import ./nix/darwin-release.nix ({
@@ -216,6 +229,7 @@
             throw "build darwin-pre-release-artifacts with --impure and CWT_RELEASE_TAG set to a tag v<X.Y.Z>-rc.<N>";
           onDarwin = lib.optionalAttrs (system == "aarch64-darwin");
           onLinux = lib.optionalAttrs (system == "x86_64-linux");
+          onAnyLinux = lib.optionalAttrs pkgs.stdenv.isLinux;
         in {
           packages = {
             default = components.library;
@@ -224,6 +238,7 @@
             wallet-host-example = hostExample;
           } // onLinux {
             devnet-acceptance = devnetAcceptance;
+          } // onAnyLinux {
             linux-release-artifacts = linuxRelease release;
             linux-dev-release-artifacts = linuxRelease devVersion;
           } // onDarwin {
@@ -275,6 +290,7 @@
               type = "app";
               program = "${devnetAcceptance}/bin/devnet-acceptance";
             };
+          } // onAnyLinux {
             linux-artifact-smoke = {
               type = "app";
               program = "${linuxArtifactSmoke}/bin/linux-artifact-smoke";
