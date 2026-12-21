@@ -49,15 +49,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.bundlers.follows = "bundlers";
     };
-    # Test-only: the programs of Singular (its development network and the
-    # bundles it writes) that the devnet acceptance app runs `cwt` against.
-    # The libraries and `cwt` do not depend on it.
-    singular.url =
-      "github:lambdasistemi/singular/6193aa6537b46020e7b2c192c559d6c6566b15fa";
   };
 
   outputs = inputs@{ self, nixpkgs, lintNixpkgs, flake-parts, haskellNix
-    , hackageNix, iohkNix, CHaP, mkdocs, singular, bundlers, dev-assets, ... }:
+    , hackageNix, iohkNix, CHaP, mkdocs, bundlers, dev-assets, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       perSystem = { system, ... }:
@@ -71,6 +66,8 @@
             inherit system;
           };
           lib = pkgs.lib;
+          # the revisions only the tests and their checks use (see the file)
+          pins = builtins.fromJSON (builtins.readFile ./nix/test-pins.json);
           lintPkgs = import lintNixpkgs { inherit system; };
           indexState = "2026-02-17T10:15:41Z";
           # The ledger packages link the iohk-nix crypto libraries; the
@@ -157,8 +154,9 @@
           };
           # The devnet acceptance of `cwt submit` and `cwt send`: Singular's
           # relocatable bundle (its development network and the bundles it
-          # writes), the stamped cwt, the example host and the test setup
-          # that mints a token, run by one script. Linux only, as the bundle is.
+          # writes; resolved at the revision of nix/test-pins.json), the stamped
+          # cwt, the example host and the test setup that mints a token, run by
+          # one script. Linux only, as the bundle is.
           devnetAcceptance = pkgs.writeShellApplication {
             name = "devnet-acceptance";
             runtimeInputs = [
@@ -166,21 +164,36 @@
               pkgs.curl
               pkgs.findutils
               pkgs.gawk
+              pkgs.git
               pkgs.gnugrep
               pkgs.gnutar
               pkgs.gzip
               pkgs.jq
+              pkgs.nix
               pkgs.util-linux
             ];
             text = ''
-              tarball=$(find ${
-                singular.packages.${system}.release-bundle
-              } -name '*.tar.gz' | head -n 1)
+              # Singular's own flake and lock at the pinned revision, resolved
+              # here and not as an input, so that a flake taking this one as an
+              # input does not lock it
+              bundle=$(nix --extra-experimental-features 'nix-command flakes' \
+                build --no-link --print-out-paths \
+                "github:lambdasistemi/singular/${pins.singular}#release-bundle")
+              tarball=$(find "$bundle" -name '*.tar.gz' | head -n 1)
               exec bash ${./devnet/acceptance.sh} ${cwtStamped}/bin/cwt \
                 ${hostExample}/bin/wallet-host-example \
                 ${mintToken}/bin/devnet-mint-token "$tarball" \
                 ${./test/fixtures/rules/devnet}
             '';
+          };
+          # What a flake taking this repository as an input inherits: its lock is
+          # counted and evaluated on Nix 2.24.9 (see the script). Network and
+          # a Nix daemon are needed, so this is an app of a hosted job, not a
+          # sandboxed check.
+          consumerLockCheck = pkgs.writeShellApplication {
+            name = "consumer-lock-check";
+            runtimeInputs = [ pkgs.coreutils pkgs.git pkgs.gnused pkgs.jq pkgs.nix ];
+            text = builtins.readFile ./nix/consumer-lock-check.sh;
           };
           # The release artifacts. The release ones are named by the version of
           # the manifest; the development ones carry the revision too, so that
@@ -289,6 +302,10 @@
             devnet-acceptance = {
               type = "app";
               program = "${devnetAcceptance}/bin/devnet-acceptance";
+            };
+            consumer-lock-check = {
+              type = "app";
+              program = "${consumerLockCheck}/bin/consumer-lock-check";
             };
           } // onAnyLinux {
             linux-artifact-smoke = {
