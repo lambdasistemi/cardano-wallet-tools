@@ -143,8 +143,10 @@ the hash of its body. It makes no network call, and it does not prove:
   valid at all (a producer the chain marks invalid made none of its
   outputs);
 - current unspent status: that an output is still unspent;
-- network membership: that the producers belong to the network of
-  `networkMagic`.
+- network membership: that the producers are on the network of
+  `networkMagic` and not on another network of the same kind. The addresses
+  they pay are checked against `networkMagic` (see [Offline checks](#offline-checks)),
+  and that tells mainnet from a test network only.
 
 The submitting side, which sees the chain, is where those are found out.
 
@@ -194,12 +196,32 @@ A version 2 bundle is checked further, and every failed check is reported:
 
 The checks of the version 2 table come after the five above, in the order of the table, and for each check in the order of the bundle. A fault the codec finds (`field`, `version`, `envelope-type`) stops the reading before these checks run, so a second fault in the same file may be hidden until the first is mended.
 
+Two more checks compare the bundle with its `networkMagic`, the one for
+mainnet (764824073) or the one for a test network (any other):
+
+| check | what is proved |
+|---|---|
+| `transaction-network` | every address a transaction names is of the kind of network `networkMagic` declares: each output, the collateral return, the reward account of each withdrawal, the network field of the body when it has one, and, in a version 2 bundle, the address of each resolved spending, collateral and reference input. |
+| `signer-network` | every address in `signers` is of that kind. |
+
+The two are reported separately, one line for each address that disagrees,
+and each line names the address, its place in the transaction when it has
+one, and the declared magic. An address carries one bit of network, so the
+guard tells mainnet from a test network and cannot tell one test network
+(preprod, preview, a development network) from another: a bundle declaring
+magic 1 whose addresses were made for magic 42 passes.
+
 Whether the `signers` list is complete cannot be checked offline: a
 required signer is covered when some listed address carries its key
 hash, and a key that a transaction needs only because it owns an input
 is found by the submitting side, which sees the chain.
 
-`cwt bundle check FILE` runs them:
+`cwt bundle check FILE` runs them. It accepts `--network-magic N` (also
+`CWT_NETWORK_MAGIC` and the `network-magic` key of the wallet configuration):
+when one is given and the bundle declares another, the command refuses with
+the words `cwt sign` uses, `the network magic is N and the bundle is built for
+network magic M`, and exits with status 22, once the checks above pass; a bundle that fails
+them is reported for them first.
 
 | outcome | exit status | output |
 |---|---|---|
@@ -209,7 +231,7 @@ is found by the submitting side, which sees the chain.
 | the file is not a bundle | non-zero | one line on standard error naming the first thing wrong with it |
 
 Each failure line starts with the name of its check and a colon: the
-five names above and the nine of version 2, and `version`, `field` and
+five names of the first table, the nine of version 2, the two network checks, and `version`, `field` and
 `envelope-type` for a file that is not a readable bundle. A bundle that fails several
 checks at once gets several lines, in the order of the table above; for
 example
