@@ -121,13 +121,14 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 ## `cwt bundle check`
 
 ```text
-Usage: cwt bundle check FILE [--rules DIR] [--rules-identity IDENTITY] [--local-overlay FILE]
+Usage: cwt bundle check FILE [--network-magic N] [--rules DIR] [--rules-identity IDENTITY] [--local-overlay FILE]
 
 Run the offline checks and the rules of a bundle file: no network, no key
 
 Options:
   -h, --help                 Show this help text
   FILE                       Path to a bundle JSON file, version 1 or 2
+  --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
   --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory)
   --rules-identity IDENTITY  Identity the rule set package must have (sha256: and 64 lowercase hex digits)
   --local-overlay FILE       The signer's own overlay (Turtle) joined to the rule set package's: the payment keys it declares are shown and are checked when signing
@@ -139,6 +140,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 | option | environment variable | configuration key | description |
 |---|---|---|---|
 | `FILE` | `CWT_BUNDLE` | `bundle` | Path to a bundle JSON file, version 1 or 2 |
+| `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
 | `--rules DIR` | `CWT_RULES` | `rules` | Rule set package every transaction of the bundle must satisfy (a directory) |
 | `--rules-identity IDENTITY` | `CWT_RULES_IDENTITY` | `rules-identity` | Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused |
 | `--local-overlay FILE` | `CWT_LOCAL_OVERLAY` | `local-overlay` | The signer's own overlay (Turtle) joined to the rule set package's: the payment keys it declares are shown and are checked when signing |

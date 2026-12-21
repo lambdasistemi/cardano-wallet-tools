@@ -63,6 +63,7 @@ module Support.Rules
     , withDatumWitness
     , byronOutput
     , byronAddress
+    , byronMainnetAddress
 
       -- * The asset-flow oracle
     , assetFlowRows
@@ -119,7 +120,7 @@ import Data.Maybe (listToMaybe)
 import Data.Sequence.Strict qualified as StrictSeq
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
-import Data.Word (Word32)
+import Data.Word (Word32, Word8)
 import Lens.Micro ((&), (.~))
 import PlutusCore.Data qualified as PLC
 import Support.Ledger
@@ -552,9 +553,20 @@ CRC32.
 byronOutput :: Int -> ConwayTx
 byronOutput n = withOutputs n [outputTo byronAddress 2_000_000]
 
--- | A Byron address.
+{- | A Byron address of the test network of magic 42, the network the
+bundles of the specs are built for: its attributes carry the protocol
+magic.
+-}
 byronAddress :: Addr
-byronAddress =
+byronAddress = byronAddressWith [0xa1, 0x02, 0x42, 0x18, 0x2a]
+
+-- | A Byron address of mainnet: its attributes are empty.
+byronMainnetAddress :: Addr
+byronMainnetAddress = byronAddressWith [0xa0]
+
+-- | A Byron address with the attributes given, as their CBOR map.
+byronAddressWith :: [Word8] -> Addr
+byronAddressWith attributes =
     case decodeAddrEither bytes of
         Right address@AddrBootstrap{} -> address
         other -> error ("Support.Rules: not a Byron address: " <> show other)
@@ -563,7 +575,7 @@ byronAddress =
         BS.concat
             [ BS.pack [0x83, 0x58, 0x1c]
             , BS.replicate 28 0x0b
-            , BS.pack [0xa0, 0x00]
+            , BS.pack (attributes <> [0x00])
             ]
     crc = crc32 inner
     bytes =

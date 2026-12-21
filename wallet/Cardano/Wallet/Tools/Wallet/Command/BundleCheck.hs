@@ -28,6 +28,7 @@ import Cardano.Wallet.Tools.Wallet.Settings
     ( RuleSetting
     , bundleCheckLocalOverlayFile
     , bundleFile
+    , networkMagicSetting
     , rulesWithLocalOverlay
     )
 import Control.Monad (forM_)
@@ -40,13 +41,16 @@ import Control.Monad.Trans.Except
     )
 import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
-import OptEnvConf (Parser)
+import Data.Word (Word32)
+import OptEnvConf (Parser, optional)
 import System.IO (stderr)
 
 -- | What @bundle check@ was asked to do.
 data BundleCheckCommand = BundleCheckCommand
     { checkOptions :: BundleCheckOptions
     -- ^ the bundle to check
+    , checkNetworkMagic :: Maybe Word32
+    -- ^ the network magic the command is told it is on, when it is told
     , checkRules :: Maybe RuleSetting
     -- ^ the rule set package its transactions must satisfy, and its pin
     , checkLocalOverlay :: Maybe FilePath
@@ -57,10 +61,15 @@ data BundleCheckCommand = BundleCheckCommand
 -- | The settings @bundle check@ reads, from the shared group.
 bundleCheckParser :: Parser BundleCheckCommand
 bundleCheckParser =
-    ( \bundle (rules, local) ->
-        BundleCheckCommand (BundleCheckOptions bundle) rules local
+    ( \bundle magic (rules, local) ->
+        BundleCheckCommand
+            (BundleCheckOptions bundle)
+            magic
+            rules
+            local
     )
         <$> bundleFile
+        <*> optional networkMagicSetting
         <*> rulesWithLocalOverlay bundleCheckLocalOverlayFile
 
 {- | Read the rule set package, if any, and the signer's own overlay, if
@@ -88,6 +97,7 @@ runBundleCheckCommand command = runExceptT $ do
     ExceptT $
         runBundleCheckWith
             (maybe id joinedLocal local <$> package)
+            (checkNetworkMagic command)
             (checkOptions command)
   where
     refusal = withExceptT (\text -> [T.unpack text])

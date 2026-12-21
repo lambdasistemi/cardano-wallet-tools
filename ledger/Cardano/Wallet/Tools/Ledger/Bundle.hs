@@ -14,7 +14,9 @@ bundle says about itself is checked before it is signed: the recorded
 identity is the hash of the decoded transaction's body, the recorded
 deadline is the body's validity upper bound, the identities are
 distinct, and every key hash a body requires is the key hash of an
-address among the bundle's signers. The effects lines are the writer's
+address among the bundle's signers, and every address of its
+transactions and its signers names the same kind of network, mainnet or a
+test network, as the declared magic. The effects lines are the writer's
 claims: carried and shown, never trusted. Whether the signers list is
 complete cannot be checked offline. Pure.
 -}
@@ -45,20 +47,35 @@ module Cardano.Wallet.Tools.Ledger.Bundle
     , checkBundle
     , renderBundleRefusal
     , signerKeyHashes
-    , signersOnOtherNetwork
+    , isNetworkRefusal
+    , networkMagicMismatch
     ) where
 
 import Cardano.Crypto.Hash (hashToBytes, hashWith)
 import Cardano.Crypto.Hash.Blake2b (Blake2b_256)
-import Cardano.Ledger.Address (Addr (..), decodeAddrEither)
+import Cardano.Ledger.Address
+    ( AccountAddress (..)
+    , Addr (..)
+    , Withdrawals (..)
+    , decodeAddrEither
+    , getNetwork
+    )
 import Cardano.Ledger.Api.Tx (bodyTxL, txIdTx)
 import Cardano.Ledger.Api.Tx.Body
     ( ValidityInterval (..)
+    , collateralInputsTxBodyL
+    , collateralReturnTxBodyL
+    , inputsTxBodyL
+    , networkIdTxBodyL
+    , outputsTxBodyL
+    , referenceInputsTxBodyL
     , reqSignerHashesTxBodyL
     , vldtTxBodyL
+    , withdrawalsTxBodyL
     )
+import Cardano.Ledger.Api.Tx.Out (TxOut, addrTxOutL)
 import Cardano.Ledger.BaseTypes
-    ( Network
+    ( Network (..)
     , SlotNo (..)
     , StrictMaybe (..)
     , TxIx (..)
@@ -68,6 +85,11 @@ import Cardano.Ledger.Core (TopTx, Tx, extractHash)
 import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.Keys (unKeyHash)
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
+import Cardano.Wallet.Tools.Ledger.Address
+    ( accountText
+    , addressText
+    , networkOfMagic
+    )
 import Cardano.Wallet.Tools.Ledger.Bundle.Types
 import Cardano.Wallet.Tools.Ledger.Envelope
     ( EnvelopeRefusal (..)
@@ -78,7 +100,11 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     , hexText
     , textEnvelopeOf
     )
-import Cardano.Wallet.Tools.Ledger.Resolution (resolutionRefusals)
+import Cardano.Wallet.Tools.Ledger.Resolution
+    ( resolveBundle
+    , resolvedOutputs
+    , resolvedSoFar
+    )
 import Codec.Binary.Bech32 qualified as Bech32
 import Control.Monad (unless)
 import Data.Aeson
@@ -100,11 +126,12 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as BSL
 import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty ((:|)))
+import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Word (Word64)
+import Data.Word (Word32, Word64)
 import Lens.Micro ((^.))
 
 {- | One line naming the failed check, carrying what it concerns and no
@@ -114,7 +141,8 @@ secret. The line starts with the name of the check and a colon:
 resolution: @producer-envelope@, @producer-identity@,
 @duplicate-producer@, @conflicting-producer@, @missing-producer@,
 @forward-dependency@, @output-index@, @collateral-return@ or
-@extraneous-producer@.
+@extraneous-producer@; or one of the checks of the network:
+@transaction-network@ and @signer-network@.
 -}
 renderBundleRefusal :: BundleRefusal -> String
 renderBundleRefusal = \case
@@ -202,8 +230,46 @@ renderBundleRefusal = \case
         "extraneous-producer: the producer "
             <> hexText identity
             <> " made no output that any transaction of the bundle uses"
+    BundleTransactionNetwork declared identity place text found ->
+        "transaction-network: the transaction "
+            <> hexText identity
+            <> " names "
+            <> Text.unpack text
+            <> " as "
+            <> placeText place
+            <> ", which is "
+            <> networkKind found
+            <> declaredLine declared
+    BundleSignerNetwork declared spelling found ->
+        "signer-network: the signer "
+            <> Text.unpack spelling
+            <> " is "
+            <> networkKind found
+            <> declaredLine declared
   where
     boundText = maybe "none" show
+    networkKind = \case
+        Mainnet -> "mainnet"
+        Testnet -> "a test network"
+    declaredLine declared =
+        ", and the bundle declares network magic "
+            <> show declared
+            <> ", "
+            <> networkKind (networkOfMagic declared)
+            <> "; an address tells mainnet from a test network only, not"
+            <> " one test network from another"
+    placeText = \case
+        OutputPlace i -> "output " <> show i
+        CollateralReturnPlace -> "the collateral return"
+        WithdrawalPlace -> "the reward account of a withdrawal"
+        NetworkFieldPlace -> "its network field"
+        ResolvedInputPlace position (TxIn (TxId h) (TxIx n)) ->
+            "the resolved "
+                <> positionText position
+                <> " "
+                <> hexText (hashToBytes (extractHash h))
+                <> "#"
+                <> show n
     referenceLine target (TxIn (TxId h) (TxIx n)) position =
         "the transaction "
             <> hexText target
@@ -378,8 +444,12 @@ decodeBundle bytes = do
 {- | Every failed offline check, in the order of the checks: envelopes
 that do not decode, identities that are not the body's hash, deadlines
 that are not the body's validity upper bound, identities recorded for
-two transactions, and required key hashes no signer address covers;
-within a check, in bundle order. A transaction whose envelope does not
+two transactions, required key hashes no signer address covers, the
+resolution of a version 2 bundle, then every address of a transaction (a
+resolved input is judged even when another reference of the bundle fails
+to resolve) and every signer address that names the other kind of network
+than the declared magic (an address tells mainnet from a test network,
+never one test network from another); within a check, in bundle order. A transaction whose envelope does not
 decode is judged by no further check but the distinct identities.
 -}
 bundleRefusals :: Bundle -> [BundleRefusal]
@@ -389,8 +459,14 @@ bundleRefusals bundle =
         <> deadlines
         <> duplicates
         <> uncovered
-        <> resolutionRefusals bundle
+        <> either toList (const []) resolution
+        <> transactionNetwork
+        <> signerNetwork
   where
+    resolution = resolveBundle bundle
+    resolved = resolvedSoFar bundle
+    declared = bundleNetworkMagic bundle
+    home = networkOfMagic declared
     transactions = toList (bundleTransactions bundle)
     entries =
         [ (tx, decodeTransactionEnvelope (bundleTxEnvelope tx))
@@ -427,6 +503,88 @@ bundleRefusals bundle =
         , let required = hashToBytes (unKeyHash hash)
         , required `notElem` covered
         ]
+    transactionNetwork =
+        [ BundleTransactionNetwork
+            declared
+            (bundleTxIdentity tx)
+            place
+            text
+            found
+        | (tx, body) <- decoded
+        , (place, text, found) <-
+            addressesOf
+                (resolvedOutputs resolved (bundleTxIdentity tx))
+                body
+        , found /= home
+        ]
+    signerNetwork =
+        [ BundleSignerNetwork declared spelling found
+        | spelling <- toList (bundleSigners bundle)
+        , Right address <- [addressOfText "signers" spelling]
+        , let found = getNetwork address
+        , found /= home
+        ]
+
+{- | Every address a transaction carries whose network the declared magic
+must agree with, where it sits, as text, and the network it names: the
+outputs, the collateral return, the reward accounts of the withdrawals, the
+body's network field when set and the resolved inputs (outputs resolved
+for the transaction, by position).
+-}
+addressesOf
+    :: Map.Map TxIn (TxOut ConwayEra)
+    -> Tx TopTx ConwayEra
+    -> [(AddressPlace, Text, Network)]
+addressesOf resolved tx =
+    [ (OutputPlace i, addressText a, getNetwork a)
+    | (i, out) <- zip [0 ..] (toList (body ^. outputsTxBodyL))
+    , let a = out ^. addrTxOutL
+    ]
+        <> [ (CollateralReturnPlace, addressText a, getNetwork a)
+           | SJust out <- [body ^. collateralReturnTxBodyL]
+           , let a = out ^. addrTxOutL
+           ]
+        <> [ (WithdrawalPlace, accountText account, accountNetwork)
+           | account@(AccountAddress accountNetwork _) <-
+                Map.keys (unWithdrawals (body ^. withdrawalsTxBodyL))
+           ]
+        <> [ (NetworkFieldPlace, networkName field, field)
+           | SJust field <- [body ^. networkIdTxBodyL]
+           ]
+        <> [ (ResolvedInputPlace position ref, addressText a, getNetwork a)
+           | (position, refs) <-
+                [ (Spending, body ^. inputsTxBodyL)
+                , (Collateral, body ^. collateralInputsTxBodyL)
+                , (Reference, body ^. referenceInputsTxBodyL)
+                ]
+           , ref <- toList refs
+           , Just out <- [Map.lookup ref resolved]
+           , let a = out ^. addrTxOutL
+           ]
+  where
+    body = tx ^. bodyTxL
+    networkName = \case
+        Mainnet -> "mainnet"
+        Testnet -> "testnet"
+
+{- | The sentence that says the network magic a command was told is not the
+one the bundle is built for: the magic told, then the bundle's.
+-}
+networkMagicMismatch :: Word32 -> Word32 -> String
+networkMagicMismatch given declared =
+    "the network magic is "
+        <> show given
+        <> " and the bundle is built for network magic "
+        <> show declared
+
+{- | Whether a refusal is one of the two that say an address is of the other
+network than the bundle declares.
+-}
+isNetworkRefusal :: BundleRefusal -> Bool
+isNetworkRefusal = \case
+    BundleTransactionNetwork{} -> True
+    BundleSignerNetwork{} -> True
+    _ -> False
 
 -- | The first refusal of 'bundleRefusals', or nothing when all checks pass.
 checkBundle :: Bundle -> Either BundleRefusal ()
@@ -621,15 +779,3 @@ holds them: a receipt names the bundle it is of by this.
 -}
 bundleBytesHash :: ByteString -> ByteString
 bundleBytesHash = hashToBytes . hashWith @Blake2b_256 id
-
-{- | The signer addresses of a bundle whose header names another network
-than the one given: a bundle for one network that lists an address of
-another is not one a submitter should send.
--}
-signersOnOtherNetwork :: Network -> Bundle -> [Text]
-signersOnOtherNetwork network bundle =
-    [ spelling
-    | spelling <- toList (bundleSigners bundle)
-    , Right (Addr found _ _) <- [addressOfText "signers" spelling]
-    , found /= network
-    ]

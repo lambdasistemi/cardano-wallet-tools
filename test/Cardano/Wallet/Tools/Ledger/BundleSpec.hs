@@ -74,6 +74,7 @@ import Data.Word (Word8)
 import Lens.Micro ((&), (.~))
 import Support.Ledger
 import Support.LedgerScenario
+import Support.NetworkGuard (mainnetMagic')
 import Test.Hspec
 import Test.QuickCheck
     ( Gen
@@ -613,7 +614,14 @@ genKeyPair = do
 
 -- | The sample bundle, signed for by one spelling.
 signedBy :: Text -> Bundle
-signedBy spelling = sampleBundle{bundleSigners = spelling :| []}
+signedBy spelling =
+    sampleBundle
+        { bundleSigners = spelling :| []
+        , bundleNetworkMagic =
+            if "addr_test" `Text.isPrefixOf` spelling
+                then bundleNetworkMagic sampleBundle
+                else mainnetMagic'
+        }
 
 {- | One body requiring a key, in a bundle signed for by one spelling, with
 the body's transaction.

@@ -50,6 +50,7 @@ import Cardano.Wallet.Tools.Ledger.Bundle
     , bodyIdentity
     , bundleRefusals
     , encodeBundle
+    , isNetworkRefusal
     , renderBundleRefusal
     )
 import Cardano.Wallet.Tools.Ledger.Envelope
@@ -365,14 +366,26 @@ runSend label variables backend options =
         carried <- case sendTarget options of
             ToBundle _ _ -> do
                 served <- liftIO (producersOf provider magic spent)
-                let judged = do
-                        producers <- served
-                        let candidate = plain{bundleProducers = Just producers}
-                        case bundleRefusals candidate of
-                            [] -> Right candidate
+                let candidate =
+                        (\producers -> plain{bundleProducers = Just producers})
+                            <$> served
+                    judged = do
+                        carriedBundle <- candidate
+                        case bundleRefusals carriedBundle of
+                            [] -> Right carriedBundle
                             why : _ -> Left (T.pack (renderBundleRefusal why))
+                    wrongNetwork =
+                        either
+                            (const [])
+                            (filter isNetworkRefusal . bundleRefusals)
+                            candidate
+                unless (null wrongNetwork)
+                    . refuse
+                    $ intercalate
+                        "; "
+                        (map renderBundleRefusal wrongNetwork)
                 case judged of
-                    Right candidate -> pure candidate
+                    Right accepted -> pure accepted
                     Left why -> do
                         liftIO . say $
                             "the bundle is version 1: the producers of the inputs are not carried, "

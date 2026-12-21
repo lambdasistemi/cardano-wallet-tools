@@ -22,6 +22,7 @@ import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , bundleRefusals
     , decodeBundle
+    , networkMagicMismatch
     , renderBundleRefusal
     )
 import Cardano.Wallet.Tools.Ledger.Rules
@@ -31,6 +32,7 @@ import Cardano.Wallet.Tools.Ledger.Rules
     )
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
+import Data.Word (Word32)
 import System.IO.Error (ioeGetErrorString, tryIOError)
 
 -- | What @cwt bundle check@ was asked to do.
@@ -55,16 +57,19 @@ not be read or decoded.
 -}
 runBundleCheck :: BundleCheckOptions -> IO (Either [String] String)
 runBundleCheck options =
-    fmap checkSummary <$> runBundleCheckWith Nothing options
+    fmap checkSummary <$> runBundleCheckWith Nothing Nothing options
 
 {- | 'runBundleCheck', applying the signer's rule set after the offline
-checks when one is given.
+checks when one is given, and refusing a bundle built for another network
+magic than the one the command was told when it was told one. The magic is
+compared after the offline checks and before the rules.
 -}
 runBundleCheckWith
     :: Maybe RuleSetPackage
+    -> Maybe Word32
     -> BundleCheckOptions
     -> IO (Either [String] CheckPassed)
-runBundleCheckWith rules (BundleCheckOptions path) = do
+runBundleCheckWith rules told (BundleCheckOptions path) = do
     contents <- tryIOError (BS.readFile path)
     pure $ case contents of
         Left failure ->
@@ -77,7 +82,15 @@ runBundleCheckWith rules (BundleCheckOptions path) = do
         Right bytes -> case decodeBundle bytes of
             Left refusal -> Left [renderBundleRefusal refusal]
             Right bundle -> case bundleRefusals bundle of
-                [] -> ruled bundle
+                [] -> case told of
+                    Just given
+                        | given /= bundleNetworkMagic bundle ->
+                            Left
+                                [ networkMagicMismatch
+                                    given
+                                    (bundleNetworkMagic bundle)
+                                ]
+                    _ -> ruled bundle
                 refusals -> Left (map renderBundleRefusal refusals)
   where
     ruled bundle = case maybe (Right []) (`evaluateBundle` bundle) rules of
