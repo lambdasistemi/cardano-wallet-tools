@@ -127,6 +127,7 @@ import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (isNothing)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -146,6 +147,7 @@ import System.Exit (ExitCode (..))
 import System.IO
     ( Handle
     , hClose
+    , hFlush
     , hIsTerminalDevice
     , hPutStrLn
     , stderr
@@ -287,16 +289,20 @@ runSubmitOn terminal label backend options =
                                                             , ExitFailure 10
                                                             )
                                 let json = renderReceipt receipt
-                                copied <- maybe (pure True) (writeReceipt json) file
+                                notCopied <- maybe (pure Nothing) (writeReceipt json) file
+                                let copied = isNothing notCopied
                                 -- the summary is for a person who needs nothing else
                                 -- from standard output: a copy that was asked for and
-                                -- not completed leaves the whole JSON receipt there
+                                -- not completed leaves the whole JSON receipt there,
+                                -- before anything is said of it on standard error
                                 BS.putStr
                                     ( if terminal && not (submitJson options) && copied
                                         then renderSummary receipt
                                         else json
                                     )
-                                mapM_ (say . T.unpack) (receiptReason receipt)
+                                hFlush stdout
+                                mapM_ sayAfterwards notCopied
+                                mapM_ (sayAfterwards . T.unpack) (receiptReason receipt)
                                 pure
                                     ( if copied || code /= ExitSuccess
                                         then code
@@ -311,12 +317,18 @@ runSubmitOn terminal label backend options =
             }
     say message = hPutStrLn stderr (label <> ": " <> message)
     refusedPlainly message = say message >> pure (ExitFailure 10)
+    -- standard output holds the receipt by now: a diagnostic that cannot be
+    -- written changes neither it nor the status
+    sayAfterwards message =
+        try (say message) >>= \case
+            Right () -> pure ()
+            Left (_ :: IOException) -> pure ()
+    -- what could not be said of a copy that was not completed
     writeReceipt bytes (path, handle) =
         try (BS.hPut handle bytes >> hClose handle) >>= \case
-            Right () -> pure True
-            Left (_ :: IOException) -> do
-                say ("the receipt copy could not be completed: " <> path)
-                pure False
+            Right () -> pure Nothing
+            Left (_ :: IOException) ->
+                pure (Just ("the receipt copy could not be completed: " <> path))
 
 -- | A receipt of a run that refused before it read the chain.
 refusalReceipt :: Bundle -> ByteString -> String -> Receipt

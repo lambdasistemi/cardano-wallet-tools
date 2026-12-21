@@ -17,6 +17,7 @@ standard output, and one that stands in place of standard error only.
 -}
 module Cardano.Wallet.Tools.Wallet.SubmitSummarySpec (spec) where
 
+import Control.Monad (when)
 import Data.Aeson (Value (..), eitherDecodeStrict)
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString qualified as BS
@@ -255,6 +256,29 @@ jsonUnchanged = describe "json-unchanged" $ do
                 `shouldBe` ["confirmed", "sent-unknown", "not-sent"]
             out `shouldSatisfy` isInfixOf "\"claims\":"
             err `shouldSatisfy` isInfixOf path
+    it
+        "a receipt copy that cannot be completed puts the whole JSON receipt on standard output first, even when standard error then fails, and ends with status 26"
+        $ withScenarioOf
+            [10000, 10000, 10000]
+            ( \fake ->
+                -- the witness files were named; once the last transaction is
+                -- sent standard error is gone, and the diagnostic that names
+                -- the receipt file fails
+                fake{fsAfterSubmission = \sent -> when (sent == 3) closeStandardError}
+            )
+        $ \s -> do
+            fakeSetPlans (scFake s) (replicate 3 (Accept 1))
+            let path = scDir s </> "receipt.json"
+            (code, out, _) <-
+                runSubmitOnTerminalWith
+                    True
+                    (restoringStandardError . withNoFileWrites)
+                    (scFake s)
+                    (submitArgs s <> ["--receipt", path])
+            code `shouldBe` ExitFailure 26
+            sentIds (scFake s) `shouldReturn` idsOf (scTxs s)
+            golden <- BC.unpack <$> threeChainedJson
+            out `shouldBe` golden
 
 -- * json-option
 

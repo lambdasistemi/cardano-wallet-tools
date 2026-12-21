@@ -54,6 +54,8 @@ module Support.Chain
     , capture
     , captureOut
     , withNoFileWrites
+    , closeStandardError
+    , restoringStandardError
     , sentIds
 
       -- * Oracles
@@ -139,12 +141,15 @@ import System.Directory (createDirectoryIfMissing)
 import System.Exit (ExitCode)
 import System.FilePath ((</>))
 import System.IO
-    ( hClose
+    ( BufferMode (NoBuffering)
+    , hClose
     , hFlush
     , hGetContents'
+    , hSetBuffering
     , stderr
     , stdout
     )
+import System.Posix.IO qualified as Posix
 import System.Posix.Resource
     ( Resource (ResourceFileSize)
     , ResourceLimit (ResourceLimit)
@@ -229,6 +234,8 @@ data FakeSetup = FakeSetup
     -- ^ when set, the transactions read throws this as an I/O error
     -- ^ the transactions the chain serves whole; none, and it serves no
     -- transactions read at all
+    , fsAfterSubmission :: Int -> IO ()
+    -- ^ run after each submission is logged, told how many there are
     , fsMistagged :: [Operation]
     -- ^ the operations whose answers say they are for another network than
     -- the one asked: a mounted backend that contradicts itself
@@ -254,6 +261,7 @@ setup =
         , fsTransactions = []
         , fsTransactionsThrow = Nothing
         , fsMistagged = []
+        , fsAfterSubmission = const (pure ())
         }
 
 {- | Protocol parameters of the shape of a network, with the fee and
@@ -490,6 +498,7 @@ newFake FakeSetup{..} = do
                             , wSent = bytes : wSent w
                             }
                     )
+                readIORef ref >>= fsAfterSubmission . length . wSent
                 let tx = txFromCbor bytes
                     witnessed signer =
                         any
@@ -942,3 +951,23 @@ served known (TxId identity) =
                     , txValid = True
                     }
         [] -> TransactionNotFound
+
+{- | Make standard error a pipe nobody reads: every later write to it fails
+with a broken pipe, as one does when the stream behind it is gone. A
+command that captures standard error puts it back when it ends.
+-}
+closeStandardError :: IO ()
+closeStandardError = do
+    -- the capture gave standard error the buffering of a pipe; the program's own is none
+    hSetBuffering stderr NoBuffering
+    (readEnd, writeEnd) <- Posix.createPipe
+    Posix.closeFd readEnd
+    _ <- Posix.dupTo writeEnd Posix.stdError
+    Posix.closeFd writeEnd
+
+-- | Run an action and put standard error back as it was when it ends.
+restoringStandardError :: IO a -> IO a
+restoringStandardError act = do
+    saved <- Posix.dup Posix.stdError
+    act
+        `finally` (Posix.dupTo saved Posix.stdError >> Posix.closeFd saved)
