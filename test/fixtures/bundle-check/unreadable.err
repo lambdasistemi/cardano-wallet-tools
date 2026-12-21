@@ -1,0 +1,2 @@
+rule set: payment-minimum 1.0.0 sha256:3308561f64c0d2c0b37db3a89cc7408ce4585e6af6186466ffe6109c3fece3ec, vocabulary https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano/transactions 0.1.0-phaseA
+cannot read "test/fixtures/bundle/absent.json": does not exist

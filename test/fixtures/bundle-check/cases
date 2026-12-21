@@ -1,0 +1,4 @@
+pass-no-rules bundle check test/fixtures/bundle/example-bundle.json
+pass-rules bundle check test/fixtures/bundle/example-bundle.json --rules test/fixtures/rules/packages/payment-minimum
+rules-refuse bundle check test/fixtures/bundle/singular-registry-create.json --rules test/fixtures/rules/packages/payment-minimum
+unreadable bundle check test/fixtures/bundle/absent.json --rules test/fixtures/rules/packages/payment-minimum

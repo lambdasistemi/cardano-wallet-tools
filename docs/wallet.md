@@ -121,7 +121,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 ## `cwt bundle check`
 
 ```text
-Usage: cwt bundle check FILE [--rules DIR] [--rules-identity IDENTITY]
+Usage: cwt bundle check FILE [--rules DIR] [--rules-identity IDENTITY] [--local-overlay FILE]
 
 Run the offline checks and the rules of a bundle file: no network, no key
 
@@ -130,6 +130,7 @@ Options:
   FILE                       Path to a bundle JSON file, version 1 or 2
   --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory)
   --rules-identity IDENTITY  Identity the rule set package must have (sha256: and 64 lowercase hex digits)
+  --local-overlay FILE       The signer's own overlay (Turtle) joined to the rule set package's: the payment keys it declares are shown and are checked when signing
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
@@ -140,6 +141,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 | `FILE` | `CWT_BUNDLE` | `bundle` | Path to a bundle JSON file, version 1 or 2 |
 | `--rules DIR` | `CWT_RULES` | `rules` | Rule set package every transaction of the bundle must satisfy (a directory) |
 | `--rules-identity IDENTITY` | `CWT_RULES_IDENTITY` | `rules-identity` | Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused |
+| `--local-overlay FILE` | `CWT_LOCAL_OVERLAY` | `local-overlay` | The signer's own overlay (Turtle) joined to the rule set package's: the payment keys it declares are shown and are checked when signing |
 | `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
 
 Example:
