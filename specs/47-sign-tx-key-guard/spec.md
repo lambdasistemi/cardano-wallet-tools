@@ -71,7 +71,9 @@ evidence only, never role evidence.
   override flag's name for rows 3, 6). The transaction is not altered and no
   witness is made.
 - **announce-only-what-happens**: the line `signing with …` is written only
-  when a witness is made; a refused run does not announce signing.
+  when a witness is made; a refusal by the guard (rows 1, 3, 6) does not
+  announce signing. Input that cannot be read (stdin not hex, no transaction
+  body) keeps the existing order: announced, then refused.
 - **expected-hash-syntax**: `--expected-key-hash` takes 56 hexadecimal
   characters (28 bytes, either case). Anything else is a usage error with the
   parser's usage status, before any key, passphrase or stdin is read.
@@ -82,9 +84,10 @@ evidence only, never role evidence.
 - **mounted-host-parity**: a mounted host's `sign-tx` takes the same two
   flags and gives the same outcomes (`MountSpec`).
 - **help-and-docs**: `sign-tx --help` lists both flags with descriptions, the
-  normal route first; it gives an example with `--expected-key-hash`; the
-  help snapshot and `docs/wallet.md` are regenerated from the program and say
-  that the default changed.
+  normal route first, and states the default refusal of an unlisted key; the
+  wallet page the help links to (`docs/wallet.md`) gives an invocation with
+  `--expected-key-hash` and says that the default changed. The help snapshot
+  and the page are regenerated from the program.
 
 ## Breaking change
 
