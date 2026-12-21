@@ -57,14 +57,17 @@ import Cardano.Ledger.Api.Tx.Body
     , collateralReturnTxBodyL
     , inputsTxBodyL
     , mintTxBodyL
+    , proposalProceduresTxBodyL
     , referenceInputsTxBodyL
     , reqSignerHashesTxBodyL
     , totalCollateralTxBodyL
     , vldtTxBodyL
+    , votingProceduresTxBodyL
     , withdrawalsTxBodyL
     )
 import Cardano.Ledger.Api.Tx.Cert
-    ( pattern RegPoolTxCert
+    ( getScriptWitnessTxCert
+    , pattern RegPoolTxCert
     , pattern RetirePoolTxCert
     )
 import Cardano.Ledger.Api.Tx.Out
@@ -94,6 +97,12 @@ import Cardano.Ledger.Binary (Term (..), decodeFull', serialize')
 import Cardano.Ledger.Binary qualified as Binary
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
+import Cardano.Ledger.Conway.Governance
+    ( GovAction (..)
+    , ProposalProcedure (..)
+    , Voter (..)
+    , VotingProcedures (..)
+    )
 import Cardano.Ledger.Conway.Scripts
     ( AlonzoScript (..)
     , ConwayPlutusPurpose (..)
@@ -135,7 +144,9 @@ import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Cardano.Tx.Blueprint (OpenValue (..))
 import Cardano.Tx.Graph.Emit.Blueprint
     ( BlueprintDecodeResult (..)
+    , RdmrPurpose (..)
     , decodeDatumForOutput
+    , decodeRedeemerForPurpose
     )
 import Cardano.Tx.RuleSet (PackageOverlay (..), RuleSetPackage (..))
 import Cardano.Tx.Shacl
@@ -161,7 +172,7 @@ import Data.Foldable (toList)
 import Data.List (nub, sort, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (listToMaybe)
+import Data.Maybe (isJust, listToMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -211,7 +222,12 @@ transactionSections rules resolution entry tx =
         <> certificatesSection names (toList (body ^. certsTxBodyL))
         <> withdrawalsSection names (body ^. withdrawalsTxBodyL)
         <> witnessScriptsSection names tx
-        <> redeemersSection body (tx ^. witsTxL . rdmrsTxWitsL)
+        <> redeemersSection
+            rules
+            names
+            resolved
+            body
+            (tx ^. witsTxL . rdmrsTxWitsL)
   where
     body = tx ^. bodyTxL
     names = maybe Map.empty overlayNames (rules >>= packageOverlay)
@@ -340,58 +356,83 @@ certificatesSection names = \case
               ]
 
 certificateText :: Names -> TxCert ConwayEra -> Text
-certificateText names = \case
+certificateText names cert = kind <> rest
+  where
+    (kind, rest) = certificateParts names cert
+
+{- | A certificate in two parts: its kind, as a redeemer that points at it
+says it, and what follows the kind on its row, with the space that joins
+them.
+-}
+certificateParts :: Names -> TxCert ConwayEra -> (Text, Text)
+certificateParts names = \case
     -- a pool certificate is a registration or a retirement; the ledger's
     -- type for it is not exported to this package, so the two are matched
     -- by their synonyms and the last alternative of the constructor is
     -- the one nothing reaches
     RegPoolTxCert params ->
-        "pool registration " <> poolText (sppId params)
+        ("pool registration", " " <> poolText names (sppId params))
     RetirePoolTxCert pool (EpochNo epoch) ->
-        "pool retirement " <> poolText pool <> ", epoch " <> showT epoch
-    ConwayTxCertPool _ -> "pool certificate"
+        ( "pool retirement"
+        , " " <> poolText names pool <> ", epoch " <> showT epoch
+        )
+    ConwayTxCertPool _ -> ("pool certificate", "")
     ConwayTxCertDeleg cert -> case cert of
         ConwayRegCert credential deposit ->
-            "registration "
+            ( "registration"
+            , " "
                 <> staking credential
                 <> foldMap ((", deposit " <>) . lovelaceText) (strictMaybe deposit)
+            )
         ConwayUnRegCert credential refund ->
-            "deregistration "
+            ( "deregistration"
+            , " "
                 <> staking credential
                 <> foldMap ((", refund " <>) . lovelaceText) (strictMaybe refund)
+            )
         ConwayDelegCert credential delegatee ->
-            "delegation "
-                <> staking credential
-                <> ", "
-                <> delegateeText delegatee
+            ( "delegation"
+            , " " <> staking credential <> ", " <> delegateeText delegatee
+            )
         ConwayRegDelegCert credential delegatee deposit ->
-            "registration and delegation "
+            ( "registration and delegation"
+            , " "
                 <> staking credential
                 <> ", deposit "
                 <> lovelaceText deposit
                 <> ", "
                 <> delegateeText delegatee
+            )
     ConwayTxCertGov cert -> case cert of
         ConwayRegDRep credential deposit _ ->
-            "DRep registration "
+            ( "DRep registration"
+            , " "
                 <> credentialText names drepKinds credential
                 <> ", deposit "
                 <> lovelaceText deposit
+            )
         ConwayUnRegDRep credential refund ->
-            "DRep deregistration "
+            ( "DRep deregistration"
+            , " "
                 <> credentialText names drepKinds credential
                 <> ", refund "
                 <> lovelaceText refund
+            )
         ConwayUpdateDRep credential _ ->
-            "DRep update " <> credentialText names drepKinds credential
+            ( "DRep update"
+            , " " <> credentialText names drepKinds credential
+            )
         ConwayAuthCommitteeHotKey cold hot ->
-            "committee hot key authorization cold "
+            ( "committee hot key authorization"
+            , " cold "
                 <> credentialText names coldKinds cold
                 <> ", hot "
                 <> credentialText names hotKinds hot
+            )
         ConwayResignCommitteeColdKey cold _ ->
-            "committee cold key resignation "
-                <> credentialText names coldKinds cold
+            ( "committee cold key resignation"
+            , " " <> credentialText names coldKinds cold
+            )
   where
     staking = credentialText names ("StakeKey", "StakeScript")
     drepKinds = ("DRepKey", "DRepScript")
@@ -400,15 +441,11 @@ certificateText names = \case
     strictMaybe = \case
         SNothing -> Nothing
         SJust x -> Just x
-    poolText (KeyHash hash) =
-        let bytes = hashToBytes hash
-        in  hexBytes bytes
-                <> strictLabelsText (Map.lookup ("PoolId", bytes) names)
     delegateeText = \case
-        DelegStake pool -> "to pool " <> poolText pool
+        DelegStake pool -> "to pool " <> poolText names pool
         DelegVote drep -> "to DRep " <> drepText drep
         DelegStakeVote pool drep ->
-            "to pool " <> poolText pool <> ", to DRep " <> drepText drep
+            "to pool " <> poolText names pool <> ", to DRep " <> drepText drep
     drepText = \case
         DRepKeyHash hash ->
             credentialText names drepKinds (KeyHashObj hash)
@@ -416,6 +453,14 @@ certificateText names = \case
             credentialText names drepKinds (ScriptHashObj hash)
         DRepAlwaysAbstain -> "always abstain"
         DRepAlwaysNoConfidence -> "always no confidence"
+
+-- | A pool by its id, with the label an overlay gives it.
+poolText :: Names -> KeyHash r -> Text
+poolText names (KeyHash hash) =
+    hexBytes bytes
+        <> strictLabelsText (Map.lookup ("PoolId", bytes) names)
+  where
+    bytes = hashToBytes hash
 
 {- | A credential as @key@ or @script@ and its hash, with the label of an
 entity that declares the bytes under the kind of that use.
@@ -453,10 +498,13 @@ withdrawalsSection names (Withdrawals entries) =
                   ]
   where
     accountLabel (AccountAddress _ (AccountId credential)) =
-        strictLabelsText . Map.lookup (credentialKey credential) $ names
-    credentialKey = \case
-        KeyHashObj (KeyHash hash) -> ("StakeKey", hashToBytes hash)
-        ScriptHashObj (ScriptHash hash) -> ("StakeScript", hashToBytes hash)
+        strictLabelsText (Map.lookup (stakeKey credential) names)
+
+-- | The kind and the bytes under which an overlay declares a stake credential.
+stakeKey :: Credential r -> (Text, ByteString)
+stakeKey = \case
+    KeyHashObj (KeyHash hash) -> ("StakeKey", hashToBytes hash)
+    ScriptHashObj (ScriptHash hash) -> ("StakeScript", hashToBytes hash)
 
 {- | The scripts of the witness set, each by hash, label and language, in
 the order of their hashes. The hash is the one the ledger computes for the
@@ -474,55 +522,184 @@ witnessScriptsSection names tx =
 item the redeemer points at, found in the body by the index the ledger
 gives it, the data and the execution units. They are not checked against
 the script integrity hash, and the line says so.
+
+With a rule set package a line says more of what it drives: the label an
+overlay gives the payment credential of a spent input, a policy or the
+credential of a reward account, the word @unresolved@ for an input the
+bundle does not resolve, the kind of a certificate, the voter. And when
+the blueprint of the script the ledger runs for the purpose decodes the
+data, the data is shown by the names of the blueprint's fields, as a typed
+datum is; data it does not decode is shown as carried, followed by a line
+saying so. With no rule set a line is what it always was.
 -}
 redeemersSection
-    :: TxBody TopTx ConwayEra -> Redeemers ConwayEra -> [Text]
-redeemersSection body redeemers = case Map.toAscList (unRedeemers redeemers) of
-    [] -> ["  redeemers: none"]
-    entries ->
-        ( "  redeemers: "
-            <> count entries
-            <> " (shown as carried, not checked against the script integrity hash)"
-        )
-            : [ "    "
-                <> purposeText purpose
-                <> ": "
-                <> dataText datum
-                <> " (mem "
-                <> showT mem
-                <> ", steps "
-                <> showT steps
-                <> ")"
-              | (purpose, (datum, ExUnits mem steps)) <- entries
-              ]
+    :: Maybe RuleSetPackage
+    -> Names
+    -> Map TxIn (TxOut ConwayEra)
+    -> TxBody TopTx ConwayEra
+    -> Redeemers ConwayEra
+    -> [Text]
+redeemersSection rules names resolved body redeemers =
+    case Map.toAscList (unRedeemers redeemers) of
+        [] -> ["  redeemers: none"]
+        entries ->
+            ( "  redeemers: "
+                <> count entries
+                <> " (shown as carried, not checked against the script integrity hash)"
+            )
+                : concatMap row entries
   where
+    row (purpose, (datum, ExUnits mem steps)) =
+        ( "    "
+            <> drivenText item
+            <> ": "
+            <> shown
+            <> " (mem "
+            <> showT mem
+            <> ", steps "
+            <> showT steps
+            <> ")"
+        )
+            : ["    redeemer does not match the blueprint of its script" | mismatch]
+      where
+        item = driven purpose
+        (shown, mismatch) = case (rules, drivenScript item) of
+            (Just package, Just (kind, hash)) ->
+                shownBy
+                    ( decodeRedeemerForPurpose
+                        (packageBlueprints package)
+                        kind
+                        hash
+                        datum
+                    )
+                    datum
+            _ -> (dataText datum, False)
+    detailed = isJust rules
+    -- what a line says beyond the item, only under a rule set
+    detail text = if detailed then text else ""
     inputs = Set.toAscList (body ^. inputsTxBodyL)
     MultiAsset minted = body ^. mintTxBodyL
     policies = Map.keys minted
     accounts = Map.keys (unWithdrawals (body ^. withdrawalsTxBodyL))
+    certificates = toList (body ^. certsTxBodyL)
+    VotingProcedures votings = body ^. votingProceduresTxBodyL
+    voters = Map.keys votings
+    proposals = toList (body ^. proposalProceduresTxBodyL)
     nth ix items = listToMaybe (drop (fromIntegral ix) items)
     indexed word ix = word <> " " <> showT ix
-    purposeText = \case
-        ConwaySpending (AsIx ix) ->
-            maybe
-                (indexed "spend index" ix)
-                (("spend " <>) . referenceText)
-                (nth ix inputs)
-        ConwayMinting (AsIx ix) ->
-            maybe
-                (indexed "mint index" ix)
-                ( \(PolicyID (ScriptHash hash)) ->
-                    "mint " <> hexBytes (hashToBytes hash)
-                )
-                (nth ix policies)
-        ConwayRewarding (AsIx ix) ->
-            maybe
-                (indexed "reward index" ix)
-                (("reward " <>) . accountText)
-                (nth ix accounts)
-        ConwayCertifying (AsIx ix) -> indexed "certifying" ix
-        ConwayVoting (AsIx ix) -> indexed "voting" ix
-        ConwayProposing (AsIx ix) -> indexed "proposing" ix
+    index word ix = Driven (indexed word ix) Nothing
+    driven = \case
+        ConwaySpending (AsIx ix) -> case nth ix inputs of
+            Nothing -> index "spend index" ix
+            Just ref -> case Map.lookup ref resolved of
+                Nothing ->
+                    Driven
+                        ("spend " <> referenceText ref <> detail " unresolved")
+                        Nothing
+                Just out ->
+                    Driven
+                        ( "spend "
+                            <> referenceText ref
+                            <> detail (strictLabelText names (out ^. addrTxOutL))
+                        )
+                        ( (,) Spend
+                            <$> paymentScript (out ^. addrTxOutL)
+                        )
+        ConwayMinting (AsIx ix) -> case nth ix policies of
+            Nothing -> index "mint index" ix
+            Just (PolicyID hash@(ScriptHash bytes)) ->
+                Driven
+                    ( "mint "
+                        <> hexBytes (hashToBytes bytes)
+                        <> detail
+                            ( strictLabelsText
+                                (Map.lookup ("Policy", hashToBytes bytes) names)
+                            )
+                    )
+                    (Just (Mint, hash))
+        ConwayRewarding (AsIx ix) -> case nth ix accounts of
+            Nothing -> index "reward index" ix
+            Just account@(AccountAddress _ (AccountId credential)) ->
+                Driven
+                    ( "reward "
+                        <> accountText account
+                        <> detail
+                            (strictLabelsText (Map.lookup (stakeKey credential) names))
+                    )
+                    ((,) Reward <$> credentialScript credential)
+        ConwayCertifying (AsIx ix) -> case nth ix certificates of
+            Nothing -> index "certifying" ix
+            Just cert ->
+                Driven
+                    ( indexed "certifying" ix
+                        <> detail (" " <> fst (certificateParts names cert))
+                    )
+                    ((,) Cert <$> getScriptWitnessTxCert cert)
+        ConwayVoting (AsIx ix) -> case nth ix voters of
+            Nothing -> index "voting" ix
+            Just voter ->
+                Driven
+                    ( indexed "voting" ix
+                        <> detail (" " <> voterText names voter)
+                    )
+                    ((,) Vote <$> voterScript voter)
+        ConwayProposing (AsIx ix) -> case nth ix proposals of
+            Nothing -> index "proposing" ix
+            Just proposal ->
+                Driven
+                    (indexed "proposing" ix)
+                    ((,) Propose <$> guardrailScript (pProcGovAction proposal))
+
+{- | What a redeemer drives: what its line calls it, and the script the
+ledger runs for it, with the purpose it runs it for.
+-}
+data Driven = Driven
+    { drivenText :: Text
+    , drivenScript :: Maybe (RdmrPurpose, ScriptHash)
+    }
+
+-- | The script of a payment credential, when it is one.
+paymentScript :: Addr -> Maybe ScriptHash
+paymentScript = \case
+    Addr _ credential _ -> credentialScript credential
+    AddrBootstrap{} -> Nothing
+
+-- | The script of a credential, when it is one.
+credentialScript :: Credential r -> Maybe ScriptHash
+credentialScript = \case
+    ScriptHashObj hash -> Just hash
+    KeyHashObj _ -> Nothing
+
+-- | The script a voter runs, when its credential is one.
+voterScript :: Voter -> Maybe ScriptHash
+voterScript = \case
+    CommitteeVoter credential -> credentialScript credential
+    DRepVoter credential -> credentialScript credential
+    StakePoolVoter _ -> Nothing
+
+{- | The script that guards a governance action: the guardrail of a
+parameter change and of a treasury withdrawal, none for the other actions.
+-}
+guardrailScript :: GovAction ConwayEra -> Maybe ScriptHash
+guardrailScript = \case
+    ParameterChange _ _ (SJust hash) -> Just hash
+    TreasuryWithdrawals _ (SJust hash) -> Just hash
+    _ -> Nothing
+
+{- | A voter by its kind and its credential, with the label an overlay gives
+the credential, as the certificates spell the same credentials.
+-}
+voterText :: Names -> Voter -> Text
+voterText names = \case
+    CommitteeVoter credential ->
+        "committee hot "
+            <> credentialText
+                names
+                ("CommitteeHotKey", "CommitteeHotScript")
+                credential
+    DRepVoter credential ->
+        "DRep " <> credentialText names ("DRepKey", "DRepScript") credential
+    StakePoolVoter pool -> "stake pool " <> poolText names pool
 
 -- | A reward account as bech32 text, with the prefix of its network.
 accountText :: AccountAddress -> Text
@@ -693,14 +870,21 @@ outputDatumLines rules tx out = case out ^. datumTxOutL of
     TxDats carried = tx ^. witsTxL . datsTxWitsL
     blueprints = maybe [] packageBlueprints rules
     datumLines label datum =
-        case decodeDatumForOutput blueprints out datum of
-            NoBlueprintRegistered -> [line label (dataText datum)]
-            Decoded value _ -> [line label (typedText datum value)]
-            DecodeFailed _ ->
-                [ line label (dataText datum)
-                , "    datum does not match the blueprint of its script"
-                ]
+        let (shown, mismatch) =
+                shownBy (decodeDatumForOutput blueprints out datum) datum
+        in  line label shown
+                : ["    datum does not match the blueprint of its script" | mismatch]
     line label rest = "    " <> label <> ": " <> rest
+
+{- | Data as its blueprint decodes it, or as carried when the blueprint has
+none or does not decode it; and whether a blueprint was found that does not
+decode it.
+-}
+shownBy :: BlueprintDecodeResult -> Data ConwayEra -> (Text, Bool)
+shownBy result datum = case result of
+    NoBlueprintRegistered -> (dataText datum, False)
+    Decoded value _ -> (typedText datum value, False)
+    DecodeFailed _ -> (dataText datum, True)
 
 {- | A datum a blueprint decoded: the constructor index the datum has, then
 the fields as the decoder gives them, by name and in the decoder's order.
@@ -806,6 +990,11 @@ labelsTextWith filtered = \case
 labelText :: Names -> Addr -> Text
 labelText names address =
     labelsText (paymentCredential address >>= (`Map.lookup` names))
+
+-- | The same label as a new row writes it: the filter of the new rows.
+strictLabelText :: Names -> Addr -> Text
+strictLabelText names address =
+    strictLabelsText (paymentCredential address >>= (`Map.lookup` names))
 
 -- * Metadata
 
