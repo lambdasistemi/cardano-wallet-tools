@@ -20,12 +20,18 @@ import Cardano.Ledger.Binary (serialize')
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Core (eraProtVerHigh)
 import Cardano.Wallet.Tools.Sign (DetachedWitness (..))
+import Cardano.Wallet.Tools.Wallet.Command.SignTx
+    ( SignTxDecision (..)
+    , decideSignTx
+    )
 import Control.Monad (forM_)
 import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as B16
 import Data.ByteString.Char8 qualified as BC
 import Data.Char (toUpper)
-import Data.List (isInfixOf)
+import Data.List (elemIndex, isInfixOf, isPrefixOf)
+import Data.Maybe (isJust)
+import Data.Set qualified as Set
 import Data.Word (Word8)
 import Support.Ledger
     ( bodyBytesOf
@@ -53,6 +59,14 @@ import Support.Wallet
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import Test.Hspec
+import Test.QuickCheck
+    ( Gen
+    , elements
+    , forAll
+    , listOf
+    , property
+    , (==>)
+    )
 
 -- | Where the key a run opens is kept.
 data Source = Plain | Vault
@@ -311,7 +325,9 @@ rowExamples program numbers = forEachSource $ \source ->
 spec :: Spec
 spec = describe "sign-tx key guard" $ do
     describe "expected key hash mismatch" $ do
+        mismatchProperty
         rowExamples Cwt [1]
+        decisionExamples [1]
         forEachSource $ \source -> do
             it
                 "refuses a key that is a required signer when another hash is expected"
@@ -342,6 +358,7 @@ spec = describe "sign-tx key guard" $ do
                     assertSignedBy mine tx run
     describe "unproven role" $ do
         rowExamples Cwt [3, 6]
+        decisionExamples [3, 6]
         forEachSource $ \source ->
             it "signs the same key once the transaction lists it, the control" $
                 withHeld source mine $ \_ held -> do
@@ -353,6 +370,7 @@ spec = describe "sign-tx key guard" $ do
                         assertSignedBy mine tx named
     describe "required signer" $ do
         rowExamples Cwt [2, 5]
+        decisionExamples [2, 5]
         it
             "writes the committed signed transaction for the golden key, with or without its hash"
             $ do
@@ -373,18 +391,19 @@ spec = describe "sign-tx key guard" $ do
                 expected <- readHexFixture "golden/signed.expected.cbor.hex"
                 secret <- verificationKeyOfFixture "golden/payment.skey"
                 forM_
-                    [[], ["--expected-key-hash", hexOf (keyHashOf (publicOf secret))]] $ \more -> do
-                    run <-
-                        invokeWith
-                            Cwt
-                            (fixturePath "golden/passphrase")
-                            ( ["sign-tx", "--signing-key-vault"]
-                                <> [fixturePath "golden/cli.vault.age", "--passphrase-fd", "3"]
-                                <> more
-                            )
-                            unsigned
-                    runExit run `shouldBe` ExitSuccess
-                    runOut run `shouldBe` BC.unpack (B16.encode expected)
+                    [[], ["--expected-key-hash", hexOf (keyHashOf (publicOf secret))]]
+                    $ \more -> do
+                        run <-
+                            invokeWith
+                                Cwt
+                                (fixturePath "golden/passphrase")
+                                ( ["sign-tx", "--signing-key-vault"]
+                                    <> [fixturePath "golden/cli.vault.age", "--passphrase-fd", "3"]
+                                    <> more
+                                )
+                                unsigned
+                        runExit run `shouldBe` ExitSuccess
+                        runOut run `shouldBe` BC.unpack (B16.encode expected)
         it "takes the hash of an extended key from its verification key" $ do
             own <- readFile "test/fixtures/vault/golden/xsk-unsigned.cbor.hex"
             foreign' <- readFile "test/fixtures/vault/golden/unsigned.cbor.hex"
@@ -419,7 +438,9 @@ spec = describe "sign-tx key guard" $ do
             runExit refused `shouldBe` ExitFailure 21
             runOut refused `shouldBe` ""
     describe "allow unlisted key" $ do
+        acknowledgementProperty
         rowExamples Cwt [4, 7]
+        decisionExamples [4, 7]
         forEachSource $ \source ->
             it
                 "signs only once the flag is given: the same run without it is refused"
@@ -440,6 +461,7 @@ spec = describe "sign-tx key guard" $ do
                     runErr run `shouldNotSatisfy` isInfixOf "not a required signer"
     describe "refusal" $ do
         rowExamples Cwt [1, 3, 6]
+        decisionExamples [1, 3, 6]
         forEachSource $ \source ->
             it "leaves nothing on standard output, whatever the transaction" $
                 withHeld source mine $ \_ held ->
@@ -609,6 +631,47 @@ spec = describe "sign-tx key guard" $ do
             runExit run `shouldBe` ExitSuccess
             runOut run `shouldSatisfy` isInfixOf "--expected-key-hash"
             runOut run `shouldSatisfy` isInfixOf "--allow-unlisted-key"
+    describe "help" $ do
+        it
+            "lists both flags with a description, the expected hash before the override"
+            $ do
+                run <- viaCwt ["sign-tx", "--help"] ""
+                runExit run `shouldBe` ExitSuccess
+                let page = lines (runOut run)
+                    entry flag =
+                        filter (("  " <> flag <> " ") `isPrefixOf`) page
+                case (entry "--expected-key-hash", entry "--allow-unlisted-key") of
+                    ([expected], [allow]) -> do
+                        -- a description follows the flag on its line
+                        length (words expected) `shouldSatisfy` (> 4)
+                        length (words allow) `shouldSatisfy` (> 4)
+                        (elemIndex expected page < elemIndex allow page)
+                            `shouldBe` True
+                    found ->
+                        expectationFailure
+                            ("each flag once on the page, found " <> show found)
+        it "gives the hash of a key as the example of --expected-key-hash" $ do
+            run <- viaCwt ["sign-tx", "--help"] ""
+            runOut run `shouldSatisfy` isInfixOf "(example: "
+            runOut run
+                `shouldSatisfy` isInfixOf "--expected-key-hash HASH"
+        it "shows the key source routes before the two flags" $ do
+            run <- viaCwt ["sign-tx", "--help"] ""
+            let page = lines (runOut run)
+                at flag = elemIndex True (map (("  " <> flag <> " ") `isPrefixOf`) page)
+            at "--signing-key-vault" `shouldSatisfy` isJust
+            (at "--signing-key-vault" < at "--expected-key-hash")
+                `shouldBe` True
+        it
+            "is on the wallet page with a command line that uses --expected-key-hash and says the default changed"
+            $ do
+                page <- readFile "docs/wallet.md"
+                let signTxLines = filter ("cwt sign-tx" `isInfixOf`) (lines page)
+                signTxLines
+                    `shouldSatisfy` any (isInfixOf "--expected-key-hash")
+                signTxLines
+                    `shouldSatisfy` any (isInfixOf "--allow-unlisted-key")
+                page `shouldSatisfy` isInfixOf "changes the default"
   where
     malformed =
         [ ("55 hexadecimal characters", take 55 (hashHex mine))
@@ -655,3 +718,78 @@ signVia program environment held more =
 -- | A refusal line without its program name and its line ending.
 dropPrefix :: String -> String
 dropPrefix = takeWhile (/= '\n') . drop 5
+
+-- | The pure decision of a row of the table, against the outcome it names.
+decisionExamples :: [Int] -> Spec
+decisionExamples numbers =
+    describe "the decision function" $
+        forM_ (rowsNumbered numbers) $ \row ->
+            it (label row) $
+                decideSignTx
+                    (hashOf <$> rowExpecting row)
+                    (rowAllow row)
+                    (keyHashBytes (runtimeKey mine))
+                    (signersOf (rowRole row))
+                    `shouldBe` decisionOf row
+  where
+    hashOf = \case
+        Own -> keyHashBytes (runtimeKey mine)
+        Another -> keyHashBytes (runtimeKey other)
+    signersOf = \case
+        Required -> Set.singleton (keyHashBytes (runtimeKey mine))
+        NoSigners -> Set.empty
+        OtherSigner -> Set.singleton (keyHashBytes (runtimeKey other))
+    decisionOf row = case (rowOutcome row, rowExpecting row) of
+        (Signed, _) -> SignPlainly
+        (SignedWithNotice, _) -> SignAcknowledged
+        (Refused, Just Another) ->
+            RefuseMismatch
+                (keyHashBytes (runtimeKey other))
+                (keyHashBytes (runtimeKey mine))
+        (Refused, _) -> RefuseUnlisted (keyHashBytes (runtimeKey mine))
+
+-- | A small pool of key hashes, so that the same hash meets itself.
+genHash :: Gen BS.ByteString
+genHash = elements (keyHashBytes . runtimeKey <$> [1 .. 4])
+
+-- | A mismatch is refused whatever else is given.
+mismatchProperty :: Spec
+mismatchProperty =
+    it "the decision refuses a mismatch whatever else is given" $
+        property $
+            forAll genHash $ \key ->
+                forAll genHash $ \wanted ->
+                    forAll genSigners $ \signers ->
+                        forAll genBool $ \allow ->
+                            wanted /= key ==>
+                                decideSignTx (Just wanted) allow key signers
+                                    == RefuseMismatch wanted key
+
+-- | The override is the only way to the notice, and reaches only a key not listed.
+acknowledgementProperty :: Spec
+acknowledgementProperty =
+    it
+        "the decision acknowledges only with the flag, and only a key that is not listed"
+        $ property
+        $ forAll (elements [Nothing, Just 1, Just 2, Just 3, Just 4])
+        $ \wanted ->
+            forAll genHash $ \key ->
+                forAll genSigners $ \signers ->
+                    forAll genBool $ \allow ->
+                        case decideSignTx
+                            (keyHashBytes . runtimeKey <$> wanted)
+                            allow
+                            key
+                            signers of
+                            SignAcknowledged ->
+                                allow && not (key `Set.member` signers)
+                            SignPlainly -> key `Set.member` signers
+                            RefuseUnlisted _ ->
+                                not allow && not (key `Set.member` signers)
+                            RefuseMismatch _ _ -> True
+
+genSigners :: Gen (Set.Set BS.ByteString)
+genSigners = Set.fromList <$> listOf genHash
+
+genBool :: Gen Bool
+genBool = elements [False, True]

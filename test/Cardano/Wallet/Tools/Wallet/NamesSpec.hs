@@ -17,6 +17,7 @@ import Cardano.Wallet.Tools.Wallet
     , WalletMount (..)
     , defaultWalletMount
     )
+import Cardano.Wallet.Tools.Wallet.Command.SignTx (SignTxOptions (..))
 import Data.List (isInfixOf)
 import Support.Vault (withTempDir)
 import Support.Wallet
@@ -122,7 +123,7 @@ spec =
                     signTx defaultWalletMount [("HOST_SIGNING_KEY", "host.skey")] []
                         `shouldReturn` Nothing
   where
-    key = Just . SignTx . PlaintextKey
+    key path = Just (SignTx (SignTxOptions (PlaintextKey path) Nothing False))
     signTx mount environment args =
         either (const Nothing) Just
             <$> parseWalletOn mount environment ("sign-tx" : args)

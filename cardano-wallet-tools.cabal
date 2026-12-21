@@ -170,6 +170,7 @@ library wallet
     Cardano.Wallet.Tools.Wallet.Command.Seal
     Cardano.Wallet.Tools.Wallet.Command.Send
     Cardano.Wallet.Tools.Wallet.Command.Sign
+    Cardano.Wallet.Tools.Wallet.Command.SignTx
     Cardano.Wallet.Tools.Wallet.Command.Submit
     Cardano.Wallet.Tools.Wallet.Docs
     Cardano.Wallet.Tools.Wallet.Help

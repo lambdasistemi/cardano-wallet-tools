@@ -1,4 +1,4 @@
-Usage: cwt sign-tx [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE]
+Usage: cwt sign-tx [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--expected-key-hash HASH] [--allow-unlisted-key]
 
 Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
 
@@ -8,6 +8,8 @@ Options:
   --passphrase-fd N          Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
   --vault-identity LABEL     Identity to sign with, in a vault holding several
   --signing-key FILE         Plaintext cardano-cli signing key (a key not kept in a vault)
+  --expected-key-hash HASH   Refuse to sign unless the key opened has this key hash (56 hexadecimal characters) (example: f3af2802b3df828e7b2f2c60d6d63cd0d0697dee1d551c6a7087a826)
+  --allow-unlisted-key       Sign with a key that is not a required signer of the transaction, which is refused otherwise, and say so on standard error (default: False)
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

@@ -19,6 +19,7 @@ import Cardano.Wallet.Tools.Wallet
     ( WalletCommand (..)
     , defaultWalletMount
     )
+import Cardano.Wallet.Tools.Wallet.Command.SignTx (SignTxOptions (..))
 import Control.Monad (forM_)
 import Data.List (isInfixOf, isPrefixOf)
 import Support.Vault (withTempDir)
@@ -95,8 +96,8 @@ spec =
                             runExit host `shouldBe` ExitSuccess
                             runErr host `shouldBe` ""
                             case tree of
-                                Right (SignTx source) ->
-                                    runOut host `shouldBe` show source <> "\n"
+                                Right (SignTx options) ->
+                                    runOut host `shouldBe` show (signTxKey options) <> "\n"
                                 other -> expectationFailure (show (fmap show other))
             it "has an unrelated command of its own" $ do
                 run <- invoke Host ["ping"] ""
