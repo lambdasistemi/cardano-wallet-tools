@@ -16,7 +16,8 @@ import Cardano.Wallet.Tools.Ledger.Cli.Bundle
     , runBundleCheckWith
     )
 import Cardano.Wallet.Tools.Ledger.LocalOverlay
-    ( joinedLocal
+    ( declaredKeyLines
+    , joinedLocal
     , localLine
     , refuseMalformed
     , refuseRedefinitions
@@ -65,7 +66,9 @@ bundleCheckParser =
 {- | Read the rule set package, if any, and the signer's own overlay, if
 any, then check the bundle under the package with the overlay joined to
 it, as @sign@ joins it. The package that was read is named on standard
-error, whatever the bundle's outcome; a package or an overlay that is
+error, whatever the bundle's outcome, and then the overlay: its path and
+digest, and a line for each payment key it declares, which is not opened
+here and is checked when signing. A package or an overlay that is
 refused is the one line of its refusal and the bundle is not read.
 -}
 runBundleCheckCommand
@@ -78,7 +81,10 @@ runBundleCheckCommand command = runExceptT $ do
     forM_ ((,) <$> package <*> local) $
         refusal . except . uncurry refuseRedefinitions
     forM_ local (refusal . except . refuseMalformed)
-    liftIO (mapM_ (TIO.hPutStrLn stderr . localLine) local)
+    liftIO . forM_ local $ \overlay ->
+        mapM_
+            (TIO.hPutStrLn stderr)
+            (localLine overlay : declaredKeyLines overlay)
     ExceptT $
         runBundleCheckWith
             (maybe id joinedLocal local <$> package)

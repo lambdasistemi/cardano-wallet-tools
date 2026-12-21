@@ -24,6 +24,7 @@ module Cardano.Wallet.Tools.Ledger.LocalOverlay
 
       -- * The keys it declares
     , declaredPaymentKeys
+    , declaredKeyLines
     , refuseForeignPayers
 
       -- * Writing one
@@ -424,17 +425,34 @@ refuseForeignPayers signing overlay =
         , hex `notElem` map hexOf signing
         ] of
         Nothing -> Right ()
-        Just (hex, labels) ->
+        Just declared ->
             Left . refused (localFile overlay) $
-                "the payment key "
-                    <> visible hex
-                    <> foldMap
-                        (\l -> " (" <> T.intercalate ", " (map visible l) <> ")")
-                        (nonEmptyLabels labels)
+                keyPhrase declared
                     <> " is not the key hash of a key this command signs with"
   where
     hexOf = TE.decodeUtf8 . B16.encode
-    nonEmptyLabels labels = if null labels then Nothing else Just labels
+
+{- | A payment key the overlay declares, as the words that name it: the
+hex, then the labels of its entities when it has some.
+-}
+keyPhrase :: (Text, [Text]) -> Text
+keyPhrase (hex, labels) =
+    "the payment key "
+        <> visible hex
+        <> foldMap
+            (\l -> " (" <> T.intercalate ", " (map visible l) <> ")")
+            (if null labels then Nothing else Just labels)
+
+{- | One line for each payment key the overlay declares, for a command
+that opens no key: the key and its labels, and that the key is checked
+when signing, where 'refuseForeignPayers' refuses a key that is not the
+signer's.
+-}
+declaredKeyLines :: LocalOverlay -> [Text]
+declaredKeyLines overlay =
+    [ "local overlay: " <> keyPhrase declared <> " is checked when signing"
+    | declared <- declaredPaymentKeys overlay
+    ]
 
 -- * Writing one
 
