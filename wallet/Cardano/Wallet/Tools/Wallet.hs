@@ -100,6 +100,10 @@ import Cardano.Wallet.Tools.Wallet.Command.Create
     , createParser
     , runCreate
     )
+import Cardano.Wallet.Tools.Wallet.Command.LocalOverlay
+    ( localOverlayParser
+    , runLocalOverlay
+    )
 import Cardano.Wallet.Tools.Wallet.Command.Seal (sealParser)
 import Cardano.Wallet.Tools.Wallet.Command.Send
     ( SendOptions (..)
@@ -191,6 +195,7 @@ data WalletCommand
     | BundleCheck BundleCheckCommand
     | Create CreateOptions
     | Address AddressOptions
+    | LocalOverlayOf AddressOptions
     | Sign SignOptions
     | Submit SubmitOptions
     | Send SendOptions
@@ -228,6 +233,10 @@ walletParser mount =
                 "Print the enterprise address of a signing key on a network"
                 (Address <$> addressParser)
             , command
+                "local-overlay"
+                "Write the overlay of a signing key for sign --local-overlay: its payer and address"
+                (LocalOverlayOf <$> localOverlayParser)
+            , command
                 "sign"
                 "Sign the transactions of a bundle offline into detached witness files"
                 (Sign <$> signParser)
@@ -263,6 +272,7 @@ exitStatuses =
         )
     , (createRefused, "create refused: no vault was made")
     , (addressRefused, "address refused: no address was printed")
+    , (localOverlayRefused, "local-overlay refused: no overlay was written")
     ,
         ( signRefused
         , "sign refused: no witness file was written, or the witness files that standard error names were written and could not be removed"
@@ -278,6 +288,9 @@ sealRefused, signTxRefused, bundleCheckRefused :: Int
 sealRefused = 20
 signTxRefused = 21
 bundleCheckRefused = 22
+
+localOverlayRefused :: Int
+localOverlayRefused = 28
 
 createRefused, addressRefused, signRefused :: Int
 createRefused = 23
@@ -315,6 +328,10 @@ runWallet mount backend = \case
         runAddress (passphraseVariables mount) options >>= \case
             Right address -> TIO.putStrLn address >> pure ExitSuccess
             Left refusal -> refuse addressRefused (T.unpack refusal)
+    LocalOverlayOf options ->
+        runLocalOverlay (passphraseVariables mount) options >>= \case
+            Right overlay -> TIO.putStr overlay >> pure ExitSuccess
+            Left refusal -> refuse localOverlayRefused (T.unpack refusal)
     Sign options ->
         runSign (mountInvocation mount) (passphraseVariables mount) options >>= \case
             Right paths -> mapM_ putStrLn paths >> pure ExitSuccess

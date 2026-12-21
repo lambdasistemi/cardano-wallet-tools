@@ -14,12 +14,13 @@ Available settings:
   env: CWT_CONFIG_FILE FILE_PATH
 
 Available commands:
-  seal      Encrypt a signing key into an age scrypt vault                                  
-  sign-tx   Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout 
-  bundle    Inspect bundles of unsigned transactions                                        
-  create    Make a new signing key in a new age vault and print its address                 
-  address   Print the enterprise address of a signing key on a network                      
-  sign      Sign the transactions of a bundle offline into detached witness files           
-  submit    Send a signed bundle and print its receipt; running it again sends only the rest
-  send      Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
+  seal            Encrypt a signing key into an age scrypt vault                                    
+  sign-tx         Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout   
+  bundle          Inspect bundles of unsigned transactions                                          
+  create          Make a new signing key in a new age vault and print its address                   
+  address         Print the enterprise address of a signing key on a network                        
+  local-overlay   Write the overlay of a signing key for sign --local-overlay: its payer and address
+  sign            Sign the transactions of a bundle offline into detached witness files             
+  submit          Send a signed bundle and print its receipt; running it again sends only the rest  
+  send            Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere  
 

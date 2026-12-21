@@ -165,6 +165,7 @@ library wallet
     Cardano.Wallet.Tools.Wallet.Command.Address
     Cardano.Wallet.Tools.Wallet.Command.BundleCheck
     Cardano.Wallet.Tools.Wallet.Command.Create
+    Cardano.Wallet.Tools.Wallet.Command.LocalOverlay
     Cardano.Wallet.Tools.Wallet.Command.Seal
     Cardano.Wallet.Tools.Wallet.Command.Send
     Cardano.Wallet.Tools.Wallet.Command.Sign

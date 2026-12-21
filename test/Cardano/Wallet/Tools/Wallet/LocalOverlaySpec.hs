@@ -600,7 +600,10 @@ overlayWriting =
                         , "--network-magic N"
                         ]
                         $ \piece -> runOut run `shouldSatisfy` isInfixOf piece
-                    length (lines (runOut run)) `shouldSatisfy` (<= 40)
+                    -- no longer than the help of the command that takes the same settings
+                    address <- viaCwt ["address", "--help"] ""
+                    length (lines (runOut run))
+                        `shouldSatisfy` (<= length (lines (runOut address)))
             forM_ [42, 1, 764824073] $ \network ->
                 it
                     ( "writes the payer and the address of the key on network "

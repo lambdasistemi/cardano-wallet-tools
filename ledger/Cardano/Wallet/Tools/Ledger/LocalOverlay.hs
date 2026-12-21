@@ -26,6 +26,9 @@ module Cardano.Wallet.Tools.Ledger.LocalOverlay
     , declaredPaymentKeys
     , refuseForeignPayers
 
+      -- * Writing one
+    , payerOverlay
+
       -- * What the signer reads
     , localLine
     , markedLocal
@@ -432,3 +435,31 @@ refuseForeignPayers signing overlay =
   where
     hexOf = TE.decodeUtf8 . B16.encode
     nonEmptyLabels labels = if null labels then Nothing else Just labels
+
+-- * Writing one
+
+{- | The overlay of a signer: the payer, by the label the package's rules
+match, and the same key labelled with the whole address text, as the
+overlay of the registry's package writes the payer.
+-}
+payerOverlay :: ByteString -> Text -> Text
+payerOverlay keyHash address =
+    T.unlines $
+        [ "@prefix cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#> ."
+        , "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> ."
+        , "@prefix : <urn:signer:overlay#> ."
+        ]
+            <> entity "signer_payer" "signer.payer"
+            <> entity "signer_payer_address" address
+  where
+    hex = TE.decodeUtf8 (B16.encode keyHash)
+    entity node label =
+        [ ""
+        , ":" <> node <> " a cardano:Entity ;"
+        , "  rdfs:label \"" <> label <> "\" ;"
+        , "  cardano:hasIdentifier _:" <> node <> " ."
+        , ""
+        , "_:" <> node <> " a cardano:Identifier ;"
+        , "  cardano:leafType \"PaymentKey\" ;"
+        , "  cardano:bytesHex \"" <> hex <> "\" ."
+        ]

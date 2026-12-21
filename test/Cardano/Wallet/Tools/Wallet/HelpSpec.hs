@@ -49,6 +49,7 @@ pages =
     , ("bundle-check", ["bundle", "check", "--help"])
     , ("create", ["create", "--help"])
     , ("address", ["address", "--help"])
+    , ("local-overlay", ["local-overlay", "--help"])
     , ("sign", ["sign", "--help"])
     , ("submit", ["submit", "--help"])
     , ("send", ["send", "--help"])
@@ -131,6 +132,7 @@ commandPages = describe "per-command help" $ do
             , ["bundle", "check"]
             , ["create"]
             , ["address"]
+            , ["local-overlay"]
             , ["sign"]
             , ["submit"]
             , ["send"]
@@ -230,6 +232,7 @@ commandNames =
     , "bundle"
     , "create"
     , "address"
+    , "local-overlay"
     , "sign"
     , "submit"
     , "send"
