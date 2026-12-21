@@ -296,12 +296,16 @@ A transaction with a treasury donation (body field 22) shows one line
 `donation` row right after the `fee` row, with the same columns; a
 transaction without a donation shows neither. The donation is no output:
 it leaves the transaction like the fee, and the view shows it beside the
-fee. The view does not add up a balance of the transaction: withdrawals
-add to the value side, and the deposits and refunds of certificates move
-it too. A withdrawal is shown in the withdrawals section and as a
-`withdrawal` row of the asset flow; the deposit or refund of a
-certificate is shown in the certificates section and is not a row of the
-asset flow. A bundle and a copy that differ only by a larger
+fee. The view does not add up a balance of the transaction. A withdrawal
+is shown in the withdrawals section and as a `withdrawal` row of the
+asset flow. A deposit the transaction pays is a `deposit` row and a
+deposit it takes back is a `refund` row, with the same columns as the
+fee row: the reference column names what the deposit is for (a
+certificate class such as `RegDeposit` or `UnRegDeposit`, or `Proposal`)
+and the quantity is the deposit the transaction carries for it, or
+`<unknown>` where it does not carry it (a pool registration, and the
+older registration forms with no deposit field). The deposit or refund
+of a certificate is also shown in the certificates section. A bundle and a copy that differ only by a larger
 donation do not have the same view.
 
 Under each output of the transaction, and under the collateral return, the
