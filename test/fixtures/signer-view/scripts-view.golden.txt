@@ -1,3 +1,4 @@
+no rules applied
 transaction 1 of 1: 837d40952f66daf1b570452ba1b31649cd219128e3207ba2d88b977d6f679326
   fee 1000000 lovelace
   output 0: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck 5000000 lovelace, 0 assets

@@ -18,6 +18,9 @@ module Cardano.Wallet.Tools.Wallet.Receipt
     , How (..)
     , Point (..)
     , renderReceipt
+    , outcomeName
+    , howName
+    , hex
     ) where
 
 import Data.Aeson (Value, encode, object, (.=))
@@ -95,19 +98,14 @@ entryValue entry =
     object $
         [ "identity" .= hex (entryIdentity entry)
         , "claims" .= entryClaims entry
+        , "outcome" .= outcomeName (entryOutcome entry)
         ]
             <> case entryOutcome entry of
                 Confirmed how point ->
-                    [ "outcome" .= ("confirmed" :: Text)
-                    , "how" .= (case how of Sent -> "sent"; Found -> "found" :: Text)
-                    ]
-                        <> maybe [] pointFields point
-                SentUnknown -> ["outcome" .= ("sent-unknown" :: Text)]
-                NotSent -> ["outcome" .= ("not-sent" :: Text)]
-                Refused answer ->
-                    [ "outcome" .= ("refused" :: Text)
-                    , "ledgerAnswer" .= answer
-                    ]
+                    ["how" .= howName how] <> maybe [] pointFields point
+                Refused answer -> ["ledgerAnswer" .= answer]
+                SentUnknown -> []
+                NotSent -> []
   where
     pointFields point =
         [ "chainPoint"
@@ -118,5 +116,20 @@ entryValue entry =
         , "confirmations" .= pointConfirmations point
         ]
 
+-- | The name of an outcome, as the receipt and its summary say it.
+outcomeName :: Outcome -> Text
+outcomeName = \case
+    Confirmed{} -> "confirmed"
+    SentUnknown -> "sent-unknown"
+    NotSent -> "not-sent"
+    Refused{} -> "refused"
+
+-- | The name of how a transaction came to be confirmed.
+howName :: How -> Text
+howName = \case
+    Sent -> "sent"
+    Found -> "found"
+
+-- | Bytes as lower case hexadecimal.
 hex :: ByteString -> Text
 hex = TE.decodeUtf8 . B16.encode

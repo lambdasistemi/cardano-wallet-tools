@@ -153,7 +153,13 @@ cwt bundle check bundle.json
 cwt bundle check bundle.json --rules operator-rules
 ```
 
-The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error names the package that was read, as `rule set: <name> <version> <identity>, vocabulary <iri> <version>`. `cwt` does not run the examples of a package.
+The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error says which rules were applied: for the package that was read, one line that ends its identity part with whether the identity was pinned, and the vocabulary after it, or, with no rule set package, one line that says so. `cwt` does not run the examples of a package.
+
+```
+rule set: <name> <version> <identity>, identity matched, vocabulary <iri> <vocabulary version>
+rule set: <name> <version> <identity>, identity not pinned, vocabulary <iri> <vocabulary version>
+no rules applied
+```
 
 ## `cwt create`
 
@@ -300,12 +306,20 @@ cwt sign bundle.json --rules operator-rules --rules-identity sha256:e3b0c44298fc
 
 If another program replaces a witness file while `sign` is rolling back after a failure, the replacement may be removed: the file is checked to be the one this command wrote just before it is removed, and not at the instant of removal.
 
-The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with `rule set: <name> <version> <identity>`.
+The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with the line that says which rules were applied, and a bundle refused by the rules is preceded, before the violations, by the line of the package that refused it:
+
+```
+rule set: <name> <version> <identity>, identity matched
+rule set: <name> <version> <identity>, identity not pinned
+no rules applied
+```
+
+The first is for a package whose identity was pinned, the second for one that nothing pinned, the third when no rule set package was given.
 
 ## `cwt submit`
 
 ```text
-Usage: cwt submit FILE [--witnesses PATH] --koios-url URL [--koios-token-file FILE] [--network-time DIR] --network-magic N [--receipt FILE] [--confirm-timeout SECONDS]
+Usage: cwt submit FILE [--witnesses PATH] --koios-url URL [--koios-token-file FILE] [--network-time DIR] --network-magic N [--receipt FILE] [--json] [--confirm-timeout SECONDS]
 
 Send a signed bundle and print its receipt; running it again sends only the rest
 
@@ -318,6 +332,7 @@ Options:
   --network-time DIR         Directory of pinned network time, for the reads that convert slots and times
   --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
   --receipt FILE             Also write the JSON receipt to FILE, created before anything is sent and not to exist already, and when everything was sent and the copy cannot be completed submit ends with status 26: the whole receipt is still on standard output and standard error names the file (example: receipt.json)
+  --json                     Print the JSON receipt, as it is printed when standard output is not a terminal, instead of the summary of the run, one fact per line, that a terminal gets by default
   --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds (default: 600)
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
@@ -333,6 +348,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 | `--network-time DIR` | `CWT_NETWORK_TIME` | `network-time` | Directory of pinned network time, for the reads that convert slots and times; submit does not read it |
 | `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
 | `--receipt FILE` | - | - | Also write the JSON receipt to FILE, created before anything is sent and not to exist already, and when everything was sent and the copy cannot be completed submit ends with status 26: the whole receipt is still on standard output and standard error names the file. Example: receipt.json. |
+| `--json` | - | - | Print the JSON receipt, as it is printed when standard output is not a terminal, instead of the summary of the run, one fact per line, that a terminal gets by default |
 | `--confirm-timeout SECONDS` | `CWT_CONFIRM_TIMEOUT` | `confirm-timeout` | How long an accepted transaction may wait to be seen on the chain, in seconds. Default: 600. |
 | `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
 
@@ -341,6 +357,23 @@ Example:
 ```sh
 cwt submit bundle.json --witnesses witnesses --koios-url https://preprod.koios.rest/api/v1 --network-magic 1
 ```
+
+`submit` prints the receipt of the run on standard output. When standard output is a terminal and `--json` is not given it prints a summary, one fact per line: the outcome of the run and its reason when it has one, the hash of the bundle file it sent, and a line for each transaction of the bundle, in its order, with its identity, its outcome and, when confirmed, how (sent or found) and its point. For a run that sent the first transaction and found the second on the chain:
+
+```console
+outcome: success
+bundle: 5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b
+transaction a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1: confirmed (sent) at slot 1234567, confirmations 1
+transaction b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2: confirmed (found) at slot 1234569, confirmations 3
+```
+
+When standard output is not a terminal, in a pipe or a file, `submit` prints the JSON receipt, one line, which is what a script reads; the same run prints:
+
+```json
+{"bundleHash":"5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b","outcome":"success","transactions":[{"chainPoint":{"blockHash":"c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3","slot":1234567},"claims":["pays 10 ada to the treasury"],"confirmations":1,"how":"sent","identity":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","outcome":"confirmed"},{"chainPoint":{"blockHash":"d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4","slot":1234569},"claims":["pays 5 ada to the vault"],"confirmations":3,"how":"found","identity":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","outcome":"confirmed"}]}
+```
+
+`--json` prints the JSON receipt at a terminal too. `--receipt FILE` writes the JSON receipt to the file in every case, and the statuses are the same whatever is printed; when the copy was asked for and could not be completed (status 26 when everything was sent), `submit` prints the JSON receipt at a terminal too, so that nothing is lost. The summary does not carry what the builder claims each transaction does, nor the answer of the ledger to a refused transaction: the JSON receipt does.
 
 ## `cwt send`
 
@@ -351,7 +384,7 @@ Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
 
 Options:
   -h, --help                 Show this help text
-  --to RECIPIENT             Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written (example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX')
+  --to RECIPIENT             Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written, and it pays from plain outputs and outputs holding tokens, leaving alone every output that carries a reference script or a datum (example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX')
   --yes                      Go on without asking on the terminal (default: False)
   --bundle FILE              Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read
   --from ADDRESS             The address of the wallet that pays, whose key hash is the signer of the bundle
@@ -371,7 +404,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 
 | option | environment variable | configuration key | description |
 |---|---|---|---|
-| `--to RECIPIENT` | - | - | Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written. Example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'. |
+| `--to RECIPIENT` | - | - | Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written, and it pays from plain outputs and outputs holding tokens, leaving alone every output that carries a reference script or a datum. Example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'. |
 | `--yes` | - | - | Go on without asking on the terminal; without it and with no terminal send refuses. Default: False. |
 | `--bundle FILE` | - | - | Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read; it needs --from |
 | `--from ADDRESS` | - | - | The address of the wallet that pays, whose key hash is the signer of the bundle |

@@ -24,6 +24,7 @@ import Data.List (isInfixOf, isPrefixOf)
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import Support.Ledger
 import Support.LedgerScenario
+import Support.Wallet (withoutNoRulesLine)
 import System.Directory
     ( findExecutable
     , getTemporaryDirectory
@@ -94,13 +95,13 @@ whenAllChecksPass = describe "when every check passes" $ do
         run <- checkingBytes (encodeBundle sampleBundle)
         runExit run `shouldBe` ExitSuccess
         lines (runOut run) `shouldBe` [summaryOf sampleBundle]
-        runErr run `shouldBe` ""
+        withoutNoRulesLine (runErr run) `shouldBe` ""
     it "passes the bundle another tool wrote, unchanged" $ do
         committed <- readBundleFixture "unsigned-bundle.json"
         run <- checkingBytes committed
         runExit run `shouldBe` ExitSuccess
         lines (runOut run) `shouldBe` [summaryOf fixtureBundle]
-        runErr run `shouldBe` ""
+        withoutNoRulesLine (runErr run) `shouldBe` ""
     it "reads the file it is given, not another one" $ do
         let single = sampleBundle{bundleTransactions = oneOf sampleBundle}
         run <- checkingBytes (encodeBundle single)
@@ -132,13 +133,14 @@ whenChecksFail = describe "when checks fail" $ do
         run <- checkingBytes (encodeBundle tampered)
         failed run `shouldBe` True
         runOut run `shouldBe` ""
-        map (takeWhile (/= ':')) (lines (runErr run)) `shouldBe` ["identity"]
+        map (takeWhile (/= ':')) (lines (withoutNoRulesLine (runErr run)))
+            `shouldBe` ["identity"]
     it "names every check that failed at once, one line each" $ do
         let slots = [Slot 0 True True False, Slot 1 False False False]
         run <- checkingBytes (encodeBundle (scenarioBundle slots))
         failed run `shouldBe` True
         runOut run `shouldBe` ""
-        map (takeWhile (/= ':')) (lines (runErr run))
+        map (takeWhile (/= ':')) (lines (withoutNoRulesLine (runErr run)))
             `shouldBe` scenarioFailedChecks slots
         scenarioFailedChecks slots
             `shouldBe` ["identity", "deadline", "signers"]
@@ -152,7 +154,7 @@ whenChecksFail = describe "when checks fail" $ do
                     ]
             run <- checkingBytes (encodeBundle (scenarioBundle slots))
             failed run `shouldBe` True
-            map (takeWhile (/= ':')) (lines (runErr run))
+            map (takeWhile (/= ':')) (lines (withoutNoRulesLine (runErr run)))
                 `shouldBe` ["envelope", "distinct-identities"]
     it "prints one line per failed check for any generated bundle" $
         property $
@@ -163,11 +165,11 @@ propertyForGenerated = forAll genSlots $ \slots ->
     ioProperty $ do
         run <- checkingBytes (encodeBundle (scenarioBundle slots))
         let expected = scenarioFailedChecks slots
-            named = map (takeWhile (/= ':')) (lines (runErr run))
+            named = map (takeWhile (/= ':')) (lines (withoutNoRulesLine (runErr run)))
             ok
                 | null expected =
                     runExit run == ExitSuccess
-                        && runErr run == ""
+                        && withoutNoRulesLine (runErr run) == ""
                         && lines (runOut run) == [summaryOf (scenarioBundle slots)]
                 | otherwise =
                     failed run && runOut run == "" && named == expected
@@ -182,15 +184,17 @@ whenTheFileIsNotABundle = describe "when the file is not a bundle" $ do
         run <- cwt ["bundle", "check", missing]
         failed run `shouldBe` True
         runOut run `shouldBe` ""
-        length (lines (runErr run)) `shouldBe` 1
-        runErr run `shouldSatisfy` isInfixOf missing
-        runErr run `shouldSatisfy` isInfixOf "cannot read"
+        length (lines (withoutNoRulesLine (runErr run))) `shouldBe` 1
+        withoutNoRulesLine (runErr run) `shouldSatisfy` isInfixOf missing
+        withoutNoRulesLine (runErr run)
+            `shouldSatisfy` isInfixOf "cannot read"
     it "exits non-zero naming why bytes that are not JSON do not decode" $ do
         run <- checkingBytes "not json at all"
         failed run `shouldBe` True
         runOut run `shouldBe` ""
-        map (takeWhile (/= ':')) (lines (runErr run)) `shouldBe` ["field"]
-        runErr run `shouldSatisfy` isInfixOf "not JSON"
+        map (takeWhile (/= ':')) (lines (withoutNoRulesLine (runErr run)))
+            `shouldBe` ["field"]
+        withoutNoRulesLine (runErr run) `shouldSatisfy` isInfixOf "not JSON"
     it "exits non-zero naming the version of a bundle it does not read" $ do
         let other =
                 tamperJson
@@ -199,7 +203,8 @@ whenTheFileIsNotABundle = describe "when the file is not a bundle" $ do
         run <- checkingBytes other
         failed run `shouldBe` True
         runOut run `shouldBe` ""
-        map (takeWhile (/= ':')) (lines (runErr run)) `shouldBe` ["version"]
+        map (takeWhile (/= ':')) (lines (withoutNoRulesLine (runErr run)))
+            `shouldBe` ["version"]
     it
         "exits non-zero naming the envelope type of a transaction it does not read"
         $ do
@@ -216,7 +221,7 @@ whenTheFileIsNotABundle = describe "when the file is not a bundle" $ do
             run <- checkingBytes (encodeBundle wrongType)
             failed run `shouldBe` True
             runOut run `shouldBe` ""
-            map (takeWhile (/= ':')) (lines (runErr run))
+            map (takeWhile (/= ':')) (lines (withoutNoRulesLine (runErr run)))
                 `shouldBe` ["envelope-type"]
 
 -- * The command line
@@ -227,7 +232,7 @@ theCommandLine = describe "the command line" $ do
         run <- cwt ["bundle", "check"]
         failed run `shouldBe` True
         runOut run `shouldBe` ""
-        runErr run `shouldSatisfy` isInfixOf "FILE"
+        withoutNoRulesLine (runErr run) `shouldSatisfy` isInfixOf "FILE"
     it "is listed among the commands of cwt" $ do
         run <- cwt ["--help"]
         runExit run `shouldBe` ExitSuccess

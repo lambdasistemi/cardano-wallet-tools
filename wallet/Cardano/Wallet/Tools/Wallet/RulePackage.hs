@@ -22,7 +22,10 @@ import Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( LocalOverlay
     , loadLocalOverlay
     )
-import Cardano.Wallet.Tools.Ledger.Rules (packageRefusalLine)
+import Cardano.Wallet.Tools.Ledger.Rules
+    ( PinStatus (..)
+    , packageRefusalLine
+    )
 import Cardano.Wallet.Tools.Wallet.Settings (RuleSetting (..))
 import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
@@ -31,18 +34,23 @@ import Data.Text qualified as T
 import System.IO.Error (tryIOError)
 
 {- | Load the package the settings name, with its pinned identity, when
-there is one. A refusal is the single line that names the directory and
-the loader's reason.
+there is one, and say whether the identity was pinned: the loader refuses
+a package that has another identity than the pin, so one that loaded under
+a pin has matched it. A refusal is the single line that names the
+directory and the loader's reason.
 -}
 loadRules
-    :: Maybe RuleSetting -> IO (Either Text (Maybe RuleSetPackage))
+    :: Maybe RuleSetting
+    -> IO (Either Text (Maybe (PinStatus, RuleSetPackage)))
 loadRules Nothing = pure (Right Nothing)
 loadRules (Just setting) =
     first (packageRefusalLine directory)
-        . fmap Just
+        . fmap (Just . (,) status)
         <$> loadRuleSetPackage (ruleSetPin setting) directory
   where
     directory = ruleSetDirectory setting
+    status =
+        maybe IdentityNotPinned (const IdentityMatched) (ruleSetPin setting)
 
 {- | Read the signer's own overlay: its bytes, then the overlay they
 spell, or the one line that says why not.
