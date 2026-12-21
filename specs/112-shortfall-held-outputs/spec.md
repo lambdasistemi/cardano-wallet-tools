@@ -40,6 +40,15 @@ leaves alone, with the count of each.
 - **docs** — docs/wallet.md shows a shortfall with the new lines, and says that
   the address's balance at a provider includes outputs `send` leaves alone.
 
+## Decisions
+
+- The grouping is a pure function next to `spendable` in Ledger/Payment.hs, built on it, so what the message calls spendable is exactly what the selection may take.
+- It reads the same outputs `buildPayment` was given, not a second read of the chain, so the figures describe the outputs the payment was refused from.
+- An output with both a reference script and a datum is counted with the reference scripts, so every output is in exactly one group.
+- The tests never read expected figures back from the implementation: they sum the lovelace given to each fixture output. Each inverted control moves one output between two groups and must change those two lines.
+- The documentation check takes the lines of a real run and requires them verbatim on the page, refusal and amount included, so the docs and the command cannot drift apart.
+- The fixtures of outputs carrying a reference script or a datum moved to one shared test module, used by both send specs.
+
 ## Out of scope
 
 A balance command; spending outputs left alone; any change to the selection
