@@ -1,8 +1,8 @@
 # Tasks — 98
 
-- [ ] witnesses-beside-the-bundle
-- [ ] files-named
-- [ ] missing-names-the-place
-- [ ] explicit-unchanged
-- [ ] sign-then-submit
-- [ ] docs
+- [x] witnesses-beside-the-bundle
+- [x] files-named
+- [x] missing-names-the-place
+- [x] explicit-unchanged
+- [x] sign-then-submit
+- [x] docs
