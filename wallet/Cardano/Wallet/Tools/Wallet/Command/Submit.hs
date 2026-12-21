@@ -29,13 +29,16 @@ of its promise:
 
 The command keeps no state: a run after a crash finds what landed and
 sends only the rest. Whatever the outcome, the receipt is printed on
-standard output when the bundle could be read.
+standard output when the bundle could be read: a summary of it when
+standard output is a terminal and @--json@ is not given, the JSON receipt
+otherwise. The file of @--receipt@ always holds the JSON.
 -}
 module Cardano.Wallet.Tools.Wallet.Command.Submit
     ( SubmitOptions (..)
     , SubmitTerms (..)
     , submitParser
     , runSubmit
+    , runSubmitOn
     , submitBundle
     , submitStatuses
     ) where
@@ -85,9 +88,11 @@ import Cardano.Wallet.Tools.Wallet.Receipt
     , Receipt (..)
     , renderReceipt
     )
+import Cardano.Wallet.Tools.Wallet.ReceiptSummary (renderSummary)
 import Cardano.Wallet.Tools.Wallet.Settings
     ( bundleFile
     , confirmTimeoutSetting
+    , jsonReceipt
     , providerSettingsParser
     , receiptFile
     , witnessPaths
@@ -120,6 +125,7 @@ import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (isNothing)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -136,7 +142,15 @@ import Lockness.Submit
 import OptEnvConf (Parser)
 import System.Directory (doesPathExist)
 import System.Exit (ExitCode (..))
-import System.IO (Handle, hClose, hPutStrLn, stderr)
+import System.IO
+    ( Handle
+    , hClose
+    , hFlush
+    , hIsTerminalDevice
+    , hPutStrLn
+    , stderr
+    , stdout
+    )
 import System.IO.Error (isAlreadyExistsError)
 import System.Posix.IO
     ( OpenMode (WriteOnly)
@@ -155,6 +169,7 @@ data SubmitOptions = SubmitOptions
     , submitWitnessPaths :: [FilePath]
     , submitProvider :: ProviderSettings
     , submitReceiptPath :: Maybe FilePath
+    , submitJson :: Bool
     , submitConfirmSeconds :: Int
     }
     deriving stock (Eq, Show)
@@ -167,6 +182,7 @@ submitParser =
         <*> witnessPaths
         <*> providerSettingsParser
         <*> receiptFile
+        <*> jsonReceipt
         <*> confirmTimeoutSetting
 
 {- | The statuses of @submit@ and what each says. Singular's numbers where
@@ -225,7 +241,16 @@ receipt on standard output and, when asked, into its file, say why it
 stopped on standard error, and end with the status of the run.
 -}
 runSubmit :: String -> ChainBackend -> SubmitOptions -> IO ExitCode
-runSubmit label backend options =
+runSubmit label backend options = do
+    terminal <- hIsTerminalDevice stdout
+    runSubmitOn terminal label backend options
+
+{- | The same, told whether standard output is a terminal: the seam the
+command calls with what it detected.
+-}
+runSubmitOn
+    :: Bool -> String -> ChainBackend -> SubmitOptions -> IO ExitCode
+runSubmitOn terminal label backend options =
     receiptPathFree (submitReceiptPath options) >>= \case
         Left message -> refusedPlainly message
         Right () ->
@@ -261,10 +286,21 @@ runSubmit label backend options =
                                                             ( refusalReceipt bundle bytes message
                                                             , ExitFailure 10
                                                             )
-                                let rendered = renderReceipt receipt
-                                BS.putStr rendered
-                                copied <- maybe (pure True) (writeReceipt rendered) file
-                                mapM_ (say . T.unpack) (receiptReason receipt)
+                                let json = renderReceipt receipt
+                                notCopied <- maybe (pure Nothing) (writeReceipt json) file
+                                let copied = isNothing notCopied
+                                -- the summary is for a person who needs nothing else
+                                -- from standard output: a copy that was asked for and
+                                -- not completed leaves the whole JSON receipt there,
+                                -- before anything is said of it on standard error
+                                BS.putStr
+                                    ( if terminal && not (submitJson options) && copied
+                                        then renderSummary receipt
+                                        else json
+                                    )
+                                hFlush stdout
+                                mapM_ sayAfterwards notCopied
+                                mapM_ (sayAfterwards . T.unpack) (receiptReason receipt)
                                 pure
                                     ( if copied || code /= ExitSuccess
                                         then code
@@ -279,12 +315,18 @@ runSubmit label backend options =
             }
     say message = hPutStrLn stderr (label <> ": " <> message)
     refusedPlainly message = say message >> pure (ExitFailure 10)
+    -- standard output holds the receipt by now: a diagnostic that cannot be
+    -- written changes neither it nor the status
+    sayAfterwards message =
+        try (say message) >>= \case
+            Right () -> pure ()
+            Left (_ :: IOException) -> pure ()
+    -- what could not be said of a copy that was not completed
     writeReceipt bytes (path, handle) =
         try (BS.hPut handle bytes >> hClose handle) >>= \case
-            Right () -> pure True
-            Left (_ :: IOException) -> do
-                say ("the receipt copy could not be completed: " <> path)
-                pure False
+            Right () -> pure Nothing
+            Left (_ :: IOException) ->
+                pure (Just ("the receipt copy could not be completed: " <> path))
 
 -- | A receipt of a run that refused before it read the chain.
 refusalReceipt :: Bundle -> ByteString -> String -> Receipt

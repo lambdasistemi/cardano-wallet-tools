@@ -305,7 +305,7 @@ The rule set package of `--rules` is read as the [rule set package](https://lamb
 ## `cwt submit`
 
 ```text
-Usage: cwt submit FILE [--witnesses PATH] --koios-url URL [--koios-token-file FILE] [--network-time DIR] --network-magic N [--receipt FILE] [--confirm-timeout SECONDS]
+Usage: cwt submit FILE [--witnesses PATH] --koios-url URL [--koios-token-file FILE] [--network-time DIR] --network-magic N [--receipt FILE] [--json] [--confirm-timeout SECONDS]
 
 Send a signed bundle and print its receipt; running it again sends only the rest
 
@@ -318,6 +318,7 @@ Options:
   --network-time DIR         Directory of pinned network time, for the reads that convert slots and times
   --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
   --receipt FILE             Also write the JSON receipt to FILE, created before anything is sent and not to exist already, and when everything was sent and the copy cannot be completed submit ends with status 26: the whole receipt is still on standard output and standard error names the file (example: receipt.json)
+  --json                     Print the JSON receipt, as it is printed when standard output is not a terminal, instead of the summary of the run, one fact per line, that a terminal gets by default
   --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds (default: 600)
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
@@ -333,6 +334,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 | `--network-time DIR` | `CWT_NETWORK_TIME` | `network-time` | Directory of pinned network time, for the reads that convert slots and times; submit does not read it |
 | `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
 | `--receipt FILE` | - | - | Also write the JSON receipt to FILE, created before anything is sent and not to exist already, and when everything was sent and the copy cannot be completed submit ends with status 26: the whole receipt is still on standard output and standard error names the file. Example: receipt.json. |
+| `--json` | - | - | Print the JSON receipt, as it is printed when standard output is not a terminal, instead of the summary of the run, one fact per line, that a terminal gets by default |
 | `--confirm-timeout SECONDS` | `CWT_CONFIRM_TIMEOUT` | `confirm-timeout` | How long an accepted transaction may wait to be seen on the chain, in seconds. Default: 600. |
 | `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
 
@@ -341,6 +343,23 @@ Example:
 ```sh
 cwt submit bundle.json --witnesses witnesses --koios-url https://preprod.koios.rest/api/v1 --network-magic 1
 ```
+
+`submit` prints the receipt of the run on standard output. When standard output is a terminal and `--json` is not given it prints a summary, one fact per line: the outcome of the run and its reason when it has one, the hash of the bundle file it sent, and a line for each transaction of the bundle, in its order, with its identity, its outcome and, when confirmed, how (sent or found) and its point. For a run that sent the first transaction and found the second on the chain:
+
+```console
+outcome: success
+bundle: 5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b
+transaction a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1: confirmed (sent) at slot 1234567, confirmations 1
+transaction b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2: confirmed (found) at slot 1234569, confirmations 3
+```
+
+When standard output is not a terminal, in a pipe or a file, `submit` prints the JSON receipt, one line, which is what a script reads; the same run prints:
+
+```json
+{"bundleHash":"5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b","outcome":"success","transactions":[{"chainPoint":{"blockHash":"c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3","slot":1234567},"claims":["pays 10 ada to the treasury"],"confirmations":1,"how":"sent","identity":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","outcome":"confirmed"},{"chainPoint":{"blockHash":"d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4","slot":1234569},"claims":["pays 5 ada to the vault"],"confirmations":3,"how":"found","identity":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","outcome":"confirmed"}]}
+```
+
+`--json` prints the JSON receipt at a terminal too. `--receipt FILE` writes the JSON receipt to the file in every case, and the statuses are the same whatever is printed; when the copy was asked for and could not be completed (status 26 when everything was sent), `submit` prints the JSON receipt at a terminal too, so that nothing is lost. The summary does not carry what the builder claims each transaction does, nor the answer of the ledger to a refused transaction: the JSON receipt does.
 
 ## `cwt send`
 

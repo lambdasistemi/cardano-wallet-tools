@@ -178,3 +178,14 @@ are no longer that commit's output byte for byte. The proposal deposits come
 from the proposals of the transaction `SignViewRedeemerSpec` builds, and the
 registration and deregistration amounts from the certificates of
 `Support.SignViewScripts.scriptsTransaction`.
+
+## The pin moved to v0.7.0.0 (`LedgerPinSpec`)
+
+`cabal.project` pins the library at the commit of its tag `v0.7.0.0`:
+`280d88518c65572f41c39e795851f1cfffaa1b85`, from
+`git ls-remote` of its origin, which names the same commit for `v0.7.0.0^{}`.
+The `--sha256` is `1dnilifg6z6l4k33favqlnx6xzyabkb29i0dgiawi2fkwyz29s5k`, from
+`nix flake prefetch` of that commit converted to base 32; the same command
+gives `0fcl75bphcj36l19n5vrg125jwjfxzn4s8y1kd1cmakp96dcgsr5` for the commit of
+`v0.6.6.0`, the value the file held before, so the method is the one the file
+uses.

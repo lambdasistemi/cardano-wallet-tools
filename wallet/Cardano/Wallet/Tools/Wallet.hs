@@ -131,7 +131,10 @@ import Cardano.Wallet.Tools.Wallet.Receipt
     , Outcome (..)
     , Point (..)
     , Receipt (..)
+    , renderReceipt
     )
+import Cardano.Wallet.Tools.Wallet.ReceiptExample (receiptExample)
+import Cardano.Wallet.Tools.Wallet.ReceiptSummary (renderSummary)
 import Cardano.Wallet.Tools.Wallet.Settings
     ( networkMagicSetting
     , signingKeySourceParser
@@ -142,8 +145,10 @@ import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT)
 import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as B16
+import Data.List (intercalate)
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import Data.Text.IO qualified as TIO
 import Data.Version (Version)
 import Data.Word (Word32)
@@ -546,6 +551,10 @@ walletNotes =
         ( ["sign"]
         , "The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with `rule set: <name> <version> <identity>`."
         )
+    ,
+        ( ["submit"]
+        , submitNote
+        )
     ]
 
 {- | The backend a program ships for a command: the Koios backend of
@@ -559,3 +568,28 @@ walletChainBackend = \case
     Send options -> koiosChainBackend (sendProvider options)
     _ ->
         pure (unavailableChainBackend "this command does not use the chain")
+
+{- | What @submit@ prints and when: the summary at a terminal and the JSON
+receipt anywhere else, each shown for one run and rendered by the
+program's own renderers from the same receipt.
+-}
+submitNote :: String
+submitNote =
+    intercalate
+        "\n"
+        [ "`submit` prints the receipt of the run on standard output. When standard output is a terminal and `--json` is not given it prints a summary, one fact per line: the outcome of the run and its reason when it has one, the hash of the bundle file it sent, and a line for each transaction of the bundle, in its order, with its identity, its outcome and, when confirmed, how (sent or found) and its point. For a run that sent the first transaction and found the second on the chain:"
+        , ""
+        , "```console"
+        , shown (renderSummary receiptExample)
+        , "```"
+        , ""
+        , "When standard output is not a terminal, in a pipe or a file, `submit` prints the JSON receipt, one line, which is what a script reads; the same run prints:"
+        , ""
+        , "```json"
+        , shown (renderReceipt receiptExample)
+        , "```"
+        , ""
+        , "`--json` prints the JSON receipt at a terminal too. `--receipt FILE` writes the JSON receipt to the file in every case, and the statuses are the same whatever is printed; when the copy was asked for and could not be completed (status 26 when everything was sent), `submit` prints the JSON receipt at a terminal too, so that nothing is lost. The summary does not carry what the builder claims each transaction does, nor the answer of the ledger to a refused transaction: the JSON receipt does."
+        ]
+  where
+    shown = T.unpack . T.stripEnd . TE.decodeUtf8
