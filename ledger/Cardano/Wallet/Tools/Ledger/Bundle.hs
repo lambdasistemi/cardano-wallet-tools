@@ -103,6 +103,7 @@ import Cardano.Wallet.Tools.Ledger.Envelope
 import Cardano.Wallet.Tools.Ledger.Resolution
     ( resolveBundle
     , resolvedOutputs
+    , resolvedSoFar
     )
 import Codec.Binary.Bech32 qualified as Bech32
 import Control.Monad (unless)
@@ -444,10 +445,11 @@ decodeBundle bytes = do
 that do not decode, identities that are not the body's hash, deadlines
 that are not the body's validity upper bound, identities recorded for
 two transactions, required key hashes no signer address covers, the
-resolution of a version 2 bundle, then every address of a transaction and
-every signer address that names the other kind of network than the
-declared magic (an address tells mainnet from a test network, never one
-test network from another); within a check, in bundle order. A transaction whose envelope does not
+resolution of a version 2 bundle, then every address of a transaction (a
+resolved input is judged even when another reference of the bundle fails
+to resolve) and every signer address that names the other kind of network
+than the declared magic (an address tells mainnet from a test network,
+never one test network from another); within a check, in bundle order. A transaction whose envelope does not
 decode is judged by no further check but the distinct identities.
 -}
 bundleRefusals :: Bundle -> [BundleRefusal]
@@ -462,6 +464,7 @@ bundleRefusals bundle =
         <> signerNetwork
   where
     resolution = resolveBundle bundle
+    resolved = resolvedSoFar bundle
     declared = bundleNetworkMagic bundle
     home = networkOfMagic declared
     transactions = toList (bundleTransactions bundle)
@@ -510,11 +513,7 @@ bundleRefusals bundle =
         | (tx, body) <- decoded
         , (place, text, found) <-
             addressesOf
-                ( either
-                    (const Map.empty)
-                    (`resolvedOutputs` bundleTxIdentity tx)
-                    resolution
-                )
+                (resolvedOutputs resolved (bundleTxIdentity tx))
                 body
         , found /= home
         ]

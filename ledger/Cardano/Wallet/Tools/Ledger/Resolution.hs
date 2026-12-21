@@ -23,6 +23,7 @@ module Cardano.Wallet.Tools.Ledger.Resolution
     , Resolution
     , EvidenceSource (..)
     , resolveBundle
+    , resolvedSoFar
     , resolutionRefusals
     , noResolution
 
@@ -343,6 +344,12 @@ checks and then of the bundle.
 -}
 resolutionRefusals :: Bundle -> [BundleRefusal]
 resolutionRefusals = fst . analyse
+
+{- | The references of a bundle that do resolve, whatever other references
+it has that do not: what a refused bundle can still be judged by.
+-}
+resolvedSoFar :: Bundle -> Resolution
+resolvedSoFar = snd . analyse
 
 {- | The resolution of a bundle, or all its refusals. A version 1 bundle
 resolves nothing and is never refused here.

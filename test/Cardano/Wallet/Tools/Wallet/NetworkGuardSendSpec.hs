@@ -13,9 +13,11 @@ a refusal of the send.
 module Cardano.Wallet.Tools.Wallet.NetworkGuardSendSpec (spec) where
 
 import Cardano.Ledger.Address (Addr (..), serialiseAddr)
+import Cardano.Ledger.Api.Tx (txIdTx)
 import Cardano.Ledger.Api.Tx.Out (TxOut, mkBasicTxOut)
-import Cardano.Ledger.BaseTypes (Network (..))
+import Cardano.Ledger.BaseTypes (Network (..), TxIx (..))
 import Cardano.Ledger.Conway (ConwayEra)
+import Cardano.Ledger.TxIn (TxIn (..))
 import Cardano.Wallet.Tools.Ledger.Bundle (Bundle (..), decodeBundle)
 import Data.ByteString qualified as BS
 import Data.List (isInfixOf)
@@ -72,6 +74,32 @@ lyingChain setupped =
   where
     served = producersOf' mainnetWalletOutput
 
+{- | As the lying chain, but the second output the provider lists is at an
+index its producer has no output at: the candidate has one input that
+resolves to an address of the other network and one that does not resolve.
+-}
+lyingAndBrokenChain :: FakeSetup -> FakeSetup
+lyingAndBrokenChain setupped =
+    setupped
+        { fsAddressOutputs =
+            [
+                ( serialiseAddr walletAddress
+                , [ (ref, walletOutput (maryValue ada []))
+                  | ((ref, _), ada) <-
+                        zip
+                            (map past (outputsOfBodies served))
+                            [100_000_000, 50_000_000]
+                  ]
+                )
+            ]
+        , fsTransactions = served
+        }
+  where
+    served = producersOf' mainnetWalletOutput
+    past (ref, out) = case ref of
+        TxIn txid (TxIx 0) | txid == txIdTx (served !! 1) -> (TxIn txid (TxIx 1), out)
+        _ -> (ref, out)
+
 -- | The wallet holds what the producers made, and the chain serves them.
 chainOf' :: [ConwayTx] -> FakeSetup -> FakeSetup
 chainOf' served setupped =
@@ -110,6 +138,17 @@ spec = describe "network guard" $ do
         it
             "is refused, with the status of a refused send, and writes no bundle, not version 1 either"
             $ withWorld defaultHoldings lyingChain
+            $ \world -> do
+                let file = worldDirectory world </> "send.bundle.json"
+                (code, out, err) <- runTree world (bundleArgs file)
+                code `shouldBe` ExitFailure 27
+                out `shouldBe` ""
+                err `shouldSatisfy` isInfixOf "transaction-network:"
+                err `shouldSatisfy` (not . isInfixOf "the bundle is version 1")
+                doesPathExist file `shouldReturn` False
+        it
+            "is refused for the input that resolves to the other network though another input does not resolve, and is not written as version 1"
+            $ withWorld defaultHoldings lyingAndBrokenChain
             $ \world -> do
                 let file = worldDirectory world </> "send.bundle.json"
                 (code, out, err) <- runTree world (bundleArgs file)

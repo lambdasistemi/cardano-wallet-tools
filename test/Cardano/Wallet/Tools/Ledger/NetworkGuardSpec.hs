@@ -155,6 +155,26 @@ spec = describe "network guard" $ do
                     other -> expectationFailure ("refusals: " <> show other)
                 linesOf (bundleOfTx mainnetMagic' tx) `shouldBe` []
 
+        forM_ magics $ \magic ->
+            it
+                ( "magic "
+                    <> show magic
+                    <> ": an input that resolves is judged though another reference of the bundle does not"
+                )
+                $ do
+                    let (bundle, target, resolving) = versionTwoPartlyBroken magic
+                        home = homeOf magic
+                        wanted =
+                            transactionLine
+                                magic
+                                target
+                                (refAddress (otherNetwork home))
+                                (refRole SpendingRef resolving)
+                                (otherNetwork home)
+                    linesOf bundle `shouldSatisfy` elem wanted
+                    linesOf bundle
+                        `shouldSatisfy` any ("output-index:" `isPrefixOf`)
+
     describe "signer address" $ do
         forM_ magics $ \magic ->
             it

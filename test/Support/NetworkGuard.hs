@@ -30,6 +30,7 @@ module Support.NetworkGuard
     , bundleOfTx
     , byronTransaction
     , versionTwo
+    , versionTwoPartlyBroken
     , withSigners
     , signerText
     , signerOf
@@ -369,6 +370,38 @@ versionTwo magic moved = (bundle, target, producer, refs)
                 Just [Producer (identityOf producer) (envelopeOf producer)]
             }
     envelopeOf = envelopeOfTx
+
+{- | A version 2 bundle whose target spends two outputs of one producer: the
+output 0, which is on the other network than the magic's, and an index the
+producer has no output at. Returns the bundle, the target and the reference
+that resolves.
+-}
+versionTwoPartlyBroken :: Word32 -> (Bundle, ConwayTx, TxIn)
+versionTwoPartlyBroken magic = (bundle, target, resolving)
+  where
+    home = homeOf magic
+    producer =
+        txOf
+            ( base [funding 2]
+                & outputsTxBodyL .~ StrictSeq.singleton (outputAt (otherNetwork home))
+            )
+    resolving = TxIn (txIdTx producer) (TxIx 0)
+    outOfRange = TxIn (txIdTx producer) (TxIx 7)
+    target =
+        txOf
+            ( base [resolving, outOfRange]
+                & outputsTxBodyL .~ StrictSeq.singleton (outputAt home)
+            )
+    bundle =
+        Bundle
+            { bundleCommand = "network guard"
+            , bundleNetworkMagic = magic
+            , bundleStateToken = Nothing
+            , bundleSigners = signerText home :| []
+            , bundleTransactions = bundleTxOf target [] :| []
+            , bundleProducers =
+                Just [Producer (identityOf producer) (envelopeOfTx producer)]
+            }
 
 -- | A bundle's signers replaced.
 withSigners :: NonEmpty Text -> Bundle -> Bundle
