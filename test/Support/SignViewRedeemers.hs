@@ -52,9 +52,10 @@ module Support.SignViewRedeemers
 
 import Cardano.Crypto.Hash (hashFromBytes, hashToBytes)
 import Cardano.Ledger.Address (AccountAddress (..), AccountId (..))
-import Cardano.Ledger.Api.Tx (bodyTxL, witsTxL)
+import Cardano.Ledger.Api.Tx (bodyTxL, txIdTx, witsTxL)
 import Cardano.Ledger.Api.Tx.Body
-    ( mintTxBodyL
+    ( inputsTxBodyL
+    , mintTxBodyL
     , proposalProceduresTxBodyL
     , votingProceduresTxBodyL
     )
@@ -94,7 +95,7 @@ import Cardano.Ledger.Mary.Value
     )
 import Cardano.Ledger.Plutus.Data (getPlutusData)
 import Cardano.Ledger.Plutus.ExUnits (ExUnits (..))
-import Cardano.Ledger.TxIn (TxId (..))
+import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Cardano.Tx.RuleSet (RuleSetPackage)
 import Data.Aeson
     ( Value (..)
@@ -114,6 +115,7 @@ import Data.List (intercalate, sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.OSet.Strict qualified as OSet
+import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Word (Word64, Word8)
@@ -412,9 +414,30 @@ advanceBlock :: ConwayTx -> IO [String]
 advanceBlock tx = do
     producerTx <- recorded "producers/register-output.hex"
     package <- loaded keriPackage
-    case blocksOf (bundleView (Just package) (v2Bundle [tx] [producerTx])) of
+    case blocksOf
+        ( bundleView
+            (Just package)
+            (v2Bundle [resolvable producerTx tx] [producerTx])
+        ) of
         block : _ -> pure block
         [] -> fail "no transaction in the view"
+
+{- | The advance as a bundle can resolve it. The recorded transaction also
+spends an output of a wallet that no producer holds, which a bundle
+refuses; that input is dropped, and the redeemer, which points at the
+output of the register, follows it to its new place.
+-}
+resolvable :: ConwayTx -> ConwayTx -> ConwayTx
+resolvable producerTx tx =
+    tx
+        & bodyTxL . inputsTxBodyL .~ kept
+        & withRedeemers [(Spend 0, datum, execution)]
+  where
+    kept =
+        Set.filter
+            (\(TxIn txid _) -> txid == txIdTx producerTx)
+            (tx ^. bodyTxL . inputsTxBodyL)
+    (_, datum, execution) = advanceRedeemer tx
 
 {- | The one spend redeemer a recorded advance carries: the index of its
 input, its data and its execution units.
