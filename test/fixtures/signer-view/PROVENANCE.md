@@ -101,16 +101,16 @@ refuter and the treasury donation). It is not a recorded bundle, because
 cardano-keri builds that transaction on a development network when its spec
 runs and records none. The donations, 13.2 and 23.2 ada, are the issue's.
 
-## The pin moved to v0.6.3.0 (`LedgerPinSpec`)
+## The pin moved to v0.6.4.0 (`LedgerPinSpec`)
 
-`cabal.project` pins the library at the commit of its tag `v0.6.3.0`:
-`ef05ab1f0f034c658bf5ef206c2e38d0f9e2e463`, from
-`git rev-parse 'v0.6.3.0^{commit}'` in the library's repository, and
-`git ls-remote` of its origin names the same commit for `v0.6.3.0^{}`. The
-`--sha256` is `069wh16ly0qpbwcsl14ya4ibbwmdr88ni08vpva25k57pbghgbv3`, from
+`cabal.project` pins the library at the commit of its tag `v0.6.4.0`:
+`79becfa5c3385863cc00aed7239a7ec1b0df3d77`, from
+`git rev-parse 'v0.6.4.0^{commit}'` in the library's repository, and
+`git ls-remote` of its origin names the same commit for `v0.6.4.0^{}`. The
+`--sha256` is `1z3nqsh6sim6155zi0825rwcipz6fvhw4hr824l69pj3n5rn2vya`, from
 `nix-prefetch-git` for that commit; the same command gives
-`0xj406yvp91mm69hhwqmx6xzhpnmixsdj9pd94kqqj57s3llxld1` for the commit of
-`v0.6.2.0`, the value the file held before, so the method is the one the file
+`069wh16ly0qpbwcsl14ya4ibbwmdr88ni08vpva25k57pbghgbv3` for the commit of
+`v0.6.3.0`, the value the file held before, so the method is the one the file
 uses. The text of the project file is a lead; the proof that the library moved
 is the rule of `packages/register-advance` firing on its violating examples,
 which needs the redeemer link `cardano:redeemerFor` that v0.6.2.0 lacks.
