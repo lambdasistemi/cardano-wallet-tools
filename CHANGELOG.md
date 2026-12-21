@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.11.0...v0.12.0) (2026-12-21)
+
+
+### Features
+
+* **submit:** submit prints a summary at a terminal ([2c26e17](https://github.com/lambdasistemi/cardano-wallet-tools/commit/2c26e174bfeb144224f42be954a7b5daacfa3c77))
+
 ## [0.11.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.10.0...v0.11.0) (2026-12-21)
 
 
