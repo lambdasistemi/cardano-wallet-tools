@@ -269,6 +269,32 @@ spec = describe "network guard" $ do
                                 <> show declared
                             )
         it
+            "takes the magic and the signer's own overlay together: the overlay is joined and the magic is judged"
+            $ withBundleDir (fst (versionOne 42 []))
+            $ \dir -> do
+                let together magic =
+                        cwtOn
+                            dir
+                            [ "bundle"
+                            , "check"
+                            , "test/fixtures/bundle/example-bundle.json"
+                            , "--rules"
+                            , "test/fixtures/rules/packages/payment-minimum"
+                            , "--local-overlay"
+                            , "test/fixtures/rules/cardano-keri/other-steps/examples/payer.local-overlay.ttl"
+                            , "--network-magic"
+                            , magic
+                            ]
+                declared <- together "1"
+                runExit declared `shouldBe` ExitSuccess
+                runErr declared `shouldSatisfy` isInfixOf "local overlay: "
+                other <- together "2"
+                runExit other `shouldBe` ExitFailure 22
+                runErr other `shouldSatisfy` isInfixOf "local overlay: "
+                runErr other
+                    `shouldSatisfy` isInfixOf
+                        "the network magic is 2 and the bundle is built for network magic 1"
+        it
             "still reports the checks of the bundle when the magic also differs"
             $ do
                 let (bundle, tx) = versionOne 42 [OutputAt 1]
