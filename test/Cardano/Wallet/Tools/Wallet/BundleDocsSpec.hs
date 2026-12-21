@@ -12,10 +12,20 @@ not prove.
 module Cardano.Wallet.Tools.Wallet.BundleDocsSpec (spec) where
 
 import Control.Monad (forM_)
-import Data.List (isInfixOf)
+import Data.ByteString qualified as BS
+import Data.List (isInfixOf, isPrefixOf)
 import Data.Text qualified as T
-import Support.LocalOverlay (addOnlyRefusal, localMark, payerRefusal)
+import Support.LocalOverlay
+    ( addOnlyRefusal
+    , applicationPackage
+    , localMark
+    , overlayFor
+    , payerRefusal
+    , writeLocal
+    )
 import Support.Resolution (checkName, producerChecks)
+import Support.RuleRuns (viaCwtEnv, withStage)
+import Support.Rules (atScript, noDatum)
 import Support.SignView (sectionOf)
 import Support.SignViewRedeemers
     ( advanceBlock
@@ -24,6 +34,7 @@ import Support.SignViewRedeemers
     )
 import Support.Wallet (Run (..), viaCwt)
 import System.Exit (ExitCode (..))
+import System.FilePath ((</>))
 import Test.Hspec
 
 spec :: Spec
@@ -213,6 +224,41 @@ spec = do
                 it
                     ("the Local overlay section of docs/bundle.md says " <> show needle)
                     $ section `shouldSatisfy` isInfixOf needle
+        it
+            "the Local overlay section gives the refusal of a malformed overlay in the form the program prints, not the form of a redefinition"
+            $ withStage [atScript 1 noDatum]
+            $ \dir -> do
+                rules <- applicationPackage dir
+                local <-
+                    writeLocal dir "local.ttl" $
+                        overlayFor "mine" "PaymentKey" (BS.pack [1, 2, 3])
+                run <-
+                    viaCwtEnv
+                        []
+                        [ "bundle"
+                        , "check"
+                        , dir </> "bundle.json"
+                        , "--rules"
+                        , rules
+                        , "--local-overlay"
+                        , local
+                        ]
+                let printed =
+                        [ T.pack l
+                        | l <- lines (runErr run)
+                        , "local overlay refused: " `isPrefixOf` l
+                        ]
+                    -- the form: the file, the leaf type and the bytes vary
+                    form =
+                        T.replace (T.pack local) "<file>"
+                            . T.replace "PaymentKey" "<leaf type>"
+                            . T.replace "010203" "<hex>"
+                length printed `shouldBe` 1
+                map form printed
+                    `shouldBe` [ "local overlay refused: <file>: the <leaf type> bytes \"<hex>\" are not the lowercase hex of that identifier"
+                               ]
+                forM_ (map form printed) $ \line ->
+                    T.pack section `shouldSatisfy` T.isInfixOf line
         forM_
             [ "--local-overlay FILE"
             , "`CWT_LOCAL_OVERLAY`"

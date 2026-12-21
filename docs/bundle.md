@@ -731,11 +731,22 @@ local overlay refused: <file>: the payment key <hex> (<labels>) is not the key h
 Nothing is signed after either refusal. Both end with the status of `sign`
 refusing, 25.
 
-`bundle check` refuses an overlay that redefines a term of the package, or
-that is malformed, before the bundle is read, with the same refusal as `sign`
-in the first of the two forms above, and ends with the
-status of `bundle check` refusing, 22. Its failures are printed without the
-program name that `sign` puts before its own refusals.
+`bundle check` refuses an overlay that redefines a term of the package before
+the bundle is read, with the same refusal as `sign` in the first of the two
+forms above, and ends with the status of `bundle check` refusing, 22. Its
+failures are printed without the program name that `sign` puts before its own
+refusals.
+
+An identifier of the overlay that is not well formed, such as a payment key
+whose bytes are not 56 lowercase hex digits, is refused by both commands, before
+the bundle is read and after the statements about the package are looked at,
+in a form of its own:
+
+```text
+local overlay refused: <file>: the <leaf type> bytes "<hex>" are not the lowercase hex of that identifier
+```
+
+For `bundle check` the status is 22, as for a redefinition.
 
 ## The common profile
 
