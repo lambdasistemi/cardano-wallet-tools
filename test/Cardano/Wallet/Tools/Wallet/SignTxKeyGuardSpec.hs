@@ -586,6 +586,27 @@ spec = describe "sign-tx key guard" $ do
                                 ["--expected-key-hash", hashHex other]
                                 tx
                         runExit flagged `shouldBe` ExitFailure 21
+                        -- the variable names the key's own hash and the flag another's:
+                        -- the flag decides, whatever the variable says
+                        opposed <-
+                            signVia
+                                Cwt
+                                [(name, hashHex mine)]
+                                held
+                                ["--expected-key-hash", hashHex other]
+                                tx
+                        runExit opposed `shouldBe` ExitFailure 21
+                        runOut opposed `shouldBe` ""
+                        -- and the other way round: the flag names the key's hash,
+                        -- the variable another's, and the key signs
+                        agreed <-
+                            signVia
+                                Cwt
+                                [(name, hashHex other)]
+                                held
+                                ["--expected-key-hash", hashHex mine]
+                                tx
+                        assertSignedBy mine tx agreed
         forEachSource $ \source ->
             forM_ configurations $ \(what, contents) ->
                 it ("a configuration file with " <> what <> " changes nothing") $
