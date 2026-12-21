@@ -1,0 +1,25 @@
+# Every output of a transaction is at the payer, joined to the overlay by the
+# equal cardano:bech32: the address node of the output and the entity of the
+# overlay are two nodes that carry the same text.
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#> .
+@prefix : <urn:signer:rule#> .
+
+:PayerByAddress a sh:NodeShape ;
+  sh:targetClass cardano:Transaction ;
+  sh:sparql [
+    a sh:SPARQLConstraint ;
+    sh:message "an output is paid to an address that is not the payer's" ;
+    sh:severity sh:Violation ;
+    sh:select """
+      PREFIX cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#>
+      SELECT $this ?value WHERE {
+        $this cardano:hasOutput ?value .
+        ?value cardano:atAddress ?address .
+        ?address cardano:bech32 ?text .
+        FILTER NOT EXISTS {
+          ?payer a cardano:Entity ; cardano:bech32 ?text .
+        }
+      }
+    """
+  ] .
