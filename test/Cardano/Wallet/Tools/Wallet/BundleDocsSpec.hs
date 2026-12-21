@@ -186,3 +186,34 @@ spec = do
                         ""
                 runExit run `shouldBe` ExitSuccess
                 documented `shouldBe` runOut run
+
+    describe "the documentation lists the overlay of bundle check" $ do
+        page <- runIO (readFile "docs/bundle.md")
+        wallet <- runIO (readFile "docs/wallet.md")
+        let section = T.unpack (snd (T.breakOn "\n## Local overlay" (T.pack page)))
+            checkPage =
+                T.unpack
+                    . fst
+                    . T.breakOn "\n## `cwt create`"
+                    . snd
+                    $ T.breakOn "\n## `cwt bundle check`" (T.pack wallet)
+        forM_
+            [ "`bundle check`"
+            , "local overlay: <path> sha256:<64 hex digits>"
+            , "local overlay: the payment key <hex> (<labels>) is checked when signing"
+            , "are shown and are checked when signing"
+            , "status of `bundle check` refusing, 22"
+            ]
+            $ \needle ->
+                it
+                    ("the Local overlay section of docs/bundle.md says " <> show needle)
+                    $ section `shouldSatisfy` isInfixOf needle
+        forM_
+            [ "--local-overlay FILE"
+            , "`CWT_LOCAL_OVERLAY`"
+            , "are shown and are checked when signing"
+            ]
+            $ \needle ->
+                it
+                    ("the section of bundle check in docs/wallet.md says " <> show needle)
+                    $ checkPage `shouldSatisfy` isInfixOf needle
