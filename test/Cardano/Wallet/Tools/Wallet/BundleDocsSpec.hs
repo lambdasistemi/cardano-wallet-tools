@@ -190,7 +190,12 @@ spec = do
     describe "the documentation lists the overlay of bundle check" $ do
         page <- runIO (readFile "docs/bundle.md")
         wallet <- runIO (readFile "docs/wallet.md")
-        let section = T.unpack (snd (T.breakOn "\n## Local overlay" (T.pack page)))
+        let afterHeading =
+                T.drop (T.length "\n## Local overlay")
+                    . snd
+                    $ T.breakOn "\n## Local overlay" (T.pack page)
+            -- the section ends at the next heading of its level
+            section = T.unpack (fst (T.breakOn "\n## " afterHeading))
             checkPage =
                 T.unpack
                     . fst

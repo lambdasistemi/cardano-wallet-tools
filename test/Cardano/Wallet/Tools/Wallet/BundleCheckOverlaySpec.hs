@@ -209,6 +209,32 @@ overlayJoined =
                     runOut run `shouldBe` ""
                     errLines run `shouldSatisfy` (\ls -> all (`elem` ls) signLines)
                     runErr run `shouldNotSatisfy` isInfixOf "cannot read"
+            it
+                "an overlay file that is not there, with no rule set package, gives the same usage error and not a read refusal"
+                $ withStage [paysPayer]
+                $ \dir -> do
+                    let missing = dir </> "missing.ttl"
+                    secret <- passphraseFile dir secretText
+                    signRun <-
+                        cwtWith
+                            []
+                            secret
+                            ( ["sign", dir </> "bundle.json"]
+                                <> vaultArgs dir
+                                <> localArg missing
+                            )
+                    runExit signRun `shouldBe` ExitFailure 1
+                    let signLines =
+                            filter (isInfixOf "no rule set package") (errLines signRun)
+                    length signLines `shouldBe` 1
+                    run <-
+                        viaCwtEnv
+                            []
+                            (["bundle", "check", dir </> "bundle.json"] <> localArg missing)
+                    runExit run `shouldBe` ExitFailure 1
+                    runOut run `shouldBe` ""
+                    errLines run `shouldSatisfy` (\ls -> all (`elem` ls) signLines)
+                    runErr run `shouldNotSatisfy` isInfixOf "cannot read"
 
 -- * overlay-line
 
@@ -247,7 +273,8 @@ overlayLine =
                     rules <- applicationPackage dir
                     local <- writeLocal dir "local.ttl" honest
                     with <- checkWith dir rules (localArg local)
-                    length (filter (isInfixOf local) (errLines with))
+                    expected <- overlayLineOf local
+                    length (filter (== expected) (errLines with))
                         `shouldBe` 1
                     without <- checkWith dir rules []
                     runErr without `shouldNotSatisfy` isInfixOf "local overlay"
@@ -359,13 +386,17 @@ declaredKeysShown =
                             filter
                                 ("local overlay: the payment key" `isPrefixOf`)
                                 (errLines run)
-                    length shownKeys `shouldBe` 2
+                    -- each key has its own line, once, and no other line is a key line
                     shownKeys
-                        `shouldSatisfy` elem
-                            ( "local overlay: the payment key "
-                                <> hexOf second
-                                <> " (second.payer) is checked when signing"
-                            )
+                        `shouldMatchList` [ "local overlay: the payment key "
+                                                <> hexOf (keyHashBytes fixedKey)
+                                                <> " ("
+                                                <> T.unpack (addressText (addressOf fixedKey))
+                                                <> ", signer.payer) is checked when signing"
+                                          , "local overlay: the payment key "
+                                                <> hexOf second
+                                                <> " (second.payer) is checked when signing"
+                                          ]
                     signRun <- signedWith dir rules (localArg local)
                     runExit signRun `shouldBe` ExitFailure 25
                     runErr signRun `shouldSatisfy` isInfixOf payerRefusal
@@ -467,18 +498,6 @@ goldenCases = do
     text <- readFile "test/fixtures/bundle-check/cases"
     pure [(name, args) | line <- lines text, name : args <- [words line]]
 
--- | A run in the form of a committed golden.
-goldenOf :: Run -> String
-goldenOf run =
-    unlines $
-        map ("out: " <>) (lines (runOut run))
-            <> map ("err: " <>) (lines (runErr run))
-            <> ["exit=" <> show code]
-  where
-    code = case runExit run of
-        ExitSuccess -> 0 :: Int
-        ExitFailure n -> n
-
 restUnchanged :: Spec
 restUnchanged =
     describe
@@ -494,10 +513,14 @@ restUnchanged =
                         <> name
                     )
                     $ do
-                        expected <-
-                            readFile ("test/fixtures/bundle-check/" <> name <> ".golden")
+                        let path ext = "test/fixtures/bundle-check/" <> name <> ext
+                        out <- readFile (path ".out")
+                        err <- readFile (path ".err")
+                        status <- readFile (path ".status")
                         run <- viaCwt args ""
-                        goldenOf run `shouldBe` expected
+                        -- the bytes, the final newline of each stream included
+                        (runOut run, runErr run, runExit run)
+                            `shouldBe` (out, err, statusOf status)
             it
                 "the rule set line is the package's own with and without the option"
                 $ withStage [paysPayer]
@@ -531,3 +554,9 @@ refused run =
 
 orFail :: Bool -> String -> Expectation
 orFail ok message = if ok then pure () else expectationFailure message
+
+-- | The exit status a committed @.status@ file records.
+statusOf :: String -> ExitCode
+statusOf text = case read text :: Int of
+    0 -> ExitSuccess
+    n -> ExitFailure n
