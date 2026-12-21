@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.1](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.9.0...v0.9.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* a page lists the settings declared above its command and keeps the exit statuses ([eee8a8b](https://github.com/lambdasistemi/cardano-wallet-tools/commit/eee8a8be9dc028cf05bad1d0b56c8c81e90b1454))
+* the help of every command fits one screen ([819fcd7](https://github.com/lambdasistemi/cardano-wallet-tools/commit/819fcd72813846053fde6f3820ee538f23cdd402))
+* the help of every command fits one screen ([3c5d4a2](https://github.com/lambdasistemi/cardano-wallet-tools/commit/3c5d4a2ebb5fff825d93ba3d0c08d959b7376210))
+
 ## [0.9.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.8.0...v0.9.0) (2026-12-21)
 
 
