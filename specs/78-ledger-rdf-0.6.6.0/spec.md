@@ -28,6 +28,12 @@ v0.6.6.0, which carries both, plus the deposit rows of the asset-flow view (#134
   cwt builds, so the reason for the move is exercised in cwt.
 - **docs** — the docs that name the ledger-rdf version name v0.6.6.0.
 
+## Decisions
+
+- **Pin:** cardano-ledger-rdf v0.6.6.0 at 85015fccf0ebd20bbc3c9a528dd904a874ebb79f, from `cabal.project` (there is no separate flake input).
+- **Changed goldens:** three signer-view goldens gain the deposit and refund rows of the asset-flow view (cardano-ledger-rdf #134). These are `redeemers-no-rules`, `redeemers-none-under-rules` and `scripts-view`. Each is named in the fixture provenance as the earlier output plus those rows. No cwt code changed.
+- **Overlay literal:** `cardano:bech32` on a package overlay entity reaches the rules that `bundle check` runs (cardano-ledger-rdf #127).
+
 ## Out of scope
 
 New cwt features using the deposit rows.

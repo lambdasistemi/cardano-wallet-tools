@@ -1,6 +1,6 @@
 # Tasks — 78
 
-- [ ] pin-is-v0.6.6.0
-- [ ] behaviour-follows-the-pin
-- [ ] overlay-literal-reaches-cwt
-- [ ] docs
+- [x] pin-is-v0.6.6.0
+- [x] behaviour-follows-the-pin
+- [x] overlay-literal-reaches-cwt
+- [x] docs
