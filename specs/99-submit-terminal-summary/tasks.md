@@ -1,7 +1,7 @@
 # Tasks — 99
 
-- [ ] summary-at-a-terminal
-- [ ] json-unchanged
-- [ ] json-option
-- [ ] terminal-detected-honestly
-- [ ] docs
+- [x] summary-at-a-terminal
+- [x] json-unchanged
+- [x] json-option
+- [x] terminal-detected-honestly
+- [x] docs
