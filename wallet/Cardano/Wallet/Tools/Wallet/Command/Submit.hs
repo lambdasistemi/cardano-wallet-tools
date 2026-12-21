@@ -29,7 +29,9 @@ of its promise:
 
 The command keeps no state: a run after a crash finds what landed and
 sends only the rest. Whatever the outcome, the receipt is printed on
-standard output when the bundle could be read.
+standard output when the bundle could be read: a summary of it when
+standard output is a terminal and @--json@ is not given, the JSON receipt
+otherwise. The file of @--receipt@ always holds the JSON.
 -}
 module Cardano.Wallet.Tools.Wallet.Command.Submit
     ( SubmitOptions (..)
@@ -88,6 +90,7 @@ import Cardano.Wallet.Tools.Wallet.Receipt
     , Receipt (..)
     , renderReceipt
     )
+import Cardano.Wallet.Tools.Wallet.ReceiptSummary (renderSummary)
 import Cardano.Wallet.Tools.Wallet.Settings
     ( bundleFile
     , confirmTimeoutSetting
@@ -244,7 +247,7 @@ command calls with what it detected.
 -}
 runSubmitOn
     :: Bool -> String -> ChainBackend -> SubmitOptions -> IO ExitCode
-runSubmitOn _terminal label backend options =
+runSubmitOn terminal label backend options =
     receiptPathFree (submitReceiptPath options) >>= \case
         Left message -> refusedPlainly message
         Right () ->
@@ -280,9 +283,16 @@ runSubmitOn _terminal label backend options =
                                                             ( refusalReceipt bundle bytes message
                                                             , ExitFailure 10
                                                             )
-                                let rendered = renderReceipt receipt
-                                BS.putStr rendered
-                                copied <- maybe (pure True) (writeReceipt rendered) file
+                                let json = renderReceipt receipt
+                                copied <- maybe (pure True) (writeReceipt json) file
+                                -- the summary is for a person who needs nothing else
+                                -- from standard output: a copy that was asked for and
+                                -- not completed leaves the whole JSON receipt there
+                                BS.putStr
+                                    ( if terminal && copied
+                                        then renderSummary receipt
+                                        else json
+                                    )
                                 mapM_ (say . T.unpack) (receiptReason receipt)
                                 pure
                                     ( if copied || code /= ExitSuccess
