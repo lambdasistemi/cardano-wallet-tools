@@ -352,6 +352,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.SubmitBoundarySpec
     Cardano.Wallet.Tools.Wallet.SubmitBytesSpec
     Cardano.Wallet.Tools.Wallet.SubmitChecksSpec
+    Cardano.Wallet.Tools.Wallet.SubmitFolderSpec
     Cardano.Wallet.Tools.Wallet.SubmitNetworkSpec
     Cardano.Wallet.Tools.Wallet.SubmitReceiptSpec
     Cardano.Wallet.Tools.Wallet.SubmitRecoverySpec
