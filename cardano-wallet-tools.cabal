@@ -265,6 +265,7 @@ test-suite spec
     Cardano.Wallet.Tools.Ledger.BundleV2Spec
     Cardano.Wallet.Tools.Ledger.Cli.BundleSpec
     Cardano.Wallet.Tools.Ledger.EnvelopeSpec
+    Cardano.Wallet.Tools.Ledger.NetworkGuardSpec
     Cardano.Wallet.Tools.Ledger.PaymentSpec
     Cardano.Wallet.Tools.Ledger.SignViewDatumSpec
     Cardano.Wallet.Tools.Ledger.SignViewDonationSpec
@@ -299,6 +300,9 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.LocalOverlaySpec
     Cardano.Wallet.Tools.Wallet.MountSpec
     Cardano.Wallet.Tools.Wallet.NamesSpec
+    Cardano.Wallet.Tools.Wallet.NetworkGuardCommandsSpec
+    Cardano.Wallet.Tools.Wallet.NetworkGuardSendSpec
+    Cardano.Wallet.Tools.Wallet.NetworkGuardSubmitSpec
     Cardano.Wallet.Tools.Wallet.NetworkSettingSpec
     Cardano.Wallet.Tools.Wallet.OverlayLiteralSpec
     Cardano.Wallet.Tools.Wallet.ResolutionSpec
@@ -330,6 +334,7 @@ test-suite spec
     Support.LedgerScenario
     Support.LocalOverlay
     Support.Loopback
+    Support.NetworkGuard
     Support.Offline
     Support.Payment
     Support.Resolution

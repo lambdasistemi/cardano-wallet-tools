@@ -46,7 +46,6 @@ import Cardano.Ledger.Binary (serialize')
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Core (TopTx, Tx, eraProtVerHigh)
 import Cardano.Ledger.TxIn (TxIn)
-import Cardano.Wallet.Tools.Ledger.Address (networkOfMagic)
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , BundleTransaction (..)
@@ -54,7 +53,6 @@ import Cardano.Wallet.Tools.Ledger.Bundle
     , bundleRefusals
     , decodeBundle
     , renderBundleRefusal
-    , signersOnOtherNetwork
     )
 import Cardano.Wallet.Tools.Ledger.Envelope
     ( decodeTransactionEnvelope
@@ -424,17 +422,6 @@ submitChecked explain backend terms bundle bytes witnesses = do
                     (matchWitnesses bundle witnesses)
                 )
         agreeOnNetwork provider bundle magic
-        case signersOnOtherNetwork (networkOfMagic magic) bundle of
-            [] -> pure ()
-            others ->
-                throwE
-                    ( refused
-                        ( "a signer address is of another network than network "
-                            <> show magic
-                            <> ": "
-                            <> intercalate ", " (map T.unpack others)
-                        )
-                    )
         bodies <-
             except . forM transactions $ \t ->
                 first

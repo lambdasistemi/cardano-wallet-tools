@@ -23,6 +23,7 @@ import Cardano.Wallet.Tools.Ledger.Bundle
     , BundleTransaction (..)
     , bundleRefusals
     , decodeBundle
+    , networkMagicMismatch
     , renderBundleRefusal
     )
 import Cardano.Wallet.Tools.Ledger.Envelope
@@ -152,10 +153,7 @@ runSign label variables options = runExceptT $ do
     let magic = bundleNetworkMagic bundle
     forM_ (signNetworkMagic options) $ \given ->
         when (given /= magic) . throwE $
-            "the network magic is "
-                <> T.pack (show given)
-                <> " and the bundle is built for network magic "
-                <> T.pack (show magic)
+            T.pack (networkMagicMismatch given magic)
                 <> foldMap (const "; rules not evaluated") rules
     reports <- case rules of
         Nothing -> pure []

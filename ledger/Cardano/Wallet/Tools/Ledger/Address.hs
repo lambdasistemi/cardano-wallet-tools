@@ -14,6 +14,7 @@ module Cardano.Wallet.Tools.Ledger.Address
     , enterpriseAddr
     , keyHashOfVerificationKey
     , addressText
+    , accountText
     , mainnetMagic
     , networkOfMagic
     ) where
@@ -23,7 +24,12 @@ import Cardano.Crypto.DSIGN
     , rawDeserialiseVerKeyDSIGN
     )
 import Cardano.Crypto.Hash (hashToBytes)
-import Cardano.Ledger.Address (Addr (..), serialiseAddr)
+import Cardano.Ledger.Address
+    ( AccountAddress (..)
+    , Addr (..)
+    , serialiseAccountAddress
+    , serialiseAddr
+    )
 import Cardano.Ledger.BaseTypes (Network (..))
 import Cardano.Ledger.Credential
     ( Credential (..)
@@ -75,11 +81,20 @@ addressText address = case address of
     Addr network _ _ ->
         bech32
             (case network of Mainnet -> "addr"; Testnet -> "addr_test")
-    AddrBootstrap _ -> bech32 "addr"
-  where
-    bech32 prefix = case Bech32.humanReadablePartFromText prefix of
-        Right hrp ->
-            Bech32.encodeLenient
-                hrp
-                (Bech32.dataPartFromBytes (serialiseAddr address))
-        Left _ -> error "Ledger.Address: the prefix is not a bech32 prefix"
+            (serialiseAddr address)
+    AddrBootstrap _ -> bech32 "addr" (serialiseAddr address)
+
+{- | A reward account as bech32 text with the prefix of its network:
+@stake@ on mainnet, @stake_test@ on a test network.
+-}
+accountText :: AccountAddress -> Text
+accountText account@(AccountAddress network _) =
+    bech32
+        (case network of Mainnet -> "stake"; Testnet -> "stake_test")
+        (serialiseAccountAddress account)
+
+bech32 :: Text -> ByteString -> Text
+bech32 prefix bytes = case Bech32.humanReadablePartFromText prefix of
+    Right hrp ->
+        Bech32.encodeLenient hrp (Bech32.dataPartFromBytes bytes)
+    Left _ -> error "Ledger.Address: the prefix is not a bech32 prefix"

@@ -15,9 +15,11 @@ module Cardano.Wallet.Tools.Ledger.Bundle.Types
     , BundleTransaction (..)
     , Producer (..)
     , Position (..)
+    , AddressPlace (..)
     , BundleRefusal (..)
     ) where
 
+import Cardano.Ledger.BaseTypes (Network)
 import Cardano.Ledger.TxIn (TxIn)
 import Cardano.Wallet.Tools.Ledger.Envelope (TextEnvelope)
 import Data.ByteString (ByteString)
@@ -83,6 +85,19 @@ collateral input or as a reference input.
 data Position = Spending | Collateral | Reference
     deriving stock (Eq, Ord, Show, Enum, Bounded)
 
+{- | Where in a transaction an address sits: an output by its index, the
+collateral return, the reward account of a withdrawal, a resolved input of
+a version 2 bundle by its position and reference, or the body's own
+network field.
+-}
+data AddressPlace
+    = OutputPlace Int
+    | CollateralReturnPlace
+    | WithdrawalPlace
+    | ResolvedInputPlace Position TxIn
+    | NetworkFieldPlace
+    deriving stock (Eq, Show)
+
 -- | Why a bundle was refused. None names a key or a passphrase.
 data BundleRefusal
     = -- | the bundle's version, which this codec does not read
@@ -136,4 +151,13 @@ data BundleRefusal
     | -- | a producer no reference resolves against, carrying its
       -- identity
       BundleExtraneousProducer ByteString
+    | -- | an address of a transaction on the other kind of network than the
+      -- declared magic names, carrying the magic, the recorded identity,
+      -- where the address sits, the address as text (or the value of the
+      -- body's network field) and the network the address names
+      BundleTransactionNetwork Word32 ByteString AddressPlace Text Network
+    | -- | a signer address on the other kind of network than the declared
+      -- magic names, carrying the magic, the address as the bundle writes it
+      -- and the network the address names
+      BundleSignerNetwork Word32 Text Network
     deriving stock (Eq, Show)
