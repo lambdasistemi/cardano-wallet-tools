@@ -147,3 +147,14 @@ of integer, integer and bytes, with a blueprint written for each of the six
 purposes at run time (`redeemer-<purpose>.cip57.json` in a temporary directory,
 titles `<purpose>_payee`, `<purpose>_bond`, `<purpose>_memo`), so a redeemer
 decoded by the blueprint of another purpose shows other names.
+
+## The pin moved to v0.6.6.0 (`LedgerPinSpec`)
+
+`cabal.project` pins the library at the commit of its tag `v0.6.6.0`:
+`85015fccf0ebd20bbc3c9a528dd904a874ebb79f`, from
+`git ls-remote` of its origin, which names the same commit for `v0.6.6.0^{}`.
+The `--sha256` is `0fcl75bphcj36l19n5vrg125jwjfxzn4s8y1kd1cmakp96dcgsr5`, from
+`nix-prefetch-git` for that commit; the same command gives
+`1z3nqsh6sim6155zi0825rwcipz6fvhw4hr824l69pj3n5rn2vya` for the commit of
+`v0.6.4.0`, the value the file held before, so the method is the one the file
+uses.
