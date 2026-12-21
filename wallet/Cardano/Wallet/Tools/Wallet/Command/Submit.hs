@@ -9,9 +9,11 @@ License     : Apache-2.0
 The command the person who holds the witnesses runs. Its order is part
 of its promise:
 
-1. read the bundle and check it, read every witness path (a directory
-   stands for its @.witness@ files) and pair each witness with the body
-   its signature verifies against. None of this reads the chain.
+1. read the bundle and check it, read the witnesses (the paths of
+   @--witnesses@, a directory standing for its @.witness@ files, or else the
+   file @sign@ writes for each transaction beside the bundle), say on
+   standard error which files were used, and pair each witness with the
+   body its signature verifies against. None of this reads the chain.
 2. weigh the network: the one the bundle is for, the one the settings
    select and the one the provider reports must be one.
 3. read the chain once: where each transaction sits, the tip, and the
@@ -56,14 +58,13 @@ import Cardano.Wallet.Tools.Ledger.Bundle
     )
 import Cardano.Wallet.Tools.Ledger.Envelope
     ( decodeTransactionEnvelope
-    , decodeWitnessEnvelope
     , hexText
-    , renderEnvelopeRefusal
     )
 import Cardano.Wallet.Tools.Ledger.Submit
     ( ChainPoint (..)
     , InclusionStatus (..)
     , PlanStep (..)
+    , SubmitRefusal
     , bundleResolution
     , decodeOutput
     , matchWitnesses
@@ -93,6 +94,12 @@ import Cardano.Wallet.Tools.Wallet.Settings
     , receiptFile
     , witnessPaths
     )
+import Cardano.Wallet.Tools.Wallet.SubmitWitnesses
+    ( explainRefusal
+    , filesUsed
+    , placeOf
+    , readWitnessFiles
+    )
 import Control.Concurrent (threadDelay)
 import Control.Exception
     ( IOException
@@ -110,7 +117,7 @@ import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Foldable (toList)
-import Data.List (intercalate, isSuffixOf, sort)
+import Data.List (intercalate)
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
@@ -129,13 +136,8 @@ import Lockness.Submit
     , Submitter (..)
     )
 import OptEnvConf (Parser)
-import System.Directory
-    ( doesDirectoryExist
-    , doesPathExist
-    , listDirectory
-    )
+import System.Directory (doesPathExist)
 import System.Exit (ExitCode (..))
-import System.FilePath ((</>))
 import System.IO (Handle, hClose, hPutStrLn, stderr)
 import System.IO.Error (isAlreadyExistsError)
 import System.Posix.IO
@@ -238,20 +240,29 @@ runSubmit label backend options =
                             Left message -> refusedPlainly message
                             Right file -> do
                                 (receipt, code) <-
-                                    readWitnesses (submitWitnessPaths options) >>= \case
+                                    readWitnessFiles place bundle >>= \case
                                         Left message ->
                                             pure
                                                 ( refusalReceipt bundle bytes message
                                                 , ExitFailure 10
                                                 )
-                                        Right witnesses ->
-                                            submitBundle backend terms bytes witnesses >>= \case
-                                                Right done -> pure done
-                                                Left message ->
-                                                    pure
-                                                        ( refusalReceipt bundle bytes message
-                                                        , ExitFailure 10
-                                                        )
+                                        Right files -> do
+                                            mapM_
+                                                (say . ("witness file: " <>))
+                                                (filesUsed bundle files)
+                                            submitBundleWith
+                                                (explainRefusal place)
+                                                backend
+                                                terms
+                                                bytes
+                                                (map snd files)
+                                                >>= \case
+                                                    Right done -> pure done
+                                                    Left message ->
+                                                        pure
+                                                            ( refusalReceipt bundle bytes message
+                                                            , ExitFailure 10
+                                                            )
                                 let rendered = renderReceipt receipt
                                 BS.putStr rendered
                                 copied <- maybe (pure True) (writeReceipt rendered) file
@@ -262,6 +273,7 @@ runSubmit label backend options =
                                         else ExitFailure 26
                                     )
   where
+    place = placeOf (submitBundlePath options) (submitWitnessPaths options)
     terms =
         SubmitTerms
             { termsMagic = koiosMagic (submitProvider options)
@@ -374,19 +386,33 @@ submitBundle
     -> ByteString
     -> [DetachedWitness]
     -> IO (Either String (Receipt, ExitCode))
-submitBundle backend terms bytes witnesses =
+submitBundle = submitBundleWith renderSubmitRefusal
+
+{- | The same, with the refusal of the plan worded by the caller: the command
+says where it looked for the witnesses.
+-}
+submitBundleWith
+    :: (SubmitRefusal -> String)
+    -> ChainBackend
+    -> SubmitTerms
+    -> ByteString
+    -> [DetachedWitness]
+    -> IO (Either String (Receipt, ExitCode))
+submitBundleWith explain backend terms bytes witnesses =
     case checkedBundle bytes of
         Left why -> pure (Left why)
-        Right bundle -> Right <$> submitChecked backend terms bundle bytes witnesses
+        Right bundle ->
+            Right <$> submitChecked explain backend terms bundle bytes witnesses
 
 submitChecked
-    :: ChainBackend
+    :: (SubmitRefusal -> String)
+    -> ChainBackend
     -> SubmitTerms
     -> Bundle
     -> ByteString
     -> [DetachedWitness]
     -> IO (Receipt, ExitCode)
-submitChecked backend terms bundle bytes witnesses = do
+submitChecked explain backend terms bundle bytes witnesses = do
     told <- either id id <$> runExceptT run
     pure (receiptOf bytes told, exitOf (endStatus (fst told)))
   where
@@ -394,7 +420,7 @@ submitChecked backend terms bundle bytes witnesses = do
         _ <-
             except
                 ( first
-                    (refused . renderSubmitRefusal)
+                    (refused . explain)
                     (matchWitnesses bundle witnesses)
                 )
         agreeOnNetwork provider bundle magic
@@ -425,7 +451,7 @@ submitChecked backend terms bundle bytes witnesses = do
         plan <-
             except
                 ( first
-                    (refused . renderSubmitRefusal)
+                    (refused . explain)
                     (planSubmission bundle witnesses resolved statuses tip)
                 )
         liftIO
@@ -440,49 +466,6 @@ submitChecked backend terms bundle bytes witnesses = do
     network = L.Network (fromIntegral magic)
     transactions = toList (bundleTransactions bundle)
     refused = stoppedBefore bundle 10 "refused"
-
--- * The witnesses
-
-{- | The witnesses the paths name: a file's own, or every @.witness@ file
-of a directory, in name order. A file that cannot be read, or is not a
-witness, is refused by its name.
--}
-readWitnesses :: [FilePath] -> IO (Either String [DetachedWitness])
-readWitnesses paths = fmap concat . sequence <$> mapM one paths
-  where
-    one path = do
-        directory <- doesDirectoryExist path
-        listing <-
-            if directory
-                then
-                    try (listDirectory path) >>= \case
-                        Left (_ :: IOException) ->
-                            pure (Left ("cannot read the witness directory: " <> path))
-                        Right names ->
-                            pure
-                                ( Right
-                                    ( map (path </>) (sort (filter (".witness" `isSuffixOf`) names))
-                                    )
-                                )
-                else pure (Right [path])
-        case listing of
-            Left message -> pure (Left message)
-            Right files -> sequence <$> forM files readOne
-    readOne file =
-        try (BS.readFile file) >>= \case
-            Left (_ :: IOException) ->
-                pure (Left ("cannot read the witness file: " <> file))
-            Right bytes ->
-                pure
-                    ( first
-                        ( \refusal ->
-                            "the witness file "
-                                <> file
-                                <> " is not a witness: "
-                                <> renderEnvelopeRefusal refusal
-                        )
-                        (decodeWitnessEnvelope bytes)
-                    )
 
 -- * The network
 
