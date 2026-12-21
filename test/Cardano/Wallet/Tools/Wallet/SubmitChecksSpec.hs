@@ -38,7 +38,15 @@ spec =
                 withScenario $ \s -> do
                     fakeSetPlans' s (replicate 3 (Accept 0))
                     (code, _, err) <- runSubmit s
-                    (code, err) `shouldBe` (ExitSuccess, "")
+                    -- standard error holds the witness files used and nothing else
+                    (code, err)
+                        `shouldBe` ( ExitSuccess
+                                   , unlines
+                                        [ "cwt: witness file: "
+                                            <> (scWitnessDir s </> fst (witnessFor fixedKey tx))
+                                        | tx <- scTxs s
+                                        ]
+                                   )
                     sentIds (scFake s) `shouldReturn` idsOf (scTxs s)
             refusal
                 "a witness that verifies against no transaction"

@@ -178,7 +178,9 @@ library wallet
     Cardano.Wallet.Tools.Wallet.RulePackage
     Cardano.Wallet.Tools.Wallet.Settings
     Cardano.Wallet.Tools.Wallet.Signer
+    Cardano.Wallet.Tools.Wallet.SubmitWitnesses
     Cardano.Wallet.Tools.Wallet.Witnesses
+    Cardano.Wallet.Tools.Wallet.WitnessName
 
   other-modules:   Paths_cardano_wallet_tools
   autogen-modules: Paths_cardano_wallet_tools

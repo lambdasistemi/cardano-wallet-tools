@@ -85,7 +85,15 @@ spec =
                             , "--network-magic"
                             , "42"
                             ]
-                    (code, err) `shouldBe` (ExitSuccess, "")
+                    -- standard error holds the witness files used and nothing else
+                    (code, err)
+                        `shouldBe` ( ExitSuccess
+                                   , unlines
+                                        [ "cwt: witness file: "
+                                            <> (witnessDir </> fst (witnessFor key t))
+                                        | t <- ledgerTxs
+                                        ]
+                                   )
                     sent <- fakeSent fake
                     length sent `shouldBe` length txs
                     forM_ (zip sent txs) $ \(bytes, t) -> do
