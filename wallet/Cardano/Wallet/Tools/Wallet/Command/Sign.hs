@@ -17,6 +17,7 @@ module Cardano.Wallet.Tools.Wallet.Command.Sign
     , runSign
     ) where
 
+import Cardano.Wallet.Tools.Ledger.Address (keyHashOfVerificationKey)
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , BundleTransaction (..)
@@ -29,6 +30,13 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     , hexText
     , witnessEnvelope
     )
+import Cardano.Wallet.Tools.Ledger.LocalOverlay
+    ( joinedLocal
+    , markedLocal
+    , refuseForeignPayers
+    , refuseMalformed
+    , refuseRedefinitions
+    )
 import Cardano.Wallet.Tools.Ledger.Rules
     ( evaluateBundle
     , renderBundleRulesRefusal
@@ -39,13 +47,17 @@ import Cardano.Wallet.Tools.Ledger.SignBundle
     , renderSignRefusal
     , signerView
     )
-import Cardano.Wallet.Tools.Vault.Payload (signerFromKey)
+import Cardano.Wallet.Tools.Vault.Payload
+    ( signerFromKey
+    , verificationKey
+    )
 import Cardano.Wallet.Tools.Wallet.Passphrase (variableRefusal)
-import Cardano.Wallet.Tools.Wallet.RulePackage (loadRules)
+import Cardano.Wallet.Tools.Wallet.RulePackage (loadLocal, loadRules)
 import Cardano.Wallet.Tools.Wallet.Settings
     ( RuleSetting
     , SignerSource
     , bundleFile
+    , localOverlayFile
     , networkMagicSetting
     , rulesSetting
     , signerSourceParser
@@ -75,7 +87,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
 import Data.Word (Word32)
-import OptEnvConf (Parser, optional)
+import OptEnvConf (Parser, checkMapEither, optional)
 import System.FilePath (takeDirectory, (</>))
 import System.IO (hPutStrLn, stderr)
 import System.IO.Error (tryIOError)
@@ -93,18 +105,27 @@ data SignOptions = SignOptions
     -- ^ the network the command is told it is on, when it is told
     , signRules :: Maybe RuleSetting
     -- ^ the rule set package the transactions must satisfy, and its pin
+    , signLocalOverlay :: Maybe FilePath
+    -- ^ the signer's own overlay, joined to the package's
     }
     deriving stock (Eq, Show)
 
 -- | The settings @sign@ reads, from the shared group.
 signParser :: Parser SignOptions
 signParser =
-    SignOptions
+    ( \bundle out signer magic (rules, local) -> SignOptions bundle out signer magic rules local
+    )
         <$> bundleFile
         <*> witnessDirectory
         <*> signerSourceParser
         <*> optional networkMagicSetting
-        <*> rulesSetting
+        <*> checkMapEither joined ((,) <$> rulesSetting <*> localOverlayFile)
+  where
+    joined = \case
+        (Nothing, Just _) ->
+            Left
+                "local-overlay is set and there is no rule set package to join it to: name one with --rules, CWT_RULES or rules"
+        both -> Right both
 
 {- | Sign the bundle and write the witnesses; the paths written, in the
 order of the transactions, or the refusal. Standard error carries the
@@ -113,7 +134,13 @@ signer's view and the signer that was used; the label starts its lines.
 runSign
     :: String -> [String] -> SignOptions -> IO (Either Text [FilePath])
 runSign label variables options = runExceptT $ do
-    rules <- ExceptT (loadRules (signRules options))
+    package <- ExceptT (loadRules (signRules options))
+    local <- traverse (ExceptT . loadLocal) (signLocalOverlay options)
+    let rules = maybe id joinedLocal local <$> package
+        shown = maybe id markedLocal local <$> package
+    forM_ ((,) <$> package <*> local) $
+        except . uncurry refuseRedefinitions
+    forM_ local (except . refuseMalformed)
     bytes <-
         ExceptT . fmap (first (const unreadable)) $
             tryIOError (BS.readFile (signBundlePath options))
@@ -156,9 +183,15 @@ runSign label variables options = runExceptT $ do
         when taken . throwE $
             "the witness file already exists: " <> T.pack path
     liftIO . mapM_ (TIO.hPutStrLn stderr) $
-        signerView rules bundle
+        signerView shown local bundle
             <> concatMap renderTransactionReport reports
     (key, used) <- ExceptT (openSigner resolved)
+    forM_ local $ \overlay ->
+        except $
+            maybe
+                (Left "the signing key is not an Ed25519 key")
+                (\hash -> refuseForeignPayers [hash] overlay)
+                (keyHashOfVerificationKey (verificationKey key))
     liftIO
         (hPutStrLn stderr (label <> ": signing with " <> describeSigner used))
     witnesses <-

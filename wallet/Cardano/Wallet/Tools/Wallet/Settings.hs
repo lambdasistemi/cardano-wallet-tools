@@ -38,6 +38,7 @@ module Cardano.Wallet.Tools.Wallet.Settings
     , rulesDirectory
     , rulesIdentity
     , rulesSetting
+    , localOverlayFile
 
       -- * The chain
     , providerSettingsParser
@@ -352,6 +353,24 @@ rulesSetting =
                 "rules-identity is set and there is no rule set package to pin: name one with --rules, CWT_RULES or rules"
         (directory, identity) ->
             Right (flip RuleSetting identity <$> directory)
+
+{- | @--local-overlay FILE@: the signer's own overlay, joined to the
+package's by @sign@. It adds names to a package that is pinned and
+shared; without one the package alone is read.
+-}
+localOverlayFile :: Parser (Maybe FilePath)
+localOverlayFile =
+    optional $
+        setting
+            [ option
+            , long "local-overlay"
+            , reader str
+            , metavar "FILE"
+            , env "LOCAL_OVERLAY"
+            , conf "local-overlay"
+            , help
+                "The signer's own overlay (Turtle) joined to the rule set package's; it only adds names, and every payment key it declares must be the key that signs"
+            ]
 
 -- | The bundle file @bundle check@ reads.
 bundleFile :: Parser FilePath

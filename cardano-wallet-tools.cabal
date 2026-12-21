@@ -124,6 +124,7 @@ library ledger
     Cardano.Wallet.Tools.Ledger.Bundle.Types
     Cardano.Wallet.Tools.Ledger.Cli.Bundle
     Cardano.Wallet.Tools.Ledger.Envelope
+    Cardano.Wallet.Tools.Ledger.LocalOverlay
     Cardano.Wallet.Tools.Ledger.Payment
     Cardano.Wallet.Tools.Ledger.Recipient
     Cardano.Wallet.Tools.Ledger.Resolution
@@ -164,6 +165,7 @@ library wallet
     Cardano.Wallet.Tools.Wallet.Command.Address
     Cardano.Wallet.Tools.Wallet.Command.BundleCheck
     Cardano.Wallet.Tools.Wallet.Command.Create
+    Cardano.Wallet.Tools.Wallet.Command.LocalOverlay
     Cardano.Wallet.Tools.Wallet.Command.Seal
     Cardano.Wallet.Tools.Wallet.Command.Send
     Cardano.Wallet.Tools.Wallet.Command.Sign
@@ -290,6 +292,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.EvidenceSpec
     Cardano.Wallet.Tools.Wallet.HelpSpec
     Cardano.Wallet.Tools.Wallet.LedgerPinSpec
+    Cardano.Wallet.Tools.Wallet.LocalOverlaySpec
     Cardano.Wallet.Tools.Wallet.MountSpec
     Cardano.Wallet.Tools.Wallet.NamesSpec
     Cardano.Wallet.Tools.Wallet.NetworkSettingSpec
@@ -318,6 +321,7 @@ test-suite spec
     Support.Chain
     Support.Ledger
     Support.LedgerScenario
+    Support.LocalOverlay
     Support.Loopback
     Support.Offline
     Support.Payment

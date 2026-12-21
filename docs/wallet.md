@@ -18,14 +18,15 @@ Available settings:
   env: CWT_CONFIG_FILE FILE_PATH
 
 Available commands:
-  seal      Encrypt a signing key into an age scrypt vault
-  sign-tx   Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
-  bundle    Inspect bundles of unsigned transactions
-  create    Make a new signing key in a new age vault and print its address
-  address   Print the enterprise address of a signing key on a network
-  sign      Sign the transactions of a bundle offline into detached witness files
-  submit    Send a signed bundle and print its receipt; running it again sends only the rest
-  send      Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
+  seal            Encrypt a signing key into an age scrypt vault
+  sign-tx         Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
+  bundle          Inspect bundles of unsigned transactions
+  create          Make a new signing key in a new age vault and print its address
+  address         Print the enterprise address of a signing key on a network
+  local-overlay   Write the overlay of a signing key for sign --local-overlay: its payer and address
+  sign            Sign the transactions of a bundle offline into detached witness files
+  submit          Send a signed bundle and print its receipt; running it again sends only the rest
+  send            Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
 
 ```
 
@@ -269,10 +270,57 @@ Example:
 cwt address --signing-key-vault alice.age --network-magic 42
 ```
 
+## `cwt local-overlay`
+
+```text
+Usage: cwt local-overlay [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] --network-magic N
+
+Write the overlay of a signing key for sign --local-overlay: its payer and address
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Age vault holding the signing key
+  option: --signing-key-vault FILE
+  env: CWT_SIGNING_KEY_VAULT FILE
+  config:
+    signing-key-vault: # or null
+      <string>
+
+  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  option: --passphrase-fd N
+
+  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
+  env: CWT_PASSPHRASE PASSPHRASE
+
+  Identity to sign with, in a vault holding several
+  option: --vault-identity LABEL
+  env: CWT_VAULT_IDENTITY LABEL
+  config:
+    vault-identity: # or null
+      <string>
+
+  Plaintext cardano-cli signing key (a key not kept in a vault)
+  option: --signing-key FILE
+  env: CWT_SIGNING_KEY FILE
+  config:
+    signing-key: # or null
+      <string>
+
+  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  option: --network-magic N
+  env: CWT_NETWORK_MAGIC N
+  config:
+    network-magic: # or null
+      <integer>
+
+```
+
 ## `cwt sign`
 
 ```text
-Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--rules DIR] [--rules-identity IDENTITY]
+Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--rules DIR] [--rules-identity IDENTITY] [--local-overlay FILE]
 
 Sign the transactions of a bundle offline into detached witness files
 
@@ -337,6 +385,13 @@ Available settings:
   env: CWT_RULES_IDENTITY IDENTITY
   config:
     rules-identity: # or null
+      <string>
+
+  The signer's own overlay (Turtle) joined to the rule set package's; it only adds names, and every payment key it declares must be the key that signs
+  option: --local-overlay FILE
+  env: CWT_LOCAL_OVERLAY FILE
+  config:
+    local-overlay: # or null
       <string>
 
 ```
@@ -531,6 +586,7 @@ cwt send --to 'addr_test1... 5 ada' --signing-key-vault payment.age --koios-url 
 | 22 | bundle check refused: the file could not be read, the rule set package was refused or has another identity than the one pinned, or a check or a rule failed; one line per failure on standard error |
 | 23 | create refused: no vault was made |
 | 24 | address refused: no address was printed |
+| 28 | local-overlay refused: no overlay was written |
 | 25 | sign refused: no witness file was written, or the witness files that standard error names were written and could not be removed |
 | 27 | send refused: nothing was signed, sent or written; standard error says why |
 | 10 | submit refused before anything was sent: the bundle, a witness, the network or the plan is at fault |

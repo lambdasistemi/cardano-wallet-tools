@@ -313,7 +313,7 @@ treasuryTransaction = do
 
 -- | The view of a bundle, as lines.
 bundleView :: Maybe RuleSetPackage -> Bundle -> [String]
-bundleView rules = map T.unpack . signerView rules
+bundleView rules = map T.unpack . signerView rules Nothing
 
 -- | The view of the transactions of a version 1 bundle.
 viewOf :: [ConwayTx] -> [String]

@@ -80,6 +80,7 @@ help-snapshots:
     "$cwt" bundle check --help > test/fixtures/help/bundle-check.txt
     "$cwt" create --help > test/fixtures/help/create.txt
     "$cwt" address --help > test/fixtures/help/address.txt
+    "$cwt" local-overlay --help > test/fixtures/help/local-overlay.txt
     "$cwt" sign --help > test/fixtures/help/sign.txt
     "$cwt" submit --help > test/fixtures/help/submit.txt
 

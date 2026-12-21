@@ -236,6 +236,7 @@ that verifies against no body of the bundle is refused.
 
 `cwt sign BUNDLE` signs every transaction of a bundle offline. In this
 order it reads the rule set package and its pinned identity, when one is configured (see [Rules](#rules)),
+and the signer's own overlay joined to it (see [Local overlay](#local-overlay)),
 reads and checks the bundle (the checks above), compares the network
 setting, when one is given, with the bundle's `networkMagic`, applies the
 rules, refuses the development passphrase variable on a public network (a valid
@@ -587,6 +588,80 @@ checks exactly as it would without them.
 
 Rules are applied inside `cwt`, with no network and no Java.
 
+
+## Local overlay
+
+A package is the same for every user, so it cannot name what is the
+signer's own, such as the address that pays. The signer's own overlay is a
+Turtle file of the signer, named by `--local-overlay` (its value is the
+file), by `CWT_LOCAL_OVERLAY` (in a mounted command tree, the mount's own prefix) or
+by the `local-overlay` key of the configuration file. `sign` joins its
+statements to the overlay of the package before the rules run, so a rule
+that matches the label `signer.payer` finds the payer. The option with no
+rule set package named is refused as a usage error, before anything is read.
+
+`cwt local-overlay` writes the overlay of a key, for `sign --local-overlay`:
+the payer, labelled `signer.payer`, and the same `PaymentKey` identifier
+labelled with its address on the network. It takes the key as `cwt address`
+does, in a vault or a file, and `--network-magic`. For the development key
+of the tests on network 42:
+
+```turtle
+@prefix cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix : <urn:signer:overlay#> .
+
+:signer_payer a cardano:Entity ;
+  rdfs:label "signer.payer" ;
+  cardano:hasIdentifier _:signer_payer .
+
+_:signer_payer a cardano:Identifier ;
+  cardano:leafType "PaymentKey" ;
+  cardano:bytesHex "94635cf6fb43b91c33b38af718a8dc53d0545a2b375f9d0e2d0b109d" .
+
+:signer_payer_address a cardano:Entity ;
+  rdfs:label "addr_test1vz2xxh8kldpmj8pnkw90wx9gm3faq4z69vm4l8gw9593p8gg0unat" ;
+  cardano:hasIdentifier _:signer_payer_address .
+
+_:signer_payer_address a cardano:Identifier ;
+  cardano:leafType "PaymentKey" ;
+  cardano:bytesHex "94635cf6fb43b91c33b38af718a8dc53d0545a2b375f9d0e2d0b109d" .
+```
+
+The package is loaded and its identity checked first, as without the
+overlay, and the overlay does not change the identity: the pin, the
+`rule set:` line and the identity of the package are the package's own.
+Beside them the view names the file:
+
+```text
+local overlay: <path> sha256:<64 hex digits>
+```
+
+The line comes after the `rule set:` line and before the transactions,
+before the passphrase is asked for. The names the overlay gives are shown
+in the view with a ` [local]` suffix, as `` `[local]` ``, so a signer can tell
+them from the package's own; the rules see the names as written.
+
+The overlay adds only. A statement about a term the package defines, a
+subject of its overlay, a shape of its rules or a term of the vocabularies
+the rules are written in, is refused before the bundle is read, naming the
+statement and the file:
+
+```text
+local overlay refused: <file>: the statement <subject> <predicate> <object> redefines a term the rule set package defines
+```
+
+Every payment key the overlay declares must be the key hash of the key that
+signs, whatever the form of the node that declares it. The key is opened
+after the view is shown; an overlay that declares another key is refused
+then, before any witness is written:
+
+```text
+local overlay refused: <file>: the payment key <hex> (<labels>) is not the key hash of a key this command signs with
+```
+
+Nothing is signed after either refusal. Both end with the status of `sign`
+refusing, 25.
 
 ## The common profile
 

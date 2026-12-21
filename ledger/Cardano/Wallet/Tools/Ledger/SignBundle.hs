@@ -51,6 +51,10 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     ( decodeTransactionEnvelope
     , hexText
     )
+import Cardano.Wallet.Tools.Ledger.LocalOverlay
+    ( LocalOverlay
+    , localLine
+    )
 import Cardano.Wallet.Tools.Ledger.Resolution
     ( noResolution
     , resolveBundle
@@ -108,15 +112,18 @@ renderSignRefusal = \case
     SignNoVerificationKey -> "the signer gave no verification key"
 
 {- | The lines a signer reads before asking for the passphrase, on
-standard error: the rule set package that is applied, when there is one; then, for each
+standard error: the rule set package that is applied, when there is one; the
+signer's own overlay joined to it, when there is one; then, for each
 transaction in order, its identity, its fee, the treasury donation when it
 has one, and each output as the decoded body pays it, then its asset-flow rows, named
 by the rule set's overlay when there is one. When the rows cannot be
 rendered, one line says why.
 -}
-signerView :: Maybe RuleSetPackage -> Bundle -> [Text]
-signerView rules bundle =
+signerView
+    :: Maybe RuleSetPackage -> Maybe LocalOverlay -> Bundle -> [Text]
+signerView rules local bundle =
     foldMap (pure . identityLine) rules
+        <> foldMap (pure . localLine) local
         <> concat (zipWith one [1 :: Int ..] transactions)
   where
     transactions = toList (bundleTransactions bundle)

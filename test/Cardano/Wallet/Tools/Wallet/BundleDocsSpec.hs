@@ -14,7 +14,10 @@ module Cardano.Wallet.Tools.Wallet.BundleDocsSpec (spec) where
 import Control.Monad (forM_)
 import Data.List (isInfixOf)
 import Data.Text qualified as T
+import Support.LocalOverlay (addOnlyRefusal, localMark, payerRefusal)
 import Support.Resolution (checkName, producerChecks)
+import Support.Wallet (Run (..), viaCwt)
+import System.Exit (ExitCode (..))
 import Test.Hspec
 
 spec :: Spec
@@ -107,3 +110,39 @@ spec = do
                 $ \needle ->
                     it ("says " <> show needle) $
                         page `shouldSatisfy` isInfixOf needle
+
+    describe "docs/bundle.md documents the signer's own overlay" $ do
+        page <- runIO (readFile "docs/bundle.md")
+        forM_
+            [ "`--local-overlay`"
+            , "`cwt local-overlay`"
+            , "`CWT_LOCAL_OVERLAY`"
+            , "`signer.payer`"
+            , "`PaymentKey`"
+            , "adds only"
+            , addOnlyRefusal
+            , payerRefusal
+            , "`" <> dropWhile (== ' ') localMark <> "`"
+            , "does not change the identity"
+            ]
+            $ \needle ->
+                it ("says " <> show needle) $
+                    page `shouldSatisfy` isInfixOf needle
+        it
+            "shows an example that is what the command writes for the key it names"
+            $ do
+                let key = "test/fixtures/vault/payment.skey"
+                    section = snd (T.breakOn "\n## Local overlay" (T.pack page))
+                    documented =
+                        T.unpack
+                            . fst
+                            . T.breakOn "```"
+                            . T.drop (T.length "```turtle\n")
+                            . snd
+                            $ T.breakOn "```turtle\n" section
+                run <-
+                    viaCwt
+                        ["local-overlay", "--signing-key", key, "--network-magic", "42"]
+                        ""
+                runExit run `shouldBe` ExitSuccess
+                documented `shouldBe` runOut run
