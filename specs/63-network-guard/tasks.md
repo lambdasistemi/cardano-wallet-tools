@@ -2,11 +2,11 @@
 
 Slice network-guard:
 
-- [ ] transaction-addresses-agree
-- [ ] signer-addresses-agree
-- [ ] consistent-bundles-pass
-- [ ] sign-refuses-before-the-vault
-- [ ] submit-refuses-and-keeps-provider-check
-- [ ] send-does-not-downgrade
-- [ ] check-takes-network-magic
-- [ ] help-and-docs
+- [x] transaction-addresses-agree
+- [x] signer-addresses-agree
+- [x] consistent-bundles-pass
+- [x] sign-refuses-before-the-vault
+- [x] submit-refuses-and-keeps-provider-check
+- [x] send-does-not-downgrade
+- [x] check-takes-network-magic
+- [x] help-and-docs
