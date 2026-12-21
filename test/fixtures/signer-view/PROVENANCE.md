@@ -82,7 +82,7 @@ at the base commit.
 
 ## The pin of cardano-ledger-rdf (`LedgerPinSpec`)
 
-`cabal.project` pins the library at the commit of its tag `v0.6.2.0`:
+Until the move recorded below, `cabal.project` pinned the library at the commit of its tag `v0.6.2.0`:
 `cdd5808da2af25b20fb96d69fdf3a06cc5246955`, from
 `git rev-parse 'v0.6.2.0^{commit}'` in the library's repository, and
 `git ls-remote` of its origin names the same commit for `v0.6.2.0^{}`. The
@@ -100,3 +100,50 @@ one cardano-keri builds (`offchain/e2e/E2E/Registry/Suspension.hs`,
 refuter and the treasury donation). It is not a recorded bundle, because
 cardano-keri builds that transaction on a development network when its spec
 runs and records none. The donations, 13.2 and 23.2 ada, are the issue's.
+
+## The pin moved to v0.6.3.0 (`LedgerPinSpec`)
+
+`cabal.project` pins the library at the commit of its tag `v0.6.3.0`:
+`ef05ab1f0f034c658bf5ef206c2e38d0f9e2e463`, from
+`git rev-parse 'v0.6.3.0^{commit}'` in the library's repository, and
+`git ls-remote` of its origin names the same commit for `v0.6.3.0^{}`. The
+`--sha256` is `069wh16ly0qpbwcsl14ya4ibbwmdr88ni08vpva25k57pbghgbv3`, from
+`nix-prefetch-git` for that commit; the same command gives
+`0xj406yvp91mm69hhwqmx6xzhpnmixsdj9pd94kqqj57s3llxld1` for the commit of
+`v0.6.2.0`, the value the file held before, so the method is the one the file
+uses. The text of the project file is a lead; the proof that the library moved
+is the rule of `packages/register-advance` firing on its violating examples,
+which needs the redeemer link `cardano:redeemerFor` that v0.6.2.0 lacks.
+
+## `treasury-view.golden.txt`, redeemer lines
+
+The ten spend redeemer lines gained ` (network_compliance treasury)` after the
+input reference: the label the same golden gives the row of that input, which
+the rule set's overlay declares for the payment script of its address. The
+reward line is unchanged: the withdrawal row has no label.
+
+## The redeemer specs (`SignViewRedeemerSpec`)
+
+No file of the transactions is recorded: every transaction is built in the spec
+with the ledger, two items of each purpose with scripts that differ, and the
+package is written at run time. The checkpoint advance is the recorded hex of
+`test/fixtures/rules/packages/register-advance` (see
+`test/fixtures/rules/PROVENANCE.md`): `keep-pays-the-payee` (`Advance 1 Keep 0`),
+`deposit-needs-no-payee` and `convict-is-not-an-advance`, spending the output of
+`producers/register-output.hex`. The expected typed text is derived from the
+plutus data of the decoded transaction and the titles of the blueprint file.
+
+## The views recorded for the redeemer lines
+
+`redeemers-no-rules.golden.txt` and `redeemers-none-under-rules.golden.txt` are
+the view of the transaction `SignViewRedeemerSpec` builds, written by the
+library at commit `0fe51d0`, before the redeemer lines changed (`ledger/`,
+`wallet/` and `app/` are unchanged between that commit and the one that adds the
+files). The first has the twelve redeemers the spec drives, under no rule set;
+the second the same transaction without redeemers, under a package that names
+and types, with the producers of its inputs in the bundle. Each is compared in
+full, line by line and in order. The redeemers of the spec are of three fields
+of integer, integer and bytes, with a blueprint written for each of the six
+purposes at run time (`redeemer-<purpose>.cip57.json` in a temporary directory,
+titles `<purpose>_payee`, `<purpose>_bond`, `<purpose>_memo`), so a redeemer
+decoded by the blueprint of another purpose shows other names.

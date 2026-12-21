@@ -675,7 +675,7 @@ treasury = beforeAll treasuryRun $
                     expected =
                         [ "    spend "
                             <> ref
-                            <> ": "
+                            <> " (network_compliance treasury): "
                             <> renderData (getPlutusData datum)
                             <> " (mem "
                             <> show mem
@@ -706,7 +706,12 @@ treasury = beforeAll treasuryRun $
                                         ]
                 -- each spend redeemer points at an input of the transaction
                 forM_ spends $ \row ->
-                    filter (\ref -> ("    spend " <> ref <> ": ") `isPrefixOf` row) spent
+                    filter
+                        ( \ref ->
+                            ("    spend " <> ref <> " (network_compliance treasury): ")
+                                `isPrefixOf` row
+                        )
+                        spent
                         `shouldSatisfy` ((== 1) . length)
                 rewards
                     `shouldSatisfy` all

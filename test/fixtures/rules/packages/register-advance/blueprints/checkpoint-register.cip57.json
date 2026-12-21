@@ -1,0 +1,105 @@
+{
+  "preamble": {
+    "title": "lambdasistemi/cardano-keri",
+    "description": "The spend redeemer of the checkpoint_register validator, written from onchain/validators/checkpoint_register.ak at cardano-keri 58f1c63e. Not the Aiken build output: see ADVANCE-PROVENANCE.md.",
+    "version": "0.0.0",
+    "plutusVersion": "v3"
+  },
+  "validators": [
+    {
+      "title": "checkpoint_register.checkpoint_register.spend",
+      "redeemer": {
+        "title": "redeemer",
+        "schema": { "$ref": "#/definitions/SpendRedeemer" }
+      }
+    }
+  ],
+  "definitions": {
+    "SpendRedeemer": {
+      "title": "SpendRedeemer",
+      "anyOf": [
+        {
+          "title": "Advance",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            { "title": "payee_output_index", "dataType": "integer" },
+            { "title": "bond", "$ref": "#/definitions/BondOp" },
+            { "title": "successor_index", "dataType": "integer" }
+          ]
+        },
+        {
+          "title": "Convict",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": [
+            { "title": "convictor_pkh", "dataType": "bytes" },
+            { "title": "convictor_output_index", "dataType": "integer" }
+          ]
+        },
+        { "title": "Retired", "dataType": "constructor", "index": 2, "fields": [] },
+        {
+          "title": "Freeze",
+          "dataType": "constructor",
+          "index": 3,
+          "fields": [
+            { "title": "hunter_output_index", "dataType": "integer" },
+            { "title": "successor_index", "dataType": "integer" }
+          ]
+        },
+        {
+          "title": "TopUp",
+          "dataType": "constructor",
+          "index": 4,
+          "fields": [{ "title": "amount", "dataType": "integer" }]
+        },
+        { "title": "Release", "dataType": "constructor", "index": 5, "fields": [] },
+        {
+          "title": "Suspend",
+          "dataType": "constructor",
+          "index": 6,
+          "fields": [{ "title": "successor_index", "dataType": "integer" }]
+        },
+        {
+          "title": "Settle",
+          "dataType": "constructor",
+          "index": 7,
+          "fields": [
+            { "title": "suspender_output_index", "dataType": "integer" },
+            { "title": "successor_index", "dataType": "integer" }
+          ]
+        },
+        {
+          "title": "RefuteEarlier",
+          "dataType": "constructor",
+          "index": 8,
+          "fields": [
+            { "title": "payee_output_index", "dataType": "integer" },
+            { "title": "successor_index", "dataType": "integer" }
+          ]
+        }
+      ]
+    },
+    "BondOp": {
+      "title": "BondOp",
+      "anyOf": [
+        { "title": "Keep", "dataType": "constructor", "index": 0, "fields": [] },
+        {
+          "title": "Deposit",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": [
+            {
+              "title": "signatures",
+              "dataType": "list",
+              "items": {
+                "dataType": "list",
+                "items": [{ "dataType": "integer" }, { "dataType": "bytes" }]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

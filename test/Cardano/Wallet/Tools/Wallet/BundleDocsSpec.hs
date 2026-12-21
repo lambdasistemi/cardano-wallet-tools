@@ -16,6 +16,12 @@ import Data.List (isInfixOf)
 import Data.Text qualified as T
 import Support.LocalOverlay (addOnlyRefusal, localMark, payerRefusal)
 import Support.Resolution (checkName, producerChecks)
+import Support.SignView (sectionOf)
+import Support.SignViewRedeemers
+    ( advanceBlock
+    , mismatchedAdvance
+    , recorded
+    )
 import Support.Wallet (Run (..), viaCwt)
 import System.Exit (ExitCode (..))
 import Test.Hspec
@@ -73,6 +79,40 @@ spec = do
             , "leaves the transaction like the fee"
             , "does not add up a balance"
             ]
+        -- the redeemer lines are described where the view is
+        mapM_
+            saysInView
+            [ "each redeemer line names what the redeemer drives"
+            , "a redeemer line says `unresolved`"
+            , "the kind of the certificate"
+            , "the voter"
+            , "typed by the names the blueprint gives its fields"
+            , "`redeemer does not match the blueprint of its script`"
+            , "byte-identical to what they were before"
+            ]
+        let documentedBlock marker =
+                lines
+                    . T.unpack
+                    . fst
+                    . T.breakOn "```"
+                    . T.drop (T.length (marker <> "\n```text\n"))
+                    . snd
+                    . T.breakOn marker
+                    $ T.pack page
+        it
+            "documents, as the whole of an example, the redeemer section the view writes for the recorded checkpoint advance"
+            $ do
+                tx <- recorded "examples/keep-pays-the-payee.hex"
+                block <- advanceBlock tx
+                documentedBlock "<!-- redeemer-example -->"
+                    `shouldBe` sectionOf "redeemers" block
+        it
+            "documents, as the whole of an example, the redeemer section of an advance the blueprint does not decode"
+            $ do
+                tx <- recorded "examples/keep-pays-the-payee.hex"
+                block <- advanceBlock (mismatchedAdvance tx)
+                documentedBlock "<!-- redeemer-mismatch-example -->"
+                    `shouldBe` sectionOf "redeemers" block
 
     describe "docs/bundle.md names the constructs a rule may use" $ do
         page <- runIO (readFile "docs/bundle.md")

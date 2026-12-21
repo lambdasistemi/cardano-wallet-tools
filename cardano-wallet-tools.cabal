@@ -266,6 +266,7 @@ test-suite spec
     Cardano.Wallet.Tools.Ledger.PaymentSpec
     Cardano.Wallet.Tools.Ledger.SignViewDatumSpec
     Cardano.Wallet.Tools.Ledger.SignViewDonationSpec
+    Cardano.Wallet.Tools.Ledger.SignViewRedeemerSpec
     Cardano.Wallet.Tools.Ledger.SignViewScriptsSpec
     Cardano.Wallet.Tools.Ledger.SignViewSpec
     Cardano.Wallet.Tools.Ledger.SubmitSpec
@@ -331,6 +332,7 @@ test-suite spec
     Support.Selection
     Support.Send
     Support.SignView
+    Support.SignViewRedeemers
     Support.SignViewScripts
     Support.Terminal
     Support.Vault
@@ -349,6 +351,7 @@ test-suite spec
     , bech32
     , bytestring
     , cardano-crypto-class
+    , cardano-data
     , cardano-ledger-api
     , cardano-ledger-binary
     , cardano-ledger-conway

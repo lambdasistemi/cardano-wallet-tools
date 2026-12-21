@@ -1,0 +1,42 @@
+transaction 1 of 1: 59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609e118
+  fee 1000000 lovelace
+  output 0: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck 2000000000 lovelace, 0 assets
+  metadata: none
+  required signers: none
+  invalid before: none
+  invalid hereafter: slot 5000
+  inputs: 2
+    fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#0 addr_test1wzs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rggqxgwml 11000000 lovelace, 0 assets
+    fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#1 addr_test1wz329g4z52329g4z52329g4z52329g4z52329g4z52329gsng56un 12000000 lovelace, 0 assets
+  collateral inputs: none
+  total collateral: none
+  collateral return: none
+  reference inputs: none
+  certificates: 2
+    0: delegation script d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1, to pool 34343434343434343434343434343434343434343434343434343434
+    1: deregistration script d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2, refund 2000000 lovelace
+  withdrawals: 2
+    stake_test17rqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qursg4qllme 1 lovelace
+    stake_test17rpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9ssxwrtu4 2 lovelace
+  witness scripts: none
+  redeemers: 12 (shown as carried, not checked against the script integrity hash)
+    spend fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#0: Constr 0 [1, 100, 0x01ff] (mem 1001, steps 2001)
+    spend fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#1: Constr 0 [2, 200, 0x02ff] (mem 1002, steps 2002)
+    mint b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1: Constr 0 [3, 300, 0x03ff] (mem 1003, steps 2003)
+    mint b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2: Constr 0 [4, 400, 0x04ff] (mem 1004, steps 2004)
+    certifying 0: Constr 0 [5, 500, 0x05ff] (mem 1005, steps 2005)
+    certifying 1: Constr 0 [6, 600, 0x06ff] (mem 1006, steps 2006)
+    reward stake_test17rqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qursg4qllme: Constr 0 [7, 700, 0x07ff] (mem 1007, steps 2007)
+    reward stake_test17rpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9ssxwrtu4: Constr 0 [8, 800, 0x08ff] (mem 1008, steps 2008)
+    voting 0: Constr 0 [9, 900, 0x09ff] (mem 1009, steps 2009)
+    voting 1: Constr 0 [10, 1000, 0x0aff] (mem 1010, steps 2010)
+    proposing 0: Constr 0 [11, 1100, 0x0bff] (mem 1011, steps 2011)
+    proposing 1: Constr 0 [12, 1200, 0x0cff] (mem 1012, steps 2012)
+  fee	59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609e118	-	ada	-	1000000	-	body
+  input	59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609e118	fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#0	ada	-	11000000	addr_test1wzs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rggqxgwml	resolved
+  input	59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609e118	fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#1	ada	-	12000000	addr_test1wz329g4z52329g4z52329g4z52329g4z52329g4z52329gsng56un	resolved
+  output	59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609e118	0	ada	-	2000000000	addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck	body
+  mint	59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609e118	-	b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1.	-	1	<mint>	body
+  mint	59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609e118	-	b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2.	-	1	<mint>	body
+  withdrawal	59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609e118	stake_test17rqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qursg4qllme	ada	-	1	c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1	body
+  withdrawal	59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609e118	stake_test17rpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9ssxwrtu4	ada	-	2	c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2	body
