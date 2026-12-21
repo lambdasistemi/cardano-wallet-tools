@@ -105,6 +105,37 @@ spec = describe "Cardano.Wallet.Tools.Wallet.Docs: the documentation page" $ do
             forM_ (concatMap snd examples) $ \line -> do
                 line `shouldSatisfy` isPrefixOf (prefix <> " ")
                 page `shouldSatisfy` isInfixOf line
+    it
+        "the section of submit shows the summary and the JSON receipt, and says when each is printed"
+        $ do
+            page <- TIO.readFile "docs/wallet.md"
+            let section =
+                    takeWhile (/= "## `cwt send`")
+                        . dropWhile (/= "## `cwt submit`")
+                        $ lines (T.unpack page)
+                prose = [l | l <- section, not (null l), take 1 l /= "|"]
+            -- a sample of each, in a block of its own
+            section `shouldSatisfy` any (isPrefixOf "outcome: ")
+            section `shouldSatisfy` any (isPrefixOf "bundle: ")
+            section `shouldSatisfy` any (isPrefixOf "transaction ")
+            section `shouldSatisfy` elem "```json"
+            section `shouldSatisfy` any (isPrefixOf "{\"bundleHash\":\"")
+            -- and the words that say when
+            prose
+                `shouldSatisfy` any
+                    (\l -> "terminal" `isInfixOf` l && "summary" `isInfixOf` l)
+            prose
+                `shouldSatisfy` any
+                    (\l -> "not a terminal" `isInfixOf` l && "JSON" `isInfixOf` l)
+            prose
+                `shouldSatisfy` any
+                    (\l -> "--json" `isInfixOf` l && "terminal" `isInfixOf` l)
+            prose
+                `shouldSatisfy` any
+                    ( \l ->
+                        "could not be completed" `isInfixOf` l
+                            && "JSON receipt at a terminal too" `isInfixOf` l
+                    )
     it "the site lists the page" $ do
         nav <- readFile "mkdocs.yml"
         nav `shouldSatisfy` isInfixOf "wallet.md"

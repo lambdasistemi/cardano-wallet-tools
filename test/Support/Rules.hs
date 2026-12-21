@@ -35,9 +35,10 @@ module Support.Rules
       -- * What the loader says of a package
     , loaded
     , packageFacts
-    , quietPass
+    , noRulesPass
     , packagePass
     , packagePassOf
+    , packagePassPinnedOf
 
       -- * What the shape files say
     , unsupportedConstruct
@@ -647,27 +648,34 @@ packageFacts dir = do
             ]
         )
 
-{- | A run that succeeded and said nothing but the line of the package it
-used: nothing else on standard error.
+{- | A run that succeeded and said nothing but that no rules were
+applied: that line, and nothing else, on standard error.
 -}
-quietPass :: Run -> Expectation
-quietPass run = do
+noRulesPass :: Run -> Expectation
+noRulesPass run = do
     runExit run `shouldBe` ExitSuccess
-    runErr run `shouldBe` ""
+    runErr run `shouldBe` "no rules applied\n"
 
-{- | A passing run of a command given a rule set package: standard error
-holds one line, the package line, with the loader's own facts about the
-package at the directory.
+{- | A passing run of a command given a rule set package that no pin
+named: standard error holds one line, the package line, with the loader's
+own facts about the package at the directory.
 -}
 packagePassOf :: FilePath -> Run -> Expectation
-packagePassOf dir run = do
+packagePassOf = packagePassWith ", identity not pinned"
+
+-- | The same for a package whose identity was pinned.
+packagePassPinnedOf :: FilePath -> Run -> Expectation
+packagePassPinnedOf = packagePassWith ", identity matched"
+
+packagePassWith :: String -> FilePath -> Run -> Expectation
+packagePassWith pin dir run = do
     runExit run `shouldBe` ExitSuccess
     facts <- packageFacts dir
-    lines (runErr run) `shouldBe` [expectedPackageLine facts]
+    lines (runErr run) `shouldBe` [expectedPackageLine pin facts]
 
 {- | The same, where the directory is not at hand: one package line of
-the form the commands print, for a package this module wrote, whose
-identity is 64 lowercase hex digits.
+the form the commands print, for a package this module wrote and no pin
+named, whose identity is 64 lowercase hex digits.
 -}
 packagePass :: Run -> Expectation
 packagePass run = do
@@ -680,7 +688,7 @@ packagePass run = do
             digits `shouldSatisfy` all (`elem` ("0123456789abcdef" :: String))
             length digits `shouldBe` 64
             rest
-                `shouldBe` ( ", vocabulary "
+                `shouldBe` ( ", identity not pinned, vocabulary "
                                 <> vocabularyIri
                                 <> " "
                                 <> vocabularyVersion
@@ -688,9 +696,10 @@ packagePass run = do
         other -> expectationFailure ("not one package line: " <> show other)
 
 -- | The package line of a package, from the loader's facts.
-expectedPackageLine :: [String] -> String
-expectedPackageLine facts =
+expectedPackageLine :: String -> [String] -> String
+expectedPackageLine pin facts =
     "rule set: "
         <> unwords (take 3 facts)
+        <> pin
         <> ", vocabulary "
         <> unwords (drop 3 facts)

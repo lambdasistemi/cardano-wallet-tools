@@ -1,4 +1,4 @@
-rule set: amaru-treasury-internal-movement 0.1.0 sha256:5f568da4e3f5448304f4a530ac75f3f367bc8c42252bea80c488f818aca7d6ae
+rule set: amaru-treasury-internal-movement 0.1.0 sha256:5f568da4e3f5448304f4a530ac75f3f367bc8c42252bea80c488f818aca7d6ae, identity not pinned
 transaction 1 of 1: a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5
   fee 1447789 lovelace
   output 0: addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk 50020509 lovelace, 1 asset

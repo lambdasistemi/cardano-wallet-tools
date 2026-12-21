@@ -288,7 +288,7 @@ identitySetting =
                                 [("CWT_RULES", rules), ("CWT_CONFIG_FILE", dir </> "config.yaml")]
                                 (check dir)
                             ]
-                    forM_ runs (packagePassOf rules)
+                    forM_ runs (packagePassPinnedOf rules)
   where
     check dir = ["bundle", "check", dir </> "bundle.json"]
 
@@ -319,7 +319,7 @@ identityPin =
                         viaCwtEnv
                             [("CWT_RULES", rules), ("CWT_RULES_IDENTITY", identity)]
                             ["bundle", "check", dir </> "bundle.json"]
-                    packagePassOf rules check
+                    packagePassPinnedOf rules check
             it
                 "refuses when the identity pinned is another, naming both, in check and in sign"
                 $ withStage lastBreaks

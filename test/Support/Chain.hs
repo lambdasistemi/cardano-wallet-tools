@@ -48,9 +48,14 @@ module Support.Chain
     , runSubmit
     , runSubmitArgs
     , runSubmitWith
+    , runSubmitOnTerminal
+    , runSubmitOnTerminalWith
+    , runSubmitUncaptured
     , capture
     , captureOut
     , withNoFileWrites
+    , closeStandardError
+    , restoringStandardError
     , sentIds
 
       -- * Oracles
@@ -86,10 +91,13 @@ import Cardano.Wallet.Tools.Ledger.Envelope
 import Cardano.Wallet.Tools.Sign (DetachedWitness (..))
 import Cardano.Wallet.Tools.Wallet
     ( ChainBackend (..)
+    , WalletCommand (Submit)
+    , WalletMount (..)
     , defaultWalletMount
     , runWallet
     , unavailableChainBackend
     )
+import Cardano.Wallet.Tools.Wallet.Command.Submit (runSubmitOn)
 import Codec.CBOR.Decoding
     ( decodeListLenOrIndef
     , decodeWithByteSpan
@@ -133,12 +141,15 @@ import System.Directory (createDirectoryIfMissing)
 import System.Exit (ExitCode)
 import System.FilePath ((</>))
 import System.IO
-    ( hClose
+    ( BufferMode (NoBuffering)
+    , hClose
     , hFlush
     , hGetContents'
+    , hSetBuffering
     , stderr
     , stdout
     )
+import System.Posix.IO qualified as Posix
 import System.Posix.Resource
     ( Resource (ResourceFileSize)
     , ResourceLimit (ResourceLimit)
@@ -159,7 +170,8 @@ import Test.Hspec (expectationFailure)
 -- | What the fake chain does with one submission, in the order they come.
 data Plan
     = -- | accepted; the transaction is seen on the chain after this many
-      -- questions about it
+      -- questions about it, with as many confirmations as that number,
+      -- and at least one
       Accept Int
     | -- | accepted, and never seen on the chain
       AcceptNeverLands
@@ -222,6 +234,8 @@ data FakeSetup = FakeSetup
     -- ^ when set, the transactions read throws this as an I/O error
     -- ^ the transactions the chain serves whole; none, and it serves no
     -- transactions read at all
+    , fsAfterSubmission :: Int -> IO ()
+    -- ^ run after each submission is logged, told how many there are
     , fsMistagged :: [Operation]
     -- ^ the operations whose answers say they are for another network than
     -- the one asked: a mounted backend that contradicts itself
@@ -247,6 +261,7 @@ setup =
         , fsTransactions = []
         , fsTransactionsThrow = Nothing
         , fsMistagged = []
+        , fsAfterSubmission = const (pure ())
         }
 
 {- | Protocol parameters of the shape of a network, with the fee and
@@ -311,6 +326,8 @@ data Fake = Fake
 data World = World
     { wHeld :: Map ByteString Word64
     , wPending :: Map ByteString Int
+    , wCounted :: Map ByteString Word64
+    -- ^ the confirmations a transaction has once it is seen, when not 1
     , wPlans :: [Plan]
     , wEvents :: [Event]
     , wSent :: [ByteString]
@@ -326,6 +343,7 @@ newFake FakeSetup{..} = do
             World
                 { wHeld = Map.fromList [(i, fsTip) | i <- fsHeld]
                 , wPending = Map.empty
+                , wCounted = Map.empty
                 , wPlans = fsPlans
                 , wEvents = []
                 , wSent = []
@@ -480,6 +498,7 @@ newFake FakeSetup{..} = do
                             , wSent = bytes : wSent w
                             }
                     )
+                readIORef ref >>= fsAfterSubmission . length . wSent
                 let tx = txFromCbor bytes
                     witnessed signer =
                         any
@@ -502,7 +521,12 @@ newFake FakeSetup{..} = do
                     Accept lag -> do
                         modifyIORef'
                             ref
-                            (\w -> w{wPending = Map.insert identity lag (wPending w)})
+                            ( \w ->
+                                w
+                                    { wPending = Map.insert identity lag (wPending w)
+                                    , wCounted = Map.insert identity (fromIntegral (max 1 lag)) (wCounted w)
+                                    }
+                            )
                         pure (Submitted (TxId identity))
                     AcceptNeverLands -> pure (Submitted (TxId identity))
                     Reject answer -> pure (Rejected answer)
@@ -528,7 +552,8 @@ lookupId ref slot identity = do
     case ( Map.lookup identity (wHeld world)
          , Map.lookup identity (wPending world)
          ) of
-        (Just at, _) -> pure (Included (ChainPoint at blockHash) 1)
+        (Just at, _) ->
+            pure (Included (ChainPoint at blockHash) (countOf world identity))
         (Nothing, Just lag)
             | lag <= 0 -> do
                 modifyIORef'
@@ -539,13 +564,17 @@ lookupId ref slot identity = do
                             , wPending = Map.delete identity (wPending w)
                             }
                     )
-                pure (Included (ChainPoint slot blockHash) 1)
+                pure (Included (ChainPoint slot blockHash) (countOf world identity))
             | otherwise -> do
                 modifyIORef'
                     ref
                     (\w -> w{wPending = Map.insert identity (lag - 1) (wPending w)})
                 pure NotFound
         _ -> pure NotFound
+
+-- | The confirmations of a transaction the chain holds: what its plan said, or one.
+countOf :: World -> ByteString -> Word64
+countOf world identity = Map.findWithDefault 1 identity (wCounted world)
 
 txInputOf :: L.TxIn -> TxInput
 txInputOf (L.TxIn (L.TxId h) (TxIx ix)) =
@@ -691,6 +720,55 @@ runSubmitWith wrap fake args =
         Right command ->
             capture
                 (wrap (runWallet defaultWalletMount (fakeBackend fake) command))
+
+{- | The same, with the command told that standard output is a terminal
+(or is not): the seam the command calls with what it detected. Standard
+output is still captured, so the specs read what it printed.
+-}
+runSubmitOnTerminal
+    :: Bool -> Fake -> [String] -> IO (ExitCode, String, String)
+runSubmitOnTerminal terminal = runSubmitOnTerminalWith terminal id
+
+-- | The same, with the command run inside a wrapper.
+runSubmitOnTerminalWith
+    :: Bool
+    -> (IO ExitCode -> IO ExitCode)
+    -> Fake
+    -> [String]
+    -> IO (ExitCode, String, String)
+runSubmitOnTerminalWith terminal wrap fake args =
+    parseWallet args >>= \case
+        Right (Submit options) ->
+            capture
+                ( wrap
+                    ( runSubmitOn
+                        terminal
+                        (mountInvocation defaultWalletMount)
+                        (fakeBackend fake)
+                        options
+                    )
+                )
+        other -> do
+            expectationFailure
+                ( "the tree does not read "
+                    <> unwords args
+                    <> " as submit: "
+                    <> either show (const "another command") other
+                )
+            error "unreachable"
+
+{- | Run the command as the program does, detecting standard output
+itself, and with no capture: where standard output goes is the caller's.
+-}
+runSubmitUncaptured :: Fake -> [String] -> IO ExitCode
+runSubmitUncaptured fake args =
+    parseWallet args >>= \case
+        Left refusal -> do
+            expectationFailure
+                ("the tree does not read " <> unwords args <> ": " <> show refusal)
+            error "unreachable"
+        Right command ->
+            runWallet defaultWalletMount (fakeBackend fake) command
 
 {- | Run an action with both standard streams going into pipes, and read
 them back. Pipes and not files, so that a limit on the size of files, set
@@ -873,3 +951,23 @@ served known (TxId identity) =
                     , txValid = True
                     }
         [] -> TransactionNotFound
+
+{- | Make standard error a pipe nobody reads: every later write to it fails
+with a broken pipe, as one does when the stream behind it is gone. A
+command that captures standard error puts it back when it ends.
+-}
+closeStandardError :: IO ()
+closeStandardError = do
+    -- the capture gave standard error the buffering of a pipe; the program's own is none
+    hSetBuffering stderr NoBuffering
+    (readEnd, writeEnd) <- Posix.createPipe
+    Posix.closeFd readEnd
+    _ <- Posix.dupTo writeEnd Posix.stdError
+    Posix.closeFd writeEnd
+
+-- | Run an action and put standard error back as it was when it ends.
+restoringStandardError :: IO a -> IO a
+restoringStandardError act = do
+    saved <- Posix.dup Posix.stdError
+    act
+        `finally` (Posix.dupTo saved Posix.stdError >> Posix.closeFd saved)

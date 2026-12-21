@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.12.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.11.0...v0.12.0) (2026-12-21)
+
+
+### Features
+
+* **submit:** submit prints a summary at a terminal ([2c26e17](https://github.com/lambdasistemi/cardano-wallet-tools/commit/2c26e174bfeb144224f42be954a7b5daacfa3c77))
+
+## [0.11.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.10.0...v0.11.0) (2026-12-21)
+
+
+### Features
+
+* bundle check accepts --network-magic and refuses a bundle built for another magic ([aeb242f](https://github.com/lambdasistemi/cardano-wallet-tools/commit/aeb242f9797496798a782ead9e230f21f30724b0))
+* send refuses a candidate bundle of the other network instead of falling back to version 1 ([ac20399](https://github.com/lambdasistemi/cardano-wallet-tools/commit/ac20399ce8d3fd6041c6bc11a107f7db5f855a96))
+* **submit:** read the witnesses sign wrote beside the bundle ([6a84934](https://github.com/lambdasistemi/cardano-wallet-tools/commit/6a849344d271fe7bee643124bf0aae94ad13018f))
+* **submit:** submit finds the witnesses sign wrote ([3e84f3e](https://github.com/lambdasistemi/cardano-wallet-tools/commit/3e84f3eecfdeed8de58059d0842fdb83620b1190))
+* the offline checks refuse an address of the other network ([220f118](https://github.com/lambdasistemi/cardano-wallet-tools/commit/220f1185e1a8ddae17e310a6253b55d31b6bd417))
+
+
+### Bug Fixes
+
+* a bundle's declared network must agree with its addresses ([80721b6](https://github.com/lambdasistemi/cardano-wallet-tools/commit/80721b618f346e5925aacaf3eae63571f027d918))
+* a resolved input is judged for its network even when another reference of the bundle does not resolve ([0c111b0](https://github.com/lambdasistemi/cardano-wallet-tools/commit/0c111b02f3c5066fc90255d9299fc69c49de2358))
+* **flake:** keep the test-only Singular input away from consumers ([712efe2](https://github.com/lambdasistemi/cardano-wallet-tools/commit/712efe289dde90b264de138c61a55aebf9cb2ce7))
+
 ## [0.10.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.9.1...v0.10.0) (2026-12-21)
 
 

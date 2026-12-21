@@ -73,7 +73,7 @@ accepted :: ByteString -> Expectation
 accepted bytes = do
     run <- checking bytes
     runExit run `shouldBe` ExitSuccess
-    runErr run `shouldBe` ""
+    withoutNoRulesLine (runErr run) `shouldBe` ""
     runOut run
         `shouldSatisfy` isPrefixOf "ok: transactions="
 
@@ -85,7 +85,8 @@ refused check bytes = do
     run <- checking bytes
     runExit run `shouldBe` ExitFailure 22
     runOut run `shouldBe` ""
-    runErr run `shouldSatisfy` isPrefixOf (check <> ":")
+    withoutNoRulesLine (runErr run)
+        `shouldSatisfy` isPrefixOf (check <> ":")
 
 checking :: ByteString -> IO Run
 checking bytes = withTempDir "bundle-profile" $ \dir -> do

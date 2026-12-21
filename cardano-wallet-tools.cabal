@@ -1,6 +1,6 @@
 cabal-version:      3.4
 name:               cardano-wallet-tools
-version:            0.10.0.0
+version:            0.12.0.0
 synopsis:           Wallet-side UTxO, coin, and collateral selection
 description:
   Pure, WASM-portable wallet-side selection for Cardano: coin selection
@@ -177,6 +177,8 @@ library wallet
     Cardano.Wallet.Tools.Wallet.Identity
     Cardano.Wallet.Tools.Wallet.Passphrase
     Cardano.Wallet.Tools.Wallet.Receipt
+    Cardano.Wallet.Tools.Wallet.ReceiptExample
+    Cardano.Wallet.Tools.Wallet.ReceiptSummary
     Cardano.Wallet.Tools.Wallet.RulePackage
     Cardano.Wallet.Tools.Wallet.Settings
     Cardano.Wallet.Tools.Wallet.Signer
@@ -307,8 +309,10 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.NetworkGuardSubmitSpec
     Cardano.Wallet.Tools.Wallet.NetworkSettingSpec
     Cardano.Wallet.Tools.Wallet.OverlayLiteralSpec
+    Cardano.Wallet.Tools.Wallet.ReceiptSummarySpec
     Cardano.Wallet.Tools.Wallet.ResolutionSpec
     Cardano.Wallet.Tools.Wallet.RulePackagesSpec
+    Cardano.Wallet.Tools.Wallet.RulesDisclosureSpec
     Cardano.Wallet.Tools.Wallet.RulesSpec
     Cardano.Wallet.Tools.Wallet.SendBundleSpec
     Cardano.Wallet.Tools.Wallet.SendConfirmationSpec
@@ -327,6 +331,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.SubmitNetworkSpec
     Cardano.Wallet.Tools.Wallet.SubmitReceiptSpec
     Cardano.Wallet.Tools.Wallet.SubmitRecoverySpec
+    Cardano.Wallet.Tools.Wallet.SubmitSummarySpec
     Cardano.Wallet.Tools.Wallet.SubmitWitnessesSpec
     Cardano.Wallet.Tools.Wallet.TerminalControlSpec
     Cardano.Wallet.Tools.Wallet.UsageErrorSpec
@@ -340,6 +345,7 @@ test-suite spec
     Support.NetworkGuard
     Support.Offline
     Support.Payment
+    Support.Receipts
     Support.Resolution
     Support.RuleRuns
     Support.Rules

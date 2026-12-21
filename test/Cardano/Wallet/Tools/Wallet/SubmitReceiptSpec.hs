@@ -15,6 +15,7 @@ import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , BundleTransaction (..)
     )
+import Cardano.Wallet.Tools.Wallet.Receipt (renderReceipt)
 import Data.Aeson (Value (..))
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
@@ -22,6 +23,7 @@ import Data.List (isInfixOf)
 import Data.Vector qualified as V
 import Support.Chain
 import Support.Ledger
+import Support.Receipts
 import System.Directory (doesFileExist)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -84,6 +86,19 @@ spec =
                         )
                         claimed
                     out `shouldSatisfy` (not . ("effects" `isInfix`))
+            it
+                "prints, for a fixed run, the very bytes the base of this change printed"
+                $ withScenario
+                $ \s -> do
+                    fakeSetPlans (scFake s) (replicate 3 (Accept 1))
+                    (_, out, _) <- runSubmit s
+                    golden <- threeChainedJson
+                    BC.pack out `shouldBe` golden
+            it
+                "renders every kind of outcome as the base of this change rendered it"
+                $ do
+                    golden <- allOutcomesJson
+                    renderReceipt allOutcomes `shouldBe` golden
             it "--receipt writes the same bytes to a new file" $
                 withScenario $ \s -> do
                     fakeSetPlans (scFake s) (replicate 3 (Accept 0))

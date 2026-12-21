@@ -728,7 +728,7 @@ withoutRules = describe "with no rule set configured" $ do
             run <- viaCwt ["bundle", "check", dir </> "bundle.json"] ""
             runExit run `shouldBe` ExitSuccess
             runOut run `shouldSatisfy` isPrefixOf "ok: transactions=3 "
-            runErr run `shouldBe` ""
+            withoutNoRulesLine (runErr run) `shouldBe` ""
     it "reads the rule set for sign and bundle check only" $
         withStage allKeep $ \dir -> do
             secret <- passphraseFile dir secretText
