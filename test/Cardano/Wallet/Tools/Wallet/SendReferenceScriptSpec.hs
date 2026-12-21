@@ -36,6 +36,7 @@ import Cardano.Ledger.Api.Scripts.Data
     , dataToBinaryData
     , hashData
     )
+import Cardano.Ledger.Api.Tx (bodyTxL)
 import Cardano.Ledger.Api.Tx.Body
     ( feeTxBodyL
     , inputsTxBodyL
@@ -61,6 +62,14 @@ import Cardano.Ledger.Mary.Value (MaryValue (..), MultiAsset)
 import Cardano.Ledger.Plutus.Language (Plutus (..), PlutusBinary (..))
 import Cardano.Ledger.Shelley.Scripts (mkRequireSignature)
 import Cardano.Ledger.TxIn (TxIn)
+import Cardano.Wallet.Tools.Ledger.Bundle
+    ( Bundle (..)
+    , BundleTransaction (..)
+    , decodeBundle
+    )
+import Cardano.Wallet.Tools.Ledger.Envelope
+    ( decodeTransactionEnvelope
+    )
 import Data.ByteString qualified as BS
 import Data.ByteString.Short qualified as SBS
 import Data.Foldable (toList)
@@ -94,6 +103,7 @@ spec =
                 ( \carrier ->
                     describe ("an output carrying " <> carrierName carrier) $ do
                         paidFromThePlainOutput carrier
+                        bundleNeverNamesIt carrier
                         refusedWhenOnlyTheCarrierCovers carrier
                 )
                 [ ReferenceScript
@@ -200,6 +210,8 @@ data Observation = Observation
     -- ^ the outputs of each at the recipient
     , obsReturned :: [[MaryValue]]
     -- ^ the outputs of each at the wallet
+    , obsSigned :: Int
+    -- ^ how many signatures the signer of the command was asked for
     , obsSubmitted :: Int
     -- ^ how many submissions the chain took
     }
@@ -207,8 +219,10 @@ data Observation = Observation
 -- | Run @send@ for a payment and observe it.
 observe :: Maybe Carrier -> World -> [Ask] -> IO Observation
 observe carrier world asks = do
-    (code, out, err) <-
-        runTree world (sendLine world (map recipientText asks) ["--yes"])
+    ((code, out, err), signed) <-
+        runTreeCounting
+            world
+            (sendLine world (map recipientText asks) ["--yes"])
     bodies <- sentTransactions world
     submitted <- length <$> submissions world
     let outputsAt address body =
@@ -232,6 +246,7 @@ observe carrier world asks = do
             , obsFee = [let Coin f = b ^. feeTxBodyL in f | b <- bodies]
             , obsPaid = map (outputsAt payee) bodies
             , obsReturned = map (outputsAt walletAddress) bodies
+            , obsSigned = signed
             , obsSubmitted = submitted
             }
 
@@ -246,6 +261,7 @@ data Kind
     | TokensBack
     | Stdout
     | Shortfall
+    | Signed
     | Submitted
     | BundleStatus
     | BundleStdout
@@ -318,6 +334,7 @@ refusedProblems o (bundleExit, bundleOut, bundleWritten) =
         , [Problem Stdout (obsOut o) | not (null (obsOut o))]
         , [Problem Shortfall (obsErr o) | not ("short by" `isInfixOf` obsErr o)]
         , [Problem Inputs (show (obsSelected o)) | not (null (obsSelected o))]
+        , [Problem Signed (show (obsSigned o)) | obsSigned o /= 0]
         , [ Problem Submitted (show (obsSubmitted o))
           | obsSubmitted o /= 0
           ]
@@ -341,6 +358,38 @@ paidFromThePlainOutput carrier =
             o <- observe (Just carrier) world [ask payee 5000000 []]
             coveredProblems 5000000 [] ["small plain output"] o
                 `shouldBe` []
+
+{- | A payment the plain output covers, asked for a bundle for an external
+signer: the transaction it carries spends the plain output only.
+-}
+bundleNeverNamesIt :: Carrier -> Spec
+bundleNeverNamesIt carrier =
+    it "a bundle for an external signer spends the plain output only" $
+        withHeld (Just carrier) $ \world -> do
+            let file = worldDirectory world </> "paid.bundle"
+            (code, _, err) <-
+                runTree
+                    world
+                    ( ["send"]
+                        <> ["--to", recipientText (ask payee 5000000 [])]
+                        <> ["--bundle", file, "--from", walletText]
+                        <> providerArguments
+                        <> ["--yes"]
+                    )
+            (code, err) `shouldBe` (ExitSuccess, err)
+            bundle <-
+                BS.readFile file >>= either (fail . show) pure . decodeBundle
+            let spent tx =
+                    either
+                        (const ["the envelope is not a transaction"])
+                        ( \t ->
+                            map
+                                (labelOf (Just carrier))
+                                (Set.toList (t ^. bodyTxL . inputsTxBodyL))
+                        )
+                        (decodeTransactionEnvelope (bundleTxEnvelope tx))
+            map spent (toList (bundleTransactions bundle))
+                `shouldBe` [["small plain output"]]
 
 {- | The same payment asked for a bundle: a refusal leaves nothing on
 disk. The exit, the standard output and whether the file exists.
@@ -427,6 +476,7 @@ theJudgementsCanFail =
                     , obsFee = [fee]
                     , obsPaid = [[maryValue 5000000 []]]
                     , obsReturned = [[maryValue (10000000 - 5000000 - fee) []]]
+                    , obsSigned = 1
                     , obsSubmitted = 1
                     }
             refused =
@@ -439,6 +489,7 @@ theJudgementsCanFail =
                     , obsFee = []
                     , obsPaid = []
                     , obsReturned = []
+                    , obsSigned = 0
                     , obsSubmitted = 0
                     }
             clean = (ExitFailure 27, "", False)
@@ -520,6 +571,8 @@ theJudgementsCanFail =
                 Inputs
                 refused{obsSelected = [["small plain output"]]}
                 clean
+        it "report a refusal that asked the signer to sign alone" $
+            onlyRefused Signed refused{obsSigned = 1} clean
         it "report a refusal that reached the submitter alone" $
             onlyRefused Submitted refused{obsSubmitted = 1} clean
         it "report a bundle run with another status alone" $

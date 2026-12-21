@@ -63,6 +63,7 @@ module Cardano.Wallet.Tools.Wallet
     , WalletCommand (..)
     , walletParser
     , runWallet
+    , runWalletSigning
     ) where
 
 import Cardano.Wallet.Tools.Cli.Vault
@@ -75,9 +76,14 @@ import Cardano.Wallet.Tools.Ledger.Cli.Bundle
     ( CheckPassed (..)
     )
 import Cardano.Wallet.Tools.Sign
-    ( attachWitnesses
+    ( Signer
+    , attachWitnesses
     , signTxBody
     , transactionBodyBytes
+    )
+import Cardano.Wallet.Tools.Vault.Payload
+    ( OpenedKey
+    , signerFromKey
     )
 import Cardano.Wallet.Tools.Wallet.Backend
     ( ChainBackend (..)
@@ -302,7 +308,18 @@ the host decides what an exit status does.
 -}
 runWallet
     :: WalletMount -> ChainBackend -> WalletCommand -> IO ExitCode
-runWallet mount backend = \case
+runWallet = runWalletSigning signerFromKey
+
+{- | The same, with the signer of @send@ made of the opened key given: a test
+hands the command a signer that counts the signatures it is asked for.
+-}
+runWalletSigning
+    :: (OpenedKey -> Signer IO)
+    -> WalletMount
+    -> ChainBackend
+    -> WalletCommand
+    -> IO ExitCode
+runWalletSigning signerOf mount backend = \case
     Seal options ->
         runVaultSeal options >>= \case
             Right () -> pure ExitSuccess
@@ -340,6 +357,7 @@ runWallet mount backend = \case
         runSubmit (mountInvocation mount) backend options
     Send options ->
         runSend
+            signerOf
             (mountInvocation mount)
             (passphraseVariables mount)
             backend

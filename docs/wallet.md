@@ -351,7 +351,7 @@ Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
 
 Options:
   -h, --help                 Show this help text
-  --to RECIPIENT             Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written (example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX')
+  --to RECIPIENT             Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written, and it pays from plain outputs and outputs holding tokens, leaving alone every output that carries a reference script or a datum (example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX')
   --yes                      Go on without asking on the terminal (default: False)
   --bundle FILE              Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read
   --from ADDRESS             The address of the wallet that pays, whose key hash is the signer of the bundle
@@ -371,7 +371,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 
 | option | environment variable | configuration key | description |
 |---|---|---|---|
-| `--to RECIPIENT` | - | - | Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written. Example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'. |
+| `--to RECIPIENT` | - | - | Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written, and it pays from plain outputs and outputs holding tokens, leaving alone every output that carries a reference script or a datum. Example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'. |
 | `--yes` | - | - | Go on without asking on the terminal; without it and with no terminal send refuses. Default: False. |
 | `--bundle FILE` | - | - | Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read; it needs --from |
 | `--from ADDRESS` | - | - | The address of the wallet that pays, whose key hash is the signer of the bundle |

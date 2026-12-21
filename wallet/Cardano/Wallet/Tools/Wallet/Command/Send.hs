@@ -75,8 +75,9 @@ import Cardano.Wallet.Tools.Ledger.SignBundle
     , renderSignRefusal
     )
 import Cardano.Wallet.Tools.Selection.Strategy (Shortfall (..))
+import Cardano.Wallet.Tools.Sign (Signer)
 import Cardano.Wallet.Tools.Vault.Payload
-    ( signerFromKey
+    ( OpenedKey
     , verificationKey
     )
 import Cardano.Wallet.Tools.Wallet.Backend
@@ -209,7 +210,7 @@ sendParser =
                     , reader str
                     , metavar "RECIPIENT"
                     , help
-                        "Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written"
+                        "Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written, and it pays from plain outputs and outputs holding tokens, leaving alone every output that carries a reference script or a datum"
                     , example "'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'"
                     ]
                 )
@@ -269,13 +270,20 @@ data End
     | -- | submit's outcome, already told
       Ended ExitCode
 
-{- | Perform the command and say how it ended: the label starts its lines on
-standard error, the variables are the names of the development passphrase
-variable the program reads.
+{- | Perform the command and say how it ended: the signer is made of the
+opened key by the function given (a test hands it one that counts the
+signatures it is asked for), the label starts its lines on standard error,
+the variables are the names of the development passphrase variable the
+program reads.
 -}
 runSend
-    :: String -> [String] -> ChainBackend -> SendOptions -> IO ExitCode
-runSend label variables backend options =
+    :: (OpenedKey -> Signer IO)
+    -> String
+    -> [String]
+    -> ChainBackend
+    -> SendOptions
+    -> IO ExitCode
+runSend signerOf label variables backend options =
     runExceptT run >>= \case
         Right () -> pure ExitSuccess
         Left (Refused why) -> say why >> pure (ExitFailure sendRefused)
@@ -402,7 +410,7 @@ runSend label variables backend options =
             (ToChain _, Just opened) -> do
                 witnesses <-
                     ExceptT . fmap (first (Refused . renderSignRefusal)) $
-                        bundleWitnesses (signerFromKey opened) bundle
+                        bundleWitnesses (signerOf opened) bundle
                 outcome <-
                     liftIO . submitBundle backend terms bytes $
                         map snd witnesses
