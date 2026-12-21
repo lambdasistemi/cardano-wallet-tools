@@ -17,6 +17,7 @@ import Cardano.Wallet.Tools.Ledger.Cli.Bundle
     )
 import Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( joinedLocal
+    , localLine
     , refuseMalformed
     , refuseRedefinitions
     )
@@ -77,6 +78,7 @@ runBundleCheckCommand command = runExceptT $ do
     forM_ ((,) <$> package <*> local) $
         refusal . except . uncurry refuseRedefinitions
     forM_ local (refusal . except . refuseMalformed)
+    liftIO (mapM_ (TIO.hPutStrLn stderr . localLine) local)
     ExceptT $
         runBundleCheckWith
             (maybe id joinedLocal local <$> package)
