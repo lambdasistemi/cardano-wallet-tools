@@ -550,19 +550,15 @@ theDocumentationShowsIt =
             it "fail a page with the refusal and no lines of the wallet" $
                 inPage (unlines (take 1 shown))
                     `shouldSatisfy` not . pageShows shown
-            it "fail a page with one line of the wallet off by a lovelace" $
-                inPage
-                    ( unlines
-                        ( map
-                            ( \l ->
-                                if "plain outputs" `isInfixOf` l
-                                    then "cwt:   plain outputs: 59.100001 ada in 3 outputs"
-                                    else l
-                            )
-                            shown
-                        )
-                    )
-                    `shouldSatisfy` not . pageShows shown
+            it "fail a page with one line of the wallet off by a lovelace" $ do
+                let honest = groupLine storyWallet Plain
+                    off = label <> "  plain outputs: 59.100001 ada in 3 outputs"
+                    altered = map (\l -> if l == honest then off else l) shown
+                -- the page differs from the honest one on that line alone
+                length altered `shouldBe` length shown
+                [(h, l) | (h, l) <- zip shown altered, h /= l]
+                    `shouldBe` [(honest, off)]
+                inPage (unlines altered) `shouldSatisfy` not . pageShows shown
             it "fail a shortfall that is nothing at all" $
                 inPage "" `shouldSatisfy` not . pageShows []
             it "fail a page without the sentence on the provider's balance" $
