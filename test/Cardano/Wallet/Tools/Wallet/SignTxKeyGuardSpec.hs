@@ -694,6 +694,9 @@ spec = describe "sign-tx key guard" $ do
                     `shouldSatisfy` any (isInfixOf "--allow-unlisted-key")
                 page `shouldSatisfy` isInfixOf "changes the default"
   where
+    -- the first digit replaced by a character whose low byte is that digit
+    lookalike [] = []
+    lookalike (digit : rest) = toEnum (0x100 + fromEnum digit) : rest
     malformed =
         [ ("55 hexadecimal characters", take 55 (hashHex mine))
         , ("57 hexadecimal characters", hashHex mine <> "0")
@@ -702,6 +705,10 @@ spec = describe "sign-tx key guard" $ do
             , 'g' : drop 1 (hashHex mine)
             )
         , ("a 0x prefix", "0x" <> hashHex mine)
+        ,
+            ( "56 characters one of which is a non-ASCII character that truncates to the hexadecimal digit it replaces"
+            , lookalike (hashHex mine)
+            )
         , ("no characters", "")
         ,
             ( "a value with spaces"

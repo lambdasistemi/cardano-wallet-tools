@@ -51,6 +51,8 @@ import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as B16
+import Data.ByteString.Char8 qualified as BS8
+import Data.Char (isAscii, isHexDigit)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -119,12 +121,12 @@ signTxParser =
 
 keyHashReader :: String -> Either String ByteString
 keyHashReader text =
-    case B16.decode (encodeAscii text) of
+    case B16.decode (BS8.pack text) of
         Right bytes
-            | BS.length bytes == 28 -> Right bytes
+            | all isAsciiHexDigit text, BS.length bytes == 28 -> Right bytes
         _ -> Left "a key hash is 56 hexadecimal characters (28 bytes)"
   where
-    encodeAscii = BS.pack . map (fromIntegral . fromEnum)
+    isAsciiHexDigit c = isAscii c && isHexDigit c
 
 {- | The decision for an expected key hash, the override, the hash of the
 key and the transaction's required signers. A mismatch wins over every
