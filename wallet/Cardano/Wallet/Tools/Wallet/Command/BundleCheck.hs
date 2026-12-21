@@ -15,7 +15,11 @@ import Cardano.Wallet.Tools.Ledger.Cli.Bundle
     , CheckPassed
     , runBundleCheckWith
     )
-import Cardano.Wallet.Tools.Ledger.LocalOverlay (joinedLocal)
+import Cardano.Wallet.Tools.Ledger.LocalOverlay
+    ( joinedLocal
+    , refuseMalformed
+    , refuseRedefinitions
+    )
 import Cardano.Wallet.Tools.Ledger.Rules (packageLine)
 import Cardano.Wallet.Tools.Wallet.RulePackage (loadLocal, loadRules)
 import Cardano.Wallet.Tools.Wallet.Settings
@@ -24,9 +28,11 @@ import Cardano.Wallet.Tools.Wallet.Settings
     , bundleFile
     , rulesWithLocalOverlay
     )
+import Control.Monad (forM_)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except
     ( ExceptT (..)
+    , except
     , runExceptT
     , withExceptT
     )
@@ -58,8 +64,8 @@ bundleCheckParser =
 {- | Read the rule set package, if any, and the signer's own overlay, if
 any, then check the bundle under the package with the overlay joined to
 it, as @sign@ joins it. The package that was read is named on standard
-error, whatever the bundle's outcome; a package that is refused is the
-one line of its refusal and the bundle is not read.
+error, whatever the bundle's outcome; a package or an overlay that is
+refused is the one line of its refusal and the bundle is not read.
 -}
 runBundleCheckCommand
     :: BundleCheckCommand -> IO (Either [String] CheckPassed)
@@ -68,6 +74,9 @@ runBundleCheckCommand command = runExceptT $ do
     liftIO (mapM_ (TIO.hPutStrLn stderr . packageLine) package)
     local <-
         refusal (traverse (ExceptT . loadLocal) (checkLocalOverlay command))
+    forM_ ((,) <$> package <*> local) $
+        refusal . except . uncurry refuseRedefinitions
+    forM_ local (refusal . except . refuseMalformed)
     ExceptT $
         runBundleCheckWith
             (maybe id joinedLocal local <$> package)
