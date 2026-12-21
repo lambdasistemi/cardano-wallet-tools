@@ -33,6 +33,7 @@ module Cardano.Wallet.Tools.Ledger.Payment
 
 import Cardano.Crypto.Hash (hashToBytes)
 import Cardano.Ledger.Address (Addr)
+import Cardano.Ledger.Api.Scripts.Data (Datum (..))
 import Cardano.Ledger.Api.Tx (getMinFeeTx, mkBasicTx)
 import Cardano.Ledger.Api.Tx.Body
     ( feeTxBodyL
@@ -41,10 +42,13 @@ import Cardano.Ledger.Api.Tx.Body
     , outputsTxBodyL
     )
 import Cardano.Ledger.Api.Tx.Out
-    ( getMinCoinTxOut
+    ( datumTxOutL
+    , getMinCoinTxOut
     , mkBasicTxOut
+    , referenceScriptTxOutL
     , valueTxOutL
     )
+import Cardano.Ledger.BaseTypes (StrictMaybe (..))
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Core (PParams, TopTx, TxBody, TxOut)
@@ -132,6 +136,11 @@ type Asset = (PolicyID, AssetName)
 {- | The payment of the recipients out of the wallet's outputs, change
 back to the wallet address. Every output given must be one the wallet's
 single key unlocks: the fee allows one key witness.
+
+Only the outputs that are money are spent: one that carries a reference
+script, an inline datum or a datum hash is left alone, at any amount (see
+'spendable'). The shortfall of a payment those outputs alone could cover
+is the shortfall of the rest.
 -}
 buildPayment
     :: PParams ConwayEra
@@ -159,8 +168,25 @@ buildPayment params wallet outputs recipients
                     ]
                     [ Candidate ref (toValue (out ^. valueTxOutL))
                     | (ref, out) <- Map.toList outputs
+                    , spendable out
                     ]
                 )
+
+{- | An output the wallet may spend: it carries no reference script and no
+datum. A deployed reference script is read by other transactions, and an
+output with a datum is read by whatever put the datum there; spending
+either destroys what it carries, whatever it is worth in ada. Outputs that
+hold tokens are spendable.
+-}
+spendable :: TxOut ConwayEra -> Bool
+spendable out = noScript && noDatum
+  where
+    noScript = case out ^. referenceScriptTxOutL of
+        SNothing -> True
+        SJust _ -> False
+    noDatum = case out ^. datumTxOutL of
+        NoDatum -> True
+        _ -> False
 
 -- | The lines a person reads before confirming.
 paymentSummary :: Payment -> [Text]

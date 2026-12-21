@@ -65,7 +65,8 @@ flag werror
 flag devnet-tools
   description:
     Build the test setup of the devnet acceptance (a token minted to a
-    throwaway wallet); it is not part of the product and is never installed.
+    throwaway wallet, outputs that carry a script or a datum put at one);
+    it is not part of the product and is never installed.
 
   manual:      True
   default:     False
@@ -256,6 +257,31 @@ executable devnet-mint-token
     , microlens
     , text
 
+executable devnet-seed-outputs
+  import:         warnings, language
+  hs-source-dirs: devnet
+  main-is:        SeedOutputs.hs
+
+  if !flag(devnet-tools)
+    buildable: False
+
+  build-depends:
+    , base
+    , base16-bytestring
+    , bytestring
+    , cardano-crypto-class
+    , cardano-ledger-api
+    , cardano-ledger-conway
+    , cardano-ledger-core
+    , cardano-ledger-mary
+    , cardano-ledger-shelley
+    , cardano-strict-containers
+    , cardano-wallet-tools:ledger
+    , containers
+    , microlens
+    , plutus-core
+    , text
+
 test-suite spec
   import:             warnings, language
   type:               exitcode-stdio-1.0
@@ -317,6 +343,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.SendNetworkSpec
     Cardano.Wallet.Tools.Wallet.SendPaymentSpec
     Cardano.Wallet.Tools.Wallet.SendRecipientSpec
+    Cardano.Wallet.Tools.Wallet.SendReferenceScriptSpec
     Cardano.Wallet.Tools.Wallet.SendRefusalsSpec
     Cardano.Wallet.Tools.Wallet.SendV2Spec
     Cardano.Wallet.Tools.Wallet.SettingsSpec
