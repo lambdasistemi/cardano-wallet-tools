@@ -29,12 +29,16 @@ else's address pass as the signer's is refused.
 - **local-overlay-shown** — the signer view prints one line with the local
   overlay's path and its sha256, before any passphrase, and every name the view
   takes from the local overlay is marked as local. Without `--local-overlay`,
-  the view is byte-identical to today's.
+  the view is byte-identical to today's. The view is written to stderr, and when the
+  passphrase is read, everything written to stderr so far is exactly the whole
+  view (byte for byte, final newline included).
 - **add-only** — a local overlay triple whose subject is a term the package
   defines (in its overlay, its rules or the vocabulary), or that gives such a
-  term another type, is refused. The refusal names the triple and the file.
+  term another type, is refused. The refusal names the triple and the file, and
+  it comes before any other check the triple would also fail.
   Control: the valid overlay is accepted.
-- **payer-is-signer** — every payment-key identifier the local overlay declares
+- **payer-is-signer** — every payment-key identifier the local overlay declares,
+  whatever its subject (a `urn:cardano:id:` IRI, another IRI or a blank node),
   must be the key hash of a key the signing command uses (the vault identity or
   the `--signing-key` file). Otherwise the command is refused, naming the
   declaration, and no witness is written. Control: the overlay written for the
@@ -44,7 +48,9 @@ else's address pass as the signer's is refused.
   signer's own key: the payer entity with its payment key hash, and the address
   for `--network-magic`. It takes the key as `cwt address` does, and its output
   is accepted by `cwt sign` for that key. It follows cwt's help style
-  (cli-user-first): one-screen help and the normal path first. The commit owner
+  (cli-user-first): the normal path first, and a help page no longer than
+  `cwt address --help` (both tested against a fixed 42 lines, the size the shared
+  key settings give today; one screen for every key-taking command is cwt #71). The commit owner
   names it and records the name in decisions.md (for example
   `cwt rules local-overlay`).
 - **same-names-as-package-overlay** — the overlay the command writes uses the
