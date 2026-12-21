@@ -1,4 +1,4 @@
-Usage: cwt bundle check FILE [--network-magic N] [--rules DIR] [--rules-identity IDENTITY]
+Usage: cwt bundle check FILE [--network-magic N] [--rules DIR] [--rules-identity IDENTITY] [--local-overlay FILE]
 
 Run the offline checks and the rules of a bundle file: no network, no key
 
@@ -8,6 +8,7 @@ Options:
   --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
   --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory)
   --rules-identity IDENTITY  Identity the rule set package must have (sha256: and 64 lowercase hex digits)
+  --local-overlay FILE       The signer's own overlay (Turtle) joined to the rule set package's: the payment keys it declares are shown and are checked when signing
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

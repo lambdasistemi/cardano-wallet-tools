@@ -675,10 +675,11 @@ A package is the same for every user, so it cannot name what is the
 signer's own, such as the address that pays. The signer's own overlay is a
 Turtle file of the signer, named by `--local-overlay` (its value is the
 file), by `CWT_LOCAL_OVERLAY` (in a mounted command tree, the mount's own prefix) or
-by the `local-overlay` key of the configuration file. `sign` joins its
-statements to the overlay of the package before the rules run, so a rule
-that matches the label `signer.payer` finds the payer. The option with no
-rule set package named is refused as a usage error, before anything is read.
+by the `local-overlay` key of the configuration file. `sign` and
+`bundle check` join its statements to the overlay of the package before the
+rules run, so a rule that matches the label `signer.payer` finds the payer.
+The option with no rule set package named is refused as a usage error, before
+anything is read, by both.
 
 `cwt local-overlay` writes the overlay of a key, for `sign --local-overlay`:
 the payer, labelled `signer.payer`, and the same `PaymentKey` identifier
@@ -722,6 +723,19 @@ before the passphrase is asked for. The names the overlay gives are shown
 in the view with a ` [local]` suffix, as `` `[local]` ``, so a signer can tell
 them from the package's own; the rules see the names as written.
 
+`bundle check` prints the same line on standard error, after the `rule set:`
+line, whatever the outcome of the bundle. It opens no key. For each payment
+key the overlay declares it prints one line, naming the hex and the labels of
+the entities that declare it:
+
+```text
+local overlay: the payment key <hex> (<labels>) is checked when signing
+```
+
+The payment keys the overlay declares are shown and are checked when signing:
+`bundle check` does not refuse on them, and `sign` refuses a key that is not
+the signer's, as below.
+
 The overlay adds only. A statement about a term the package defines, a
 subject of its overlay, a shape of its rules or a term of the vocabularies
 the rules are written in, is refused before the bundle is read, naming the
@@ -742,6 +756,23 @@ local overlay refused: <file>: the payment key <hex> (<labels>) is not the key h
 
 Nothing is signed after either refusal. Both end with the status of `sign`
 refusing, 25.
+
+`bundle check` refuses an overlay that redefines a term of the package before
+the bundle is read, with the same refusal as `sign` in the first of the two
+forms above, and ends with the status of `bundle check` refusing, 22. Its
+failures are printed without the program name that `sign` puts before its own
+refusals.
+
+An identifier of the overlay that is not well formed, such as a payment key
+whose bytes are not 56 lowercase hex digits, is refused by both commands, before
+the bundle is read and after the statements about the package are looked at,
+in a form of its own:
+
+```text
+local overlay refused: <file>: the <leaf type> bytes "<hex>" are not the lowercase hex of that identifier
+```
+
+For `bundle check` the status is 22, as for a redefinition.
 
 ## The common profile
 
@@ -783,6 +814,22 @@ Listed here, not made here:
   earlier is the format decision, not made here.
 
 ## Submitting
+
+`cwt submit BUNDLE` without `--witnesses` reads, for each transaction of the
+bundle, the file `<identity hex>.witness` in the directory of the bundle: the
+name `cwt sign` writes there. A transaction whose file is not there is not
+refused for that alone; a witness that is still missing is refused with the
+key hash and the directory and file name that were looked for. No other file
+of the directory is read, so a witness of another bundle kept beside it is
+never used. Standard error names each witness file used, in the order of the
+transactions. With `--witnesses`, exactly the paths given are read, and
+nothing is added to them. Signing and submitting the same bundle therefore
+needs no option:
+
+```sh
+cwt sign bundle.json --signing-key-vault alice.age
+cwt submit bundle.json --koios-url https://preprod.koios.rest/api/v1 --network-magic 1
+```
 
 The planner of the sublibrary turns a bundle, the detached witnesses,
 the outputs the inputs resolve to, where the chain holds each

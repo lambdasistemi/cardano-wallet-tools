@@ -28,7 +28,6 @@ import Cardano.Wallet.Tools.Ledger.Bundle
     )
 import Cardano.Wallet.Tools.Ledger.Envelope
     ( encodeTextEnvelope
-    , hexText
     , witnessEnvelope
     )
 import Cardano.Wallet.Tools.Ledger.LocalOverlay
@@ -69,6 +68,7 @@ import Cardano.Wallet.Tools.Wallet.Signer
     , openSigner
     , resolveSigner
     )
+import Cardano.Wallet.Tools.Wallet.WitnessName (witnessFileName)
 import Cardano.Wallet.Tools.Wallet.Witnesses (writeWitnessFiles)
 import Control.Exception (IOException, try)
 import Control.Monad (forM_, when)
@@ -173,7 +173,7 @@ runSign label variables options = runExceptT $ do
                 (takeDirectory (signBundlePath options))
                 (signWitnessDirectory options)
         planned =
-            [ directory </> hexText (bundleTxIdentity tx) <> ".witness"
+            [ directory </> witnessFileName (bundleTxIdentity tx)
             | tx <- toList (bundleTransactions bundle)
             ]
     forM_ planned $ \path -> do
