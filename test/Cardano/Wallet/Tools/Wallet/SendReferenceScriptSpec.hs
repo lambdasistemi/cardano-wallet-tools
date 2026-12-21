@@ -57,14 +57,14 @@ import Cardano.Ledger.Conway.Scripts
     )
 import Cardano.Ledger.Core (Script, fromNativeScript)
 import Cardano.Ledger.Keys (VKey (..), coerceKeyRole, hashKey)
-import Cardano.Ledger.Mary.Value (MaryValue (..))
+import Cardano.Ledger.Mary.Value (MaryValue (..), MultiAsset)
 import Cardano.Ledger.Plutus.Language (Plutus (..), PlutusBinary (..))
 import Cardano.Ledger.Shelley.Scripts (mkRequireSignature)
 import Cardano.Ledger.TxIn (TxIn)
 import Data.ByteString qualified as BS
 import Data.ByteString.Short qualified as SBS
 import Data.Foldable (toList)
-import Data.List (isInfixOf)
+import Data.List (isInfixOf, zip4)
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import Lens.Micro ((&), (.~), (^.))
@@ -217,7 +217,7 @@ observe carrier world asks = do
             , out' ^. addrTxOutL == address
             ]
         inputsOf body = Set.toList (body ^. inputsTxBodyL)
-        adaOf ref =
+        heldAda ref =
             maybe
                 0
                 (\o -> let MaryValue (Coin c) _ = o ^. valueTxOutL in c)
@@ -228,61 +228,104 @@ observe carrier world asks = do
             , obsOut = out
             , obsErr = err
             , obsSelected = [map (labelOf carrier) (inputsOf b) | b <- bodies]
-            , obsInputAda = [sum (map adaOf (inputsOf b)) | b <- bodies]
+            , obsInputAda = [sum (map heldAda (inputsOf b)) | b <- bodies]
             , obsFee = [let Coin f = b ^. feeTxBodyL in f | b <- bodies]
             , obsPaid = map (outputsAt payee) bodies
             , obsReturned = map (outputsAt walletAddress) bodies
             , obsSubmitted = submitted
             }
 
-{- | What a payment the plain output covers must come to: paid from the
-plain output only, the recipient given exactly what was asked, and the
-change the rest of what was spent less the fee, with the tokens the
-inputs held.
+-- | What a judgement checks, one kind of fault each.
+data Kind
+    = ExitStatus
+    | Transactions
+    | Inputs
+    | Recipient
+    | Fee
+    | AdaBalance
+    | TokensBack
+    | Stdout
+    | Shortfall
+    | Submitted
+    | BundleStatus
+    | BundleStdout
+    | BundleWritten
+    deriving (Eq, Show)
+
+-- | A fault found in a run: its kind, and what was seen.
+data Problem = Problem Kind String
+    deriving (Eq, Show)
+
+kindOf :: Problem -> Kind
+kindOf (Problem kind _) = kind
+
+adaOf :: MaryValue -> Integer
+adaOf (MaryValue (Coin c) _) = c
+
+tokensOf :: MaryValue -> MultiAsset
+tokensOf (MaryValue _ m) = m
+
+{- | What a payment the plain output covers must come to: one transaction,
+paid from the plain output only, the recipient given exactly what was
+asked, a fee, nothing lost (the ada of the inputs is what the recipient
+and the change hold and the fee), and the tokens of the inputs in the
+change.
 -}
 coveredProblems
     :: Integer
     -> [((Int, Int), Integer)]
     -> [String]
     -> Observation
-    -> [String]
+    -> [Problem]
 coveredProblems paying tokens spentLabels o =
     concat
-        [ ["exit " <> show (obsExit o) | obsExit o /= ExitSuccess]
-        , [ "inputs " <> show (obsSelected o)
-          | obsSelected o /= [spentLabels]
+        [ [Problem ExitStatus (show (obsExit o)) | obsExit o /= ExitSuccess]
+        , [ Problem Transactions (show (length (obsSelected o)))
+          | length (obsSelected o) /= 1
           ]
-        , [ "recipient got " <> show (obsPaid o)
-          | obsPaid o /= [[maryValue paying []]]
+        , [Problem Inputs (show s) | s <- obsSelected o, s /= spentLabels]
+        , [ Problem Recipient (show p)
+          | p <- obsPaid o
+          , p /= [maryValue paying []]
           ]
-        , [ "fee " <> show (obsFee o)
-          | any (<= 0) (obsFee o) || length (obsFee o) /= 1
+        , [Problem Fee (show f) | f <- obsFee o, f <= 0]
+        , [ Problem AdaBalance (show (inputs, paid, returned, fee))
+          | (inputs, paid, returned, fee) <-
+                zip4
+                    (obsInputAda o)
+                    (map (sum . map adaOf) (obsPaid o))
+                    (map (sum . map adaOf) (obsReturned o))
+                    (obsFee o)
+          , inputs /= paid + returned + fee
           ]
-        , [ "change " <> show (obsReturned o)
-          | obsReturned o /= expectedChange
+        , [ Problem TokensBack (show r)
+          | r <- obsReturned o
+          , map tokensOf r /= [tokensOf (maryValue 0 tokens)]
           ]
-        ]
-  where
-    expectedChange =
-        [ [maryValue (ada - paying - fee) tokens]
-        | (ada, fee) <- zip (obsInputAda o) (obsFee o)
         ]
 
 {- | What a payment only a carrier could cover must come to: status 27,
-nothing on standard output, the shortfall named, nothing handed to the
-submitter, and no bundle written by the same payment asked for a bundle.
+nothing on standard output, the shortfall named, no input selected,
+nothing handed to the submitter, and no bundle written by the same
+payment asked for a bundle (with status 27 and nothing on standard
+output as well).
 -}
-refusedProblems :: Observation -> (ExitCode, String, Bool) -> [String]
+refusedProblems
+    :: Observation -> (ExitCode, String, Bool) -> [Problem]
 refusedProblems o (bundleExit, bundleOut, bundleWritten) =
     concat
-        [ ["exit " <> show (obsExit o) | obsExit o /= ExitFailure 27]
-        , ["stdout " <> show (obsOut o) | not (null (obsOut o))]
-        , ["no shortfall named" | not ("short by" `isInfixOf` obsErr o)]
-        , ["inputs " <> show (obsSelected o) | not (null (obsSelected o))]
-        , ["submissions " <> show (obsSubmitted o) | obsSubmitted o /= 0]
-        , ["bundle exit " <> show bundleExit | bundleExit /= ExitFailure 27]
-        , ["bundle stdout " <> show bundleOut | not (null bundleOut)]
-        , ["a bundle was written" | bundleWritten]
+        [ [Problem ExitStatus (show (obsExit o)) | obsExit o /= ExitFailure 27]
+        , [Problem Stdout (obsOut o) | not (null (obsOut o))]
+        , [Problem Shortfall (obsErr o) | not ("short by" `isInfixOf` obsErr o)]
+        , [Problem Inputs (show (obsSelected o)) | not (null (obsSelected o))]
+        , [ Problem Submitted (show (obsSubmitted o))
+          | obsSubmitted o /= 0
+          ]
+        , [ Problem BundleStatus (show bundleExit)
+          | bundleExit /= ExitFailure 27
+          ]
+        , [Problem BundleStdout bundleOut | not (null bundleOut)]
+        , [Problem BundleWritten "the file exists" | bundleWritten]
         ]
 
 -- | The wallet's address as text.
@@ -367,24 +410,23 @@ tokensStaySelectable =
                 o
                 `shouldBe` []
 
-{- | Each judgement is handed what it must refuse: a payment of 4 ada
-where 5 were asked, the carrier spent, a change that is not the rest, a
-refusal that reached the submitter, a bundle that was written.
+{- | Each judgement is handed wrong behaviour that differs from the right
+one by one fault, and must report that fault and no other.
 -}
 theJudgementsCanFail :: Spec
 theJudgementsCanFail =
-    describe "the judgements refuse wrong behaviour" $ do
-        let good =
+    describe "the judgements refuse wrong behaviour, one fault at a time" $ do
+        let fee = 165633
+            good =
                 Observation
                     { obsExit = ExitSuccess
                     , obsOut = "id\n"
                     , obsErr = ""
                     , obsSelected = [["small plain output"]]
                     , obsInputAda = [10000000]
-                    , obsFee = [165633]
+                    , obsFee = [fee]
                     , obsPaid = [[maryValue 5000000 []]]
-                    , obsReturned =
-                        [[maryValue (10000000 - 5000000 - 165633) []]]
+                    , obsReturned = [[maryValue (10000000 - 5000000 - fee) []]]
                     , obsSubmitted = 1
                     }
             refused =
@@ -401,53 +443,88 @@ theJudgementsCanFail =
                     }
             clean = (ExitFailure 27, "", False)
             covered = coveredProblems 5000000 [] ["small plain output"]
-        it "accept the right behaviour" $ do
-            covered good `shouldBe` []
-            refusedProblems refused clean `shouldBe` []
-        it "refuses a payment of 4 ada where 5 were asked" $
-            covered
-                good
-                    { obsPaid = [[maryValue 4000000 []]]
-                    , obsReturned =
-                        [[maryValue (10000000 - 4000000 - 165633) []]]
-                    }
-                `shouldNotBe` []
-        it "refuses the carrier spent in place of the plain output" $
-            covered good{obsSelected = [["large output with a datum hash"]]}
-                `shouldNotBe` []
-        it "refuses a change that is not the rest" $
-            covered good{obsReturned = [[maryValue 1 []]]} `shouldNotBe` []
-        it "refuses a payment made of two transactions" $
-            covered
-                good
-                    { obsSelected = replicate 2 ["small plain output"]
-                    , obsInputAda = replicate 2 10000000
-                    , obsFee = replicate 2 165633
-                    , obsPaid = replicate 2 [maryValue 5000000 []]
-                    , obsReturned =
-                        replicate 2 [maryValue (10000000 - 5000000 - 165633) []]
-                    }
-                `shouldNotBe` []
-        it "refuses a change that loses the tokens the inputs held" $
-            coveredProblems
-                50000000
-                heldTokens
-                ["large output with tokens"]
+            onlyCovered kind o = map kindOf (covered o) `shouldBe` [kind]
+            onlyRefused kind o b = map kindOf (refusedProblems o b) `shouldBe` [kind]
+            withTokens =
+                coveredProblems
+                    50000000
+                    heldTokens
+                    ["large output with tokens"]
+            tokenGood =
                 good
                     { obsSelected = [["large output with tokens"]]
                     , obsInputAda = [100000000]
                     , obsPaid = [[maryValue 50000000 []]]
                     , obsReturned =
-                        [[maryValue (100000000 - 50000000 - 165633) []]]
+                        [[maryValue (100000000 - 50000000 - fee) heldTokens]]
                     }
-                `shouldNotBe` []
-        it "refuses a refusal that reached the submitter" $
-            refusedProblems refused{obsSubmitted = 1} clean `shouldNotBe` []
-        it "refuses a refusal with another status" $
-            refusedProblems refused{obsExit = ExitFailure 1} clean
-                `shouldNotBe` []
-        it "refuses a bundle that was written" $
-            refusedProblems refused (ExitFailure 27, "", True)
-                `shouldNotBe` []
-        it "refuses a refusal that did not say how much was missing" $
-            refusedProblems refused{obsErr = "no"} clean `shouldNotBe` []
+        it "accept the right behaviour" $ do
+            covered good `shouldBe` []
+            withTokens tokenGood `shouldBe` []
+            refusedProblems refused clean `shouldBe` []
+        it "report the status alone" $
+            onlyCovered ExitStatus good{obsExit = ExitFailure 1}
+        it "report the number of transactions alone" $
+            onlyCovered
+                Transactions
+                good
+                    { obsSelected = replicate 2 ["small plain output"]
+                    , obsInputAda = replicate 2 10000000
+                    , obsFee = replicate 2 fee
+                    , obsPaid = replicate 2 [maryValue 5000000 []]
+                    , obsReturned =
+                        replicate 2 [maryValue (10000000 - 5000000 - fee) []]
+                    }
+        it "report the carrier spent in place of the plain output alone" $
+            onlyCovered
+                Inputs
+                good{obsSelected = [["large output with a datum hash"]]}
+        it
+            "report an underpaid recipient alone, the change holding the difference"
+            $ onlyCovered
+                Recipient
+                good
+                    { obsPaid = [[maryValue 4000000 []]]
+                    , obsReturned =
+                        [[maryValue (10000000 - 4000000 - fee) []]]
+                    }
+        it "report a missing fee alone, the change holding it" $
+            onlyCovered
+                Fee
+                good
+                    { obsFee = [0]
+                    , obsReturned = [[maryValue (10000000 - 5000000) []]]
+                    }
+        it "report a change short by one lovelace alone" $
+            onlyCovered
+                AdaBalance
+                good{obsReturned = [[maryValue (10000000 - 5000000 - fee - 1) []]]}
+        it "report tokens lost from the change alone, the ada kept" $
+            map
+                kindOf
+                ( withTokens
+                    tokenGood
+                        { obsReturned =
+                            [[maryValue (100000000 - 50000000 - fee) []]]
+                        }
+                )
+                `shouldBe` [TokensBack]
+        it "report a refusal with another status alone" $
+            onlyRefused ExitStatus refused{obsExit = ExitFailure 1} clean
+        it "report a refusal that printed on standard output alone" $
+            onlyRefused Stdout refused{obsOut = "id\n"} clean
+        it "report a refusal that did not say how much was missing alone" $
+            onlyRefused Shortfall refused{obsErr = "no"} clean
+        it "report a refusal that selected an input alone" $
+            onlyRefused
+                Inputs
+                refused{obsSelected = [["small plain output"]]}
+                clean
+        it "report a refusal that reached the submitter alone" $
+            onlyRefused Submitted refused{obsSubmitted = 1} clean
+        it "report a bundle run with another status alone" $
+            onlyRefused BundleStatus refused (ExitFailure 1, "", False)
+        it "report a bundle run that printed alone" $
+            onlyRefused BundleStdout refused (ExitFailure 27, "id\n", False)
+        it "report a bundle that was written alone" $
+            onlyRefused BundleWritten refused (ExitFailure 27, "", True)
