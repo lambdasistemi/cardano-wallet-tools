@@ -21,7 +21,7 @@ import Data.Char (isDigit)
 import Data.List (intercalate, isInfixOf, isPrefixOf, stripPrefix)
 import Data.Maybe (isJust)
 import OptEnvConf.Doc (SetDoc (..))
-import Support.Help (allCommandPaths, unlistedOnPage)
+import Support.Help (allCommandPaths, sectionOf, unlistedOnPage)
 import Support.Wallet
 import System.Exit (ExitCode (..))
 import Test.Hspec
@@ -222,8 +222,9 @@ everyOptionListed = describe "every option listed" $ do
         unlistedOnPage settings [] `shouldSatisfy` (not . null)
 
 {- | The status of a sent run whose receipt copy was not written is read
-from the page of @submit@: the number the tree gives it, and that the
-whole receipt is still on standard output.
+from the section of @submit@ in the documentation: the number the tree gives
+it, and that the whole receipt is still on standard output. The page
+keeps to one line for the option and leaves that to the reference.
 -}
 submitStatusPage :: Spec
 submitStatusPage = describe "submit help" $
@@ -233,28 +234,26 @@ submitStatusPage = describe "submit help" $
                 | (n, said) <- submitStatuses
                 , "--receipt" `isInfixOf` said
                 ]
-        run <- viaCwt ["submit", "--help"] ""
-        runExit run `shouldBe` ExitSuccess
+        docs <- readFile "docs/wallet.md"
         copyStatus `shouldBe` [26]
         forM_ copyStatus $ \n ->
-            runOut run
+            unlines (sectionOf "cwt" ["submit"] (lines docs))
                 `shouldSatisfy` isInfixOf
                     ( "status "
                         <> show n
                         <> ": the whole receipt is still on standard output"
                     )
 
-{- | The status of a refusal of @send@ is read from its page: the number the
-tree gives it, and that nothing was signed or sent.
+{- | The status of a refusal of @send@ is read from its section of the
+documentation: the number the tree gives it, and an example of a recipient.
 -}
 sendStatusPage :: Spec
 sendStatusPage = describe "send help" $
     it "states the status of a refusal of send and an example" $ do
-        run <- viaCwt ["send", "--help"] ""
-        runExit run `shouldBe` ExitSuccess
-        runErr run `shouldBe` ""
-        runOut run `shouldSatisfy` isInfixOf "status 27: "
-        runOut run `shouldSatisfy` isInfixOf "example: "
+        docs <- readFile "docs/wallet.md"
+        let section = unlines (sectionOf "cwt" ["send"] (lines docs))
+        section `shouldSatisfy` isInfixOf "status 27: "
+        section `shouldSatisfy` isInfixOf "Example: "
 
 snapshots :: Spec
 snapshots = describe "snapshots" $

@@ -17,13 +17,13 @@ import Cardano.Wallet.Tools.Wallet
     , walletSummary
     , walletVersion
     )
-import OptEnvConf (runParser)
+import Cardano.Wallet.Tools.Wallet.Help (runWalletParser)
 import System.Exit (exitWith)
 
 main :: IO ()
 main = do
     command <-
-        runParser
+        runWalletParser
             walletVersion
             walletSummary
             (walletParser defaultWalletMount)

@@ -25,8 +25,9 @@ import Cardano.Wallet.Tools.Wallet
     , walletSummary
     , walletVersion
     )
+import Cardano.Wallet.Tools.Wallet.Help (runWalletParser)
 import Data.Word (Word32)
-import OptEnvConf (command, commands, runParser)
+import OptEnvConf (command, commands)
 import System.Exit (exitSuccess, exitWith)
 
 -- | What the host can be asked.
@@ -39,7 +40,7 @@ data Action
 main :: IO ()
 main = do
     action <-
-        runParser
+        runWalletParser
             walletVersion
             "A host of the wallet commands, with commands of its own"
             ( commands

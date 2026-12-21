@@ -22,6 +22,7 @@ module Support.Help
     , undocumented
     ) where
 
+import Cardano.Wallet.Tools.Wallet.Help (summaryOf)
 import Data.Foldable (toList)
 import Data.List (isInfixOf, isPrefixOf)
 import Data.List.NonEmpty qualified as NE
@@ -71,7 +72,7 @@ unlistedOnPage settings page =
             (`isInfixOf` line)
             ( map renderDashed (setDocDasheds s)
                 <> toList (setDocMetavar s)
-                <> toList (setDocHelp s)
+                <> toList (summaryOf <$> setDocHelp s)
                 <> toList (setDocDefault s)
             )
 

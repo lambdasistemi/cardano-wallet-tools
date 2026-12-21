@@ -1,6 +1,8 @@
 # Wallet commands
 
 Every block is the help page of the command, as the program prints it.
+The page lists each option; the environment variables and the
+configuration keys are in the table under it.
 
 ## `cwt`
 
@@ -9,26 +11,27 @@ Usage: cwt [--wallet-config FILE_PATH] COMMAND
 
 Cardano wallet operator: keep a signing key in an age vault, check and sign
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help                 Show this help text
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
-  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
-  option: --wallet-config FILE_PATH
-  env: CWT_CONFIG_FILE FILE_PATH
+Commands:
+  seal           Encrypt a signing key into an age scrypt vault
+  sign-tx        Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
+  bundle         Inspect bundles of unsigned transactions
+  create         Make a new signing key in a new age vault and print its address
+  address        Print the enterprise address of a signing key on a network
+  local-overlay  Write the overlay of a signing key for sign --local-overlay: its payer and address
+  sign           Sign the transactions of a bundle offline into detached witness files
+  submit         Send a signed bundle and print its receipt; running it again sends only the rest
+  send           Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
 
-Available commands:
-  seal            Encrypt a signing key into an age scrypt vault
-  sign-tx         Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
-  bundle          Inspect bundles of unsigned transactions
-  create          Make a new signing key in a new age vault and print its address
-  address         Print the enterprise address of a signing key on a network
-  local-overlay   Write the overlay of a signing key for sign --local-overlay: its payer and address
-  sign            Sign the transactions of a bundle offline into detached witness files
-  submit          Send a signed bundle and print its receipt; running it again sends only the rest
-  send            Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
 ```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
 
 ## `cwt seal`
 
@@ -37,33 +40,22 @@ Usage: cwt seal --signing-key FILE --out FILE [--passphrase-fd N] [--work-factor
 
 Encrypt a signing key into an age scrypt vault
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help          Show this help text
+  --signing-key FILE  Plaintext cardano-cli signing key to seal
+  --out FILE          Vault file to create
+  --passphrase-fd N   Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --work-factor N     Scrypt work factor, 1 to the cap (default: 18)
 
-  Plaintext cardano-cli signing key to seal
-  option: --signing-key FILE
-  env: CWT_SIGNING_KEY FILE
-  config:
-    signing-key: # or null
-      <string>
-
-  Vault file to create; it must not exist
-  option: --out FILE
-  example: payment.age
-
-  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  option: --passphrase-fd N
-
-  Scrypt work factor, 1 to the cap
-  option: --work-factor N
-  env: CWT_WORK_FACTOR N
-  config:
-    work-factor: # or null
-      <integer>
-  default: 18
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
 ```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--signing-key FILE` | `CWT_SIGNING_KEY` | `signing-key` | Plaintext cardano-cli signing key to seal |
+| `--out FILE` | - | - | Vault file to create; it must not exist. Example: payment.age. |
+| `--passphrase-fd N` | - | - | Read the passphrase from the inherited descriptor N (default: ask on /dev/tty) |
+| `--work-factor N` | `CWT_WORK_FACTOR` | `work-factor` | Scrypt work factor, 1 to the cap. Default: 18. |
 
 Example:
 
@@ -78,35 +70,22 @@ Usage: cwt sign-tx [--signing-key-vault FILE [--passphrase-fd N] [--vault-identi
 
 Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help                Show this help text
+  --signing-key-vault FILE  Age vault holding the signing key
+  --passphrase-fd N         Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --vault-identity LABEL    Identity to sign with, in a vault holding several
+  --signing-key FILE        Plaintext cardano-cli signing key (a key not kept in a vault)
 
-  Age vault holding the signing key
-  option: --signing-key-vault FILE
-  env: CWT_SIGNING_KEY_VAULT FILE
-  config:
-    signing-key-vault: # or null
-      <string>
-
-  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  option: --passphrase-fd N
-
-  Identity to sign with, in a vault holding several
-  option: --vault-identity LABEL
-  env: CWT_VAULT_IDENTITY LABEL
-  config:
-    vault-identity: # or null
-      <string>
-
-  Plaintext cardano-cli signing key (a key not kept in a vault)
-  option: --signing-key FILE
-  env: CWT_SIGNING_KEY FILE
-  config:
-    signing-key: # or null
-      <string>
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
 ```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--signing-key-vault FILE` | `CWT_SIGNING_KEY_VAULT` | `signing-key-vault` | Age vault holding the signing key |
+| `--passphrase-fd N` | - | - | Read the passphrase from the inherited descriptor N (default: ask on /dev/tty) |
+| `--vault-identity LABEL` | `CWT_VAULT_IDENTITY` | `vault-identity` | Identity to sign with, in a vault holding several |
+| `--signing-key FILE` | `CWT_SIGNING_KEY` | `signing-key` | Plaintext cardano-cli signing key (a key not kept in a vault) |
 
 Example:
 
@@ -121,13 +100,11 @@ Usage: cwt bundle COMMAND
 
 Inspect bundles of unsigned transactions
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help  Show this help text
 
-Available commands:
-  check   Run the offline checks and the rules of a bundle file: no network, no key
-
+Commands:
+  check  Run the offline checks and the rules of a bundle file: no network, no key
 ```
 
 ## `cwt bundle check`
@@ -137,32 +114,20 @@ Usage: cwt bundle check FILE [--rules DIR] [--rules-identity IDENTITY]
 
 Run the offline checks and the rules of a bundle file: no network, no key
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help                 Show this help text
+  FILE                       Path to a bundle JSON file, version 1 or 2
+  --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory)
+  --rules-identity IDENTITY  Identity the rule set package must have (sha256: and 64 lowercase hex digits)
 
-  Path to a bundle JSON file, version 1 or 2
-  argument: FILE
-  env: CWT_BUNDLE FILE
-  config:
-    bundle: # or null
-      <string>
-
-  Rule set package every transaction of the bundle must satisfy (a directory)
-  option: --rules DIR
-  env: CWT_RULES DIR
-  config:
-    rules: # or null
-      <string>
-
-  Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused
-  option: --rules-identity IDENTITY
-  env: CWT_RULES_IDENTITY IDENTITY
-  config:
-    rules-identity: # or null
-      <string>
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
 ```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `FILE` | `CWT_BUNDLE` | `bundle` | Path to a bundle JSON file, version 1 or 2 |
+| `--rules DIR` | `CWT_RULES` | `rules` | Rule set package every transaction of the bundle must satisfy (a directory) |
+| `--rules-identity IDENTITY` | `CWT_RULES_IDENTITY` | `rules-identity` | Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused |
 
 Example:
 
@@ -180,36 +145,23 @@ Usage: cwt create --out FILE --network-magic N [--passphrase-fd N] [--work-facto
 
 Make a new signing key in a new age vault and print its address
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help         Show this help text
+  --out FILE         Vault file to create
+  --network-magic N  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  --passphrase-fd N  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --work-factor N    Scrypt work factor, 1 to the cap (default: 18)
 
-  Vault file to create; it must not exist
-  option: --out FILE
-  example: payment.age
-
-  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  option: --network-magic N
-  env: CWT_NETWORK_MAGIC N
-  config:
-    network-magic: # or null
-      <integer>
-
-  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  option: --passphrase-fd N
-
-  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
-  env: CWT_PASSPHRASE PASSPHRASE
-
-  Scrypt work factor, 1 to the cap
-  option: --work-factor N
-  env: CWT_WORK_FACTOR N
-  config:
-    work-factor: # or null
-      <integer>
-  default: 18
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
 ```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--out FILE` | - | - | Vault file to create; it must not exist. Example: payment.age. |
+| `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
+| `--passphrase-fd N` | - | - | Read the passphrase from the inherited descriptor N (default: ask on /dev/tty) |
+| - | `CWT_PASSPHRASE` | - | Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins |
+| `--work-factor N` | `CWT_WORK_FACTOR` | `work-factor` | Scrypt work factor, 1 to the cap. Default: 18. |
 
 Example:
 
@@ -224,45 +176,25 @@ Usage: cwt address [--signing-key-vault FILE [--passphrase-fd N] [--vault-identi
 
 Print the enterprise address of a signing key on a network
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help                Show this help text
+  --signing-key-vault FILE  Age vault holding the signing key
+  --passphrase-fd N         Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --vault-identity LABEL    Identity to sign with, in a vault holding several
+  --signing-key FILE        Plaintext cardano-cli signing key (a key not kept in a vault)
+  --network-magic N         Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
 
-  Age vault holding the signing key
-  option: --signing-key-vault FILE
-  env: CWT_SIGNING_KEY_VAULT FILE
-  config:
-    signing-key-vault: # or null
-      <string>
-
-  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  option: --passphrase-fd N
-
-  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
-  env: CWT_PASSPHRASE PASSPHRASE
-
-  Identity to sign with, in a vault holding several
-  option: --vault-identity LABEL
-  env: CWT_VAULT_IDENTITY LABEL
-  config:
-    vault-identity: # or null
-      <string>
-
-  Plaintext cardano-cli signing key (a key not kept in a vault)
-  option: --signing-key FILE
-  env: CWT_SIGNING_KEY FILE
-  config:
-    signing-key: # or null
-      <string>
-
-  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  option: --network-magic N
-  env: CWT_NETWORK_MAGIC N
-  config:
-    network-magic: # or null
-      <integer>
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
 ```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--signing-key-vault FILE` | `CWT_SIGNING_KEY_VAULT` | `signing-key-vault` | Age vault holding the signing key |
+| `--passphrase-fd N` | - | - | Read the passphrase from the inherited descriptor N (default: ask on /dev/tty) |
+| - | `CWT_PASSPHRASE` | - | Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins |
+| `--vault-identity LABEL` | `CWT_VAULT_IDENTITY` | `vault-identity` | Identity to sign with, in a vault holding several |
+| `--signing-key FILE` | `CWT_SIGNING_KEY` | `signing-key` | Plaintext cardano-cli signing key (a key not kept in a vault) |
+| `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
 
 Example:
 
@@ -277,45 +209,25 @@ Usage: cwt local-overlay [--signing-key-vault FILE [--passphrase-fd N] [--vault-
 
 Write the overlay of a signing key for sign --local-overlay: its payer and address
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help                Show this help text
+  --signing-key-vault FILE  Age vault holding the signing key
+  --passphrase-fd N         Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --vault-identity LABEL    Identity to sign with, in a vault holding several
+  --signing-key FILE        Plaintext cardano-cli signing key (a key not kept in a vault)
+  --network-magic N         Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
 
-  Age vault holding the signing key
-  option: --signing-key-vault FILE
-  env: CWT_SIGNING_KEY_VAULT FILE
-  config:
-    signing-key-vault: # or null
-      <string>
-
-  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  option: --passphrase-fd N
-
-  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
-  env: CWT_PASSPHRASE PASSPHRASE
-
-  Identity to sign with, in a vault holding several
-  option: --vault-identity LABEL
-  env: CWT_VAULT_IDENTITY LABEL
-  config:
-    vault-identity: # or null
-      <string>
-
-  Plaintext cardano-cli signing key (a key not kept in a vault)
-  option: --signing-key FILE
-  env: CWT_SIGNING_KEY FILE
-  config:
-    signing-key: # or null
-      <string>
-
-  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  option: --network-magic N
-  env: CWT_NETWORK_MAGIC N
-  config:
-    network-magic: # or null
-      <integer>
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
 ```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--signing-key-vault FILE` | `CWT_SIGNING_KEY_VAULT` | `signing-key-vault` | Age vault holding the signing key |
+| `--passphrase-fd N` | - | - | Read the passphrase from the inherited descriptor N (default: ask on /dev/tty) |
+| - | `CWT_PASSPHRASE` | - | Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins |
+| `--vault-identity LABEL` | `CWT_VAULT_IDENTITY` | `vault-identity` | Identity to sign with, in a vault holding several |
+| `--signing-key FILE` | `CWT_SIGNING_KEY` | `signing-key` | Plaintext cardano-cli signing key (a key not kept in a vault) |
+| `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
 
 ## `cwt sign`
 
@@ -324,77 +236,35 @@ Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [
 
 Sign the transactions of a bundle offline into detached witness files
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help                 Show this help text
+  FILE                       Path to a bundle JSON file, version 1 or 2
+  --out DIR                  Directory for the witness files (default: the directory of the bundle)
+  --signing-key-vault FILE   Age vault holding the signing key
+  --passphrase-fd N          Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --vault-identity LABEL     Identity to sign with, in a vault holding several
+  --signing-key FILE         Plaintext cardano-cli signing key (a key not kept in a vault)
+  --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory)
+  --rules-identity IDENTITY  Identity the rule set package must have (sha256: and 64 lowercase hex digits)
+  --local-overlay FILE       The signer's own overlay (Turtle) joined to the rule set package's
 
-  Path to a bundle JSON file, version 1 or 2
-  argument: FILE
-  env: CWT_BUNDLE FILE
-  config:
-    bundle: # or null
-      <string>
-
-  Directory for the witness files (default: the directory of the bundle)
-  option: --out DIR
-  example: witnesses
-
-  Age vault holding the signing key
-  option: --signing-key-vault FILE
-  env: CWT_SIGNING_KEY_VAULT FILE
-  config:
-    signing-key-vault: # or null
-      <string>
-
-  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  option: --passphrase-fd N
-
-  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
-  env: CWT_PASSPHRASE PASSPHRASE
-
-  Identity to sign with, in a vault holding several
-  option: --vault-identity LABEL
-  env: CWT_VAULT_IDENTITY LABEL
-  config:
-    vault-identity: # or null
-      <string>
-
-  Plaintext cardano-cli signing key (a key not kept in a vault)
-  option: --signing-key FILE
-  env: CWT_SIGNING_KEY FILE
-  config:
-    signing-key: # or null
-      <string>
-
-  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  option: --network-magic N
-  env: CWT_NETWORK_MAGIC N
-  config:
-    network-magic: # or null
-      <integer>
-
-  Rule set package every transaction of the bundle must satisfy (a directory)
-  option: --rules DIR
-  env: CWT_RULES DIR
-  config:
-    rules: # or null
-      <string>
-
-  Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused
-  option: --rules-identity IDENTITY
-  env: CWT_RULES_IDENTITY IDENTITY
-  config:
-    rules-identity: # or null
-      <string>
-
-  The signer's own overlay (Turtle) joined to the rule set package's; it only adds names, and every payment key it declares must be the key that signs
-  option: --local-overlay FILE
-  env: CWT_LOCAL_OVERLAY FILE
-  config:
-    local-overlay: # or null
-      <string>
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
 ```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `FILE` | `CWT_BUNDLE` | `bundle` | Path to a bundle JSON file, version 1 or 2 |
+| `--out DIR` | - | - | Directory for the witness files (default: the directory of the bundle). Example: witnesses. |
+| `--signing-key-vault FILE` | `CWT_SIGNING_KEY_VAULT` | `signing-key-vault` | Age vault holding the signing key |
+| `--passphrase-fd N` | - | - | Read the passphrase from the inherited descriptor N (default: ask on /dev/tty) |
+| - | `CWT_PASSPHRASE` | - | Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins |
+| `--vault-identity LABEL` | `CWT_VAULT_IDENTITY` | `vault-identity` | Identity to sign with, in a vault holding several |
+| `--signing-key FILE` | `CWT_SIGNING_KEY` | `signing-key` | Plaintext cardano-cli signing key (a key not kept in a vault) |
+| `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
+| `--rules DIR` | `CWT_RULES` | `rules` | Rule set package every transaction of the bundle must satisfy (a directory) |
+| `--rules-identity IDENTITY` | `CWT_RULES_IDENTITY` | `rules-identity` | Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused |
+| `--local-overlay FILE` | `CWT_LOCAL_OVERLAY` | `local-overlay` | The signer's own overlay (Turtle) joined to the rule set package's; it only adds names, and every payment key it declares must be the key that signs |
 
 Example:
 
@@ -414,63 +284,30 @@ Usage: cwt submit FILE [--witnesses PATH] --koios-url URL [--koios-token-file FI
 
 Send a signed bundle and print its receipt; running it again sends only the rest
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help                 Show this help text
+  FILE                       Path to a bundle JSON file, version 1 or 2
+  --witnesses PATH           A witness file written by sign, or a directory of them
+  --koios-url URL            Base URL of the Koios API used to read the chain and to submit
+  --koios-token-file FILE    File holding a Koios bearer token
+  --network-time DIR         Directory of pinned network time, for the reads that convert slots and times
+  --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  --receipt FILE             Also write the JSON receipt to FILE, created before anything is sent
+  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds (default: 600)
 
-  Path to a bundle JSON file, version 1 or 2
-  argument: FILE
-  env: CWT_BUNDLE FILE
-  config:
-    bundle: # or null
-      <string>
-
-  A witness file written by sign, or a directory of them; give it once for each
-  option: --witnesses PATH
-  example: witnesses
-
-  Base URL of the Koios API used to read the chain and to submit
-  option: --koios-url URL
-  env: CWT_KOIOS_URL URL
-  config:
-    koios-url: # or null
-      <string>
-  example: https://preprod.koios.rest/api/v1
-
-  File holding a Koios bearer token; its contents are never printed
-  option: --koios-token-file FILE
-  env: CWT_KOIOS_TOKEN_FILE FILE
-  config:
-    koios-token-file: # or null
-      <string>
-
-  Directory of pinned network time, for the reads that convert slots and times; submit does not read it
-  option: --network-time DIR
-  env: CWT_NETWORK_TIME DIR
-  config:
-    network-time: # or null
-      <string>
-
-  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  option: --network-magic N
-  env: CWT_NETWORK_MAGIC N
-  config:
-    network-magic: # or null
-      <integer>
-
-  Also write the JSON receipt to FILE, created before anything is sent; it must not exist. When everything was sent and the copy cannot be completed, submit ends with status 26: the whole receipt is still on standard output and standard error names the file
-  option: --receipt FILE
-  example: receipt.json
-
-  How long an accepted transaction may wait to be seen on the chain, in seconds
-  option: --confirm-timeout SECONDS
-  env: CWT_CONFIRM_TIMEOUT SECONDS
-  config:
-    confirm-timeout: # or null
-      <integer>
-  default: 600
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
 ```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `FILE` | `CWT_BUNDLE` | `bundle` | Path to a bundle JSON file, version 1 or 2 |
+| `--witnesses PATH` | - | - | A witness file written by sign, or a directory of them; give it once for each. Example: witnesses. |
+| `--koios-url URL` | `CWT_KOIOS_URL` | `koios-url` | Base URL of the Koios API used to read the chain and to submit. Example: https://preprod.koios.rest/api/v1. |
+| `--koios-token-file FILE` | `CWT_KOIOS_TOKEN_FILE` | `koios-token-file` | File holding a Koios bearer token; its contents are never printed |
+| `--network-time DIR` | `CWT_NETWORK_TIME` | `network-time` | Directory of pinned network time, for the reads that convert slots and times; submit does not read it |
+| `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
+| `--receipt FILE` | - | - | Also write the JSON receipt to FILE, created before anything is sent; it must not exist. When everything was sent and the copy cannot be completed, submit ends with status 26: the whole receipt is still on standard output and standard error names the file. Example: receipt.json. |
+| `--confirm-timeout SECONDS` | `CWT_CONFIRM_TIMEOUT` | `confirm-timeout` | How long an accepted transaction may wait to be seen on the chain, in seconds. Default: 600. |
 
 Example:
 
@@ -485,89 +322,41 @@ Usage: cwt send [--to RECIPIENT] [--yes] [--bundle FILE] [--from ADDRESS] [--sig
 
 Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help                 Show this help text
+  --to RECIPIENT             Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex
+  --yes                      Go on without asking on the terminal (default: False)
+  --bundle FILE              Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read
+  --from ADDRESS             The address of the wallet that pays, whose key hash is the signer of the bundle
+  --signing-key-vault FILE   Age vault holding the signing key
+  --passphrase-fd N          Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --vault-identity LABEL     Identity to sign with, in a vault holding several
+  --signing-key FILE         Plaintext cardano-cli signing key (a key not kept in a vault)
+  --koios-url URL            Base URL of the Koios API used to read the chain and to submit
+  --koios-token-file FILE    File holding a Koios bearer token
+  --network-time DIR         Directory of pinned network time, for the reads that convert slots and times
+  --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds (default: 600)
 
-  Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex. Anything send itself refuses ends with status 27: nothing was signed, sent or written
-  option: --to RECIPIENT
-  example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'
-
-  Go on without asking on the terminal; without it and with no terminal send refuses
-  switch: --yes
-  default: False
-
-  Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read; it needs --from
-  option: --bundle FILE
-
-  The address of the wallet that pays, whose key hash is the signer of the bundle
-  option: --from ADDRESS
-
-  Age vault holding the signing key
-  option: --signing-key-vault FILE
-  env: CWT_SIGNING_KEY_VAULT FILE
-  config:
-    signing-key-vault: # or null
-      <string>
-
-  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  option: --passphrase-fd N
-
-  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
-  env: CWT_PASSPHRASE PASSPHRASE
-
-  Identity to sign with, in a vault holding several
-  option: --vault-identity LABEL
-  env: CWT_VAULT_IDENTITY LABEL
-  config:
-    vault-identity: # or null
-      <string>
-
-  Plaintext cardano-cli signing key (a key not kept in a vault)
-  option: --signing-key FILE
-  env: CWT_SIGNING_KEY FILE
-  config:
-    signing-key: # or null
-      <string>
-
-  Base URL of the Koios API used to read the chain and to submit
-  option: --koios-url URL
-  env: CWT_KOIOS_URL URL
-  config:
-    koios-url: # or null
-      <string>
-  example: https://preprod.koios.rest/api/v1
-
-  File holding a Koios bearer token; its contents are never printed
-  option: --koios-token-file FILE
-  env: CWT_KOIOS_TOKEN_FILE FILE
-  config:
-    koios-token-file: # or null
-      <string>
-
-  Directory of pinned network time, for the reads that convert slots and times; submit does not read it
-  option: --network-time DIR
-  env: CWT_NETWORK_TIME DIR
-  config:
-    network-time: # or null
-      <string>
-
-  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  option: --network-magic N
-  env: CWT_NETWORK_MAGIC N
-  config:
-    network-magic: # or null
-      <integer>
-
-  How long an accepted transaction may wait to be seen on the chain, in seconds
-  option: --confirm-timeout SECONDS
-  env: CWT_CONFIRM_TIMEOUT SECONDS
-  config:
-    confirm-timeout: # or null
-      <integer>
-  default: 600
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
 ```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--to RECIPIENT` | - | - | Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex. Anything send itself refuses ends with status 27: nothing was signed, sent or written. Example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'. |
+| `--yes` | - | - | Go on without asking on the terminal; without it and with no terminal send refuses. Default: False. |
+| `--bundle FILE` | - | - | Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read; it needs --from |
+| `--from ADDRESS` | - | - | The address of the wallet that pays, whose key hash is the signer of the bundle |
+| `--signing-key-vault FILE` | `CWT_SIGNING_KEY_VAULT` | `signing-key-vault` | Age vault holding the signing key |
+| `--passphrase-fd N` | - | - | Read the passphrase from the inherited descriptor N (default: ask on /dev/tty) |
+| - | `CWT_PASSPHRASE` | - | Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins |
+| `--vault-identity LABEL` | `CWT_VAULT_IDENTITY` | `vault-identity` | Identity to sign with, in a vault holding several |
+| `--signing-key FILE` | `CWT_SIGNING_KEY` | `signing-key` | Plaintext cardano-cli signing key (a key not kept in a vault) |
+| `--koios-url URL` | `CWT_KOIOS_URL` | `koios-url` | Base URL of the Koios API used to read the chain and to submit. Example: https://preprod.koios.rest/api/v1. |
+| `--koios-token-file FILE` | `CWT_KOIOS_TOKEN_FILE` | `koios-token-file` | File holding a Koios bearer token; its contents are never printed |
+| `--network-time DIR` | `CWT_NETWORK_TIME` | `network-time` | Directory of pinned network time, for the reads that convert slots and times; submit does not read it |
+| `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
+| `--confirm-timeout SECONDS` | `CWT_CONFIRM_TIMEOUT` | `confirm-timeout` | How long an accepted transaction may wait to be seen on the chain, in seconds. Default: 600. |
 
 Example:
 

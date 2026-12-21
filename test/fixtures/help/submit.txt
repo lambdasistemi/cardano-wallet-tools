@@ -2,59 +2,15 @@ Usage: cwt submit FILE [--witnesses PATH] --koios-url URL [--koios-token-file FI
 
 Send a signed bundle and print its receipt; running it again sends only the rest
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help                 Show this help text
+  FILE                       Path to a bundle JSON file, version 1 or 2
+  --witnesses PATH           A witness file written by sign, or a directory of them
+  --koios-url URL            Base URL of the Koios API used to read the chain and to submit
+  --koios-token-file FILE    File holding a Koios bearer token
+  --network-time DIR         Directory of pinned network time, for the reads that convert slots and times
+  --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  --receipt FILE             Also write the JSON receipt to FILE, created before anything is sent
+  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds (default: 600)
 
-  Path to a bundle JSON file, version 1 or 2
-  argument: FILE
-  env: CWT_BUNDLE FILE
-  config:
-    bundle: # or null
-      <string>
-
-  A witness file written by sign, or a directory of them; give it once for each
-  option: --witnesses PATH
-  example: witnesses
-
-  Base URL of the Koios API used to read the chain and to submit
-  option: --koios-url URL
-  env: CWT_KOIOS_URL URL
-  config:
-    koios-url: # or null
-      <string>
-  example: https://preprod.koios.rest/api/v1
-
-  File holding a Koios bearer token; its contents are never printed
-  option: --koios-token-file FILE
-  env: CWT_KOIOS_TOKEN_FILE FILE
-  config:
-    koios-token-file: # or null
-      <string>
-
-  Directory of pinned network time, for the reads that convert slots and times; submit does not read it
-  option: --network-time DIR
-  env: CWT_NETWORK_TIME DIR
-  config:
-    network-time: # or null
-      <string>
-
-  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  option: --network-magic N
-  env: CWT_NETWORK_MAGIC N
-  config:
-    network-magic: # or null
-      <integer>
-
-  Also write the JSON receipt to FILE, created before anything is sent; it must not exist. When everything was sent and the copy cannot be completed, submit ends with status 26: the whole receipt is still on standard output and standard error names the file
-  option: --receipt FILE
-  example: receipt.json
-
-  How long an accepted transaction may wait to be seen on the chain, in seconds
-  option: --confirm-timeout SECONDS
-  env: CWT_CONFIRM_TIMEOUT SECONDS
-  config:
-    confirm-timeout: # or null
-      <integer>
-  default: 600
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

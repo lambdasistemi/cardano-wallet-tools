@@ -83,6 +83,10 @@ help-snapshots:
     "$cwt" local-overlay --help > test/fixtures/help/local-overlay.txt
     "$cwt" sign --help > test/fixtures/help/sign.txt
     "$cwt" submit --help > test/fixtures/help/submit.txt
+    "$cwt" send --help > test/fixtures/help/send.txt
+    # the version and the commit are the build's: the snapshots carry a marker
+    version=$("$cwt" --version | cut -d' ' -f2)
+    sed -i "s/$version/@VERSION@/g" test/fixtures/help/*.txt
 
 # Regenerate the wallet documentation page from the tree
 wallet-docs:

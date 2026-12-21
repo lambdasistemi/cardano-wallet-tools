@@ -6,9 +6,11 @@ License     : Apache-2.0
 
 One Markdown page for the wallet commands, parametrised only by the
 invocation prefix. Every help block on it is a help page of the tree as
-@opt-env-conf@ renders it, without colour: the page quotes the program,
-it does not describe it. The examples and the table of exit statuses are
-the tree's own.
+the program prints it: the page quotes the program, it does not describe
+it. Under each page the reference of its settings, which the page does
+not carry: the option each sets, its environment variable, its
+configuration key and its whole description. The examples and the table
+of exit statuses are the tree's own.
 -}
 module Cardano.Wallet.Tools.Wallet.Docs
     ( walletDocs
@@ -22,22 +24,20 @@ import Cardano.Wallet.Tools.Wallet
     , walletNotes
     , walletParser
     , walletSummary
+    , walletVersion
+    )
+import Cardano.Wallet.Tools.Wallet.Help
+    ( commandPage
+    , overviewPage
+    , settingsTable
     )
 import Data.Text (Text)
 import Data.Text qualified as T
-import Data.Version (makeVersion)
 import OptEnvConf.Doc
     ( AnyDocs (..)
     , CommandDoc (..)
     , SetDoc
     , parserDocs
-    , renderCommandHelpPage
-    , renderHelpPage
-    )
-import Text.Colour
-    ( Chunk
-    , TerminalCapabilities (..)
-    , renderChunksText
     )
 
 -- | The page for an invocation prefix, such as @cwt@.
@@ -47,17 +47,16 @@ walletDocs prefix =
         [ "# Wallet commands"
         , ""
         , "Every block is the help page of the command, as the program prints it."
+        , "The page lists each option; the environment variables and the"
+        , "configuration keys are in the table under it."
         , ""
         , "## `" <> T.pack prefix <> "`"
         , ""
         ]
             <> block
-                [ renderHelpPage
-                    prefix
-                    (makeVersion [])
-                    walletSummary
-                    docs
-                ]
+                ( dropVersionRow (overviewPage prefix walletVersion walletSummary docs)
+                )
+            <> settingsTable docs
             <> concatMap section (commandsOf [] docs)
             <> statuses
   where
@@ -70,7 +69,8 @@ walletDocs prefix =
         [ "## `" <> T.pack (unwords (prefix : path)) <> "`"
         , ""
         ]
-            <> block [renderCommandHelpPage prefix (init' path) doc]
+            <> block (commandPage prefix (init' path) doc)
+            <> settingsTable (commandDocs doc)
             <> examples path
             <> notes path
     init' = reverse . drop 1 . reverse
@@ -91,22 +91,17 @@ walletDocs prefix =
                ]
             <> [""]
 
-{- | Pages as a block of text, without the @--version@ row of the overview:
+{- | A page as a block of text, without the @--version@ row of the overview:
 the version is the program's, not the tree's.
 -}
-block :: [[Chunk]] -> [Text]
-block pages =
-    ["```text"]
-        <> dropVersionRow
-            (T.lines (T.concat (map (renderChunksText WithoutColours) pages)))
-        <> ["```", ""]
-  where
-    dropVersionRow = \case
-        row : _ : "" : rest
-            | "Output version information" `T.isInfixOf` row ->
-                dropVersionRow rest
-        l : rest -> l : dropVersionRow rest
-        [] -> []
+block :: Text -> [Text]
+block page = ["```text"] <> T.lines page <> ["```", ""]
+
+dropVersionRow :: Text -> Text
+dropVersionRow =
+    T.unlines
+        . filter (not . T.isInfixOf "Output version information")
+        . T.lines
 
 -- | Every command of the tree, by the words that name it.
 commandsOf
