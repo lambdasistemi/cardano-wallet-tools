@@ -10,12 +10,22 @@ must list it.
 -}
 module Cardano.Wallet.Tools.Wallet.DocsSpec (spec) where
 
-import Cardano.Wallet.Tools.Wallet (exitStatuses, walletExamples)
+import Cardano.Wallet.Tools.Wallet
+    ( defaultWalletMount
+    , exitStatuses
+    , walletExamples
+    , walletParser
+    )
 import Cardano.Wallet.Tools.Wallet.Docs (walletDocs)
 import Control.Monad (forM_)
 import Data.List (isInfixOf, isPrefixOf)
+import Data.Maybe (isJust)
 import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
+import OptEnvConf.Doc (SetDoc (..))
+import Support.Help (allCommandPaths, sectionOf, undocumented)
+import Support.Wallet (Run (..), settingsOfPath, viaCwt)
+import System.Exit (ExitCode (..))
 import Test.Hspec
 
 spec :: Spec
@@ -93,6 +103,8 @@ spec = describe "Cardano.Wallet.Tools.Wallet.Docs: the documentation page" $ do
     it "the site lists the page" $ do
         nav <- readFile "mkdocs.yml"
         nav `shouldSatisfy` isInfixOf "wallet.md"
+    envConfigDocumented
+    helpPageShown
 
 -- | The lines inside the blocks that open with the given fence.
 inBlocks :: String -> [String] -> [String]
@@ -104,3 +116,53 @@ inBlocks fence = go
             let (block, remaining) = break (== "```") rest
             in  block <> go (drop 1 remaining)
         | otherwise = go rest
+
+-- * env-config-documented
+
+{- | Every environment variable and configuration key of a command is
+documented in its section of @docs/wallet.md@, on one row with the option it
+sets. The settings are the parser's.
+-}
+envConfigDocumented :: Spec
+envConfigDocumented = describe "env-config-documented" $ do
+    let tree = walletParser defaultWalletMount
+    forM_ (allCommandPaths tree) $ \path ->
+        it
+            ( "the section of "
+                <> unwords ("cwt" : path)
+                <> " gives each variable and key with its option"
+            )
+            $ do
+                committed <- readFile "docs/wallet.md"
+                let section = sectionOf "cwt" path (lines committed)
+                section `shouldSatisfy` (not . null)
+                undocumented (settingsOfPath path tree) section `shouldBe` []
+    it "the tree has settings read from the environment and from the file" $ do
+        let settings = concatMap (`settingsOfPath` tree) (allCommandPaths tree)
+        settings `shouldSatisfy` any (isJust . setDocEnvVars)
+        settings `shouldSatisfy` any (isJust . setDocConfKeys)
+    it "the check objects to a section that lacks the row of a setting" $ do
+        committed <- readFile "docs/wallet.md"
+        let settings = settingsOfPath ["sign"] tree
+            section = sectionOf "cwt" ["sign"] (lines committed)
+            without = filter (not . isInfixOf "CWT_BUNDLE") section
+        undocumented settings without `shouldSatisfy` (not . null)
+        undocumented settings [] `shouldSatisfy` (not . null)
+
+-- * docs
+
+{- | The page of a command in the documentation is the page the program
+prints, and it is in view at once.
+-}
+helpPageShown :: Spec
+helpPageShown = describe "docs: a help page as a user sees it" $
+    forM_ [["sign"], ["send"], ["submit"]] $ \path ->
+        it
+            ("the block of cwt " <> unwords path <> " is its page, in 24 lines")
+            $ do
+                committed <- readFile "docs/wallet.md"
+                run <- viaCwt (path <> ["--help"]) ""
+                runExit run `shouldBe` ExitSuccess
+                let block = inBlocks "```text" (sectionOf "cwt" path (lines committed))
+                block `shouldBe` lines (runOut run)
+                length block `shouldSatisfy` (<= 24)

@@ -320,6 +320,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.UsageErrorSpec
     Cardano.Wallet.Tools.Wallet.WitnessFilesSpec
     Support.Chain
+    Support.Help
     Support.Ledger
     Support.LedgerScenario
     Support.LocalOverlay

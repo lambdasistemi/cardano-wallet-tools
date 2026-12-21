@@ -23,6 +23,7 @@ import Control.Monad (forM_)
 import Data.ByteString qualified as BS
 import Data.List (isInfixOf)
 import Data.Text qualified as T
+import Support.Help (sectionOf)
 import Support.Ledger (fixedKey, hexOf)
 import Support.Offline
 import Support.Vault (ageDecrypt, withEnv, withTempDir)
@@ -173,12 +174,16 @@ spec =
                             forM_ made $ \path ->
                                 doesPathExist path `shouldReturn` False
 
-            it "is shown on the page of each command that asks for a passphrase" $
-                forM_ [["create"], ["address"], ["sign"]] $ \path -> do
+            it
+                "is named on the page of each command that asks for a passphrase, the variable in the documentation"
+                $ forM_ [["create"], ["address"], ["sign"]]
+                $ \path -> do
                     run <- viaCwt (path <> ["--help"]) ""
                     runExit run `shouldBe` ExitSuccess
-                    runOut run `shouldSatisfy` isInfixOf "CWT_PASSPHRASE"
                     runOut run `shouldSatisfy` isInfixOf "--passphrase-fd"
+                    docs <- readFile "docs/wallet.md"
+                    sectionOf "cwt" path (lines docs)
+                        `shouldSatisfy` any (isInfixOf "CWT_PASSPHRASE")
             variableNaming
 
 {- | The commands that ask for a passphrase: what each is run with, the
