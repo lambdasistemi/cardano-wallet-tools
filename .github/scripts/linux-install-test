@@ -3,12 +3,14 @@
 # with rpm on Fedora, the AppImage run as a file. Each one runs in a container with no /nix, and every invocation of the
 # program from the path the package put it on must exit 0 and print what is expected (check-program).
 #
-# The environment holds ARTIFACTS (the artifact directory), VERSION (the artifact version) and BANNER.
+# The environment holds ARTIFACTS (the artifact directory), VERSION (the artifact version), BANNER and ARCH (x86_64 or
+# aarch64: the machine the test runs on, and the system of the artifacts). The aarch64 artifacts include a static tarball.
 set -euo pipefail
 
 command -v docker > /dev/null || { echo "linux-install-test: docker is needed" >&2; exit 1; }
 artifacts="$(cd "${ARTIFACTS:?the artifact directory is needed}" && pwd -P)"
-base="cwt-${VERSION:?the artifact version is needed}-x86_64-linux"
+arch="${ARCH:?the architecture is needed}"
+base="cwt-${VERSION:?the artifact version is needed}-$arch-linux"
 banner="${BANNER:?the banner is needed}"
 scripts="$(cd "$(dirname "$0")" && pwd -P)"
 "$scripts/check-program" --self-test
@@ -44,3 +46,12 @@ inside ubuntu:24.04 "cp /artifacts/$base.AppImage /tmp/cwt && chmod +x /tmp/cwt
   /scripts/check-program /scripts/appimage-unpacking \"\$BANNER\" AppRun" --privileged \
   || { echo "linux-install-test: the AppImage does not run unpacked on Ubuntu" >&2; exit 1; }
 echo "linux-install-test: the AppImage runs unpacked on Ubuntu"
+
+# The static tarball holds a program that needs no library of the system: it runs where the system has none to give.
+if [ "$arch" = aarch64 ]; then
+  inside ubuntu:24.04 "tar -C /tmp -xzf /artifacts/$base-musl.tar.gz
+  ldd /tmp/cwt 2>&1 | grep -q 'not a dynamic executable' || { echo 'the musl program is dynamically linked' >&2; exit 1; }
+  /scripts/check-program /tmp/cwt \"\$BANNER\"" \
+    || { echo "linux-install-test: the musl tarball does not unpack and run on Ubuntu" >&2; exit 1; }
+  echo "linux-install-test: the musl tarball unpacks and runs on Ubuntu"
+fi
