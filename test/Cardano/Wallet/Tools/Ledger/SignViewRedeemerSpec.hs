@@ -531,7 +531,7 @@ orderAssumed = describe "the transaction the specs build" $
 withoutRules :: Spec
 withoutRules =
     describe
-        "with no rule set the view is the one it always was"
+        "with no rule set the view is the golden of the v0.6.6.0 output"
         $ do
             let reading =
                     Reading
@@ -540,7 +540,7 @@ withoutRules =
                         , readMismatch = False
                         }
             it
-                "is, byte for byte and in the order it was written, the view of the commit that precedes the redeemer lines"
+                "is, byte for byte and in the order written, the golden: the output at 0fe51d0 plus the deposit and refund rows of v0.6.6.0"
                 $ do
                     (block, _) <- viewUnder reading
                     expected <- readFile (goldenOf "redeemers-no-rules.golden.txt")
@@ -549,7 +549,9 @@ withoutRules =
                 "names the input, the policy and the reward account and gives the index of the rest"
                 $ agree reading
 
--- | A view recorded before the redeemer lines changed.
+{- | A view recorded before the redeemer lines changed, with the deposit
+and refund rows that v0.6.6.0 adds.
+-}
 goldenOf :: FilePath -> FilePath
 goldenOf name = "test" </> "fixtures" </> "signer-view" </> name
 
@@ -887,7 +889,7 @@ terminalSafe = describe
 noRedeemers :: Spec
 noRedeemers = describe "a transaction with no redeemers"
     $ it
-        "has, under a rule set that names and types, the view it had before"
+        "has, under a rule set that names and types, the view of the golden: the output at 0fe51d0 plus the deposit and refund rows of v0.6.6.0"
     $ withTempDir "none"
     $ \dir -> do
         (package, _) <- packageOf dir Package{named = True, typed = True}
