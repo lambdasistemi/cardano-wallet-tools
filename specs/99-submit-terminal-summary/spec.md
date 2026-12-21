@@ -41,7 +41,7 @@ even at a terminal. A person running it reads nothing useful. Scripts and
 - **Two renderings, one receipt:** at a terminal, standard output gets a summary; anywhere else it gets the one-line JSON receipt, byte-identical to before (goldens captured from the base). Both are rendered from the same `Receipt` value. The terminal check is `hIsTerminalDevice stdout` in the real command.
 - **Status 26 prints the JSON:** when the `--receipt` copy fails, standard output carries the whole JSON receipt, at a terminal too, and it is written before the diagnostic on standard error. A failing diagnostic write does not lose it.
 - **`--json`:** an option only, with no variable and no configuration key, since no switch in Settings.hs has either. It prints the JSON at a terminal. At no terminal it changes nothing.
-- **The cardano-ledger-rdf pin:** moved to v0.7.0.0 (280d885, tx-rdf-core 0.6.0.0) in the same release, on the desk's instruction. v0.7.0.0 adds the datum node of a resolved input, so one evidence test now counts the producer's datum by its label and the transaction its label names. No production code changed.
+- **The cardano-ledger-rdf pin:** moved to v0.7.0.0 (280d885, tx-rdf-core 0.6.0.0) in the same release, so one release carries both. v0.7.0.0 adds the datum node of a resolved input, so one evidence test now counts the producer's datum by its label and the transaction its label names. No production code changed.
 
 ## Out of scope
 
