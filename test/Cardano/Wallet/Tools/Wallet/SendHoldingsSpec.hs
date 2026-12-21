@@ -31,7 +31,7 @@ import Cardano.Ledger.Api.Tx.Out (TxOut)
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.TxIn (TxIn)
 import Control.Monad (forM_)
-import Data.List (isInfixOf, isPrefixOf)
+import Data.List (isInfixOf)
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import Lens.Micro ((^.))
@@ -214,6 +214,33 @@ groupLine wallet g =
         <> " in "
         <> outputsText (countIn g wallet)
 
+{- | What the command would print for a refusal as short were it to give the
+lines: its own line, with an amount, and the lines of the wallet.
+-}
+cannedRefusal :: Wallet -> String
+cannedRefusal wallet =
+    unlines $
+        (label <> "the wallet cannot cover the payment: short by 1 ada")
+            : map (label <>) (holdingsBlock wallet)
+
+{- | The lines a shortfall prints, from the refusal's own line on; the lines
+before it (the key the run signs with) are the run's, not the shortfall's.
+-}
+shortfallLines :: String -> [String]
+shortfallLines =
+    dropWhile (not . isInfixOf "the wallet cannot cover the payment")
+        . lines
+
+{- | Whether a page shows a shortfall: the refusal with the amount short,
+and every line after it, as the command prints them.
+-}
+pageShows :: [String] -> T.Text -> Bool
+pageShows shown section = case shown of
+    refusal : _ ->
+        "short by" `isInfixOf` refusal
+            && T.pack (unlines shown) `T.isInfixOf` section
+    [] -> False
+
 -- | How the command starts its lines on standard error.
 label :: String
 label = "cwt: "
@@ -375,15 +402,10 @@ figuresAreExact =
                     (differences moved original)
             it (name <> ": the judgement alone") $
                 checks
-                    (differences storyWallet (canned moved))
-                    (differences moved (canned storyWallet))
+                    (differences storyWallet (cannedRefusal moved))
+                    (differences moved (cannedRefusal storyWallet))
   where
     run wallet = withWallet wallet (`refusedShort` tooMuch)
-    -- what the command would print, were it to give the lines
-    canned wallet =
-        unlines $
-            (label <> "the wallet cannot cover the payment: short by 1 ada")
-                : map (label <>) (holdingsBlock wallet)
     replaceKind i kind wallet =
         [ if j == i then (kind, a) else (k, a)
         | (j, (k, a)) <- zip [0 :: Int ..] wallet
@@ -507,28 +529,54 @@ theDocumentationShowsIt :: Spec
 theDocumentationShowsIt =
     describe "docs/wallet.md" $ do
         page <- runIO (T.pack <$> readFile "docs/wallet.md")
-        let afterHeading = snd (T.breakOn "\n## `cwt send`" page)
-            section = fst (T.breakOn "\n## " (T.drop 1 afterHeading))
-        it "shows the lines of a shortfall as the command prints them" $
+        let section = sendSection page
+        it "shows a shortfall as the command prints it, refusal and lines" $
             withWallet storyWallet $ \world -> do
                 err <- refusedShort world tooMuch
-                let printed =
-                        T.unlines
-                            [ T.pack l
-                            | l <- lines err
-                            , any
-                                (`isPrefixOf` l)
-                                [ label <> "the wallet holds"
-                                , label <> "  "
-                                , label <> "send can spend"
-                                ]
-                            ]
-                T.length printed `shouldSatisfy` (> 0)
-                section `shouldSatisfy` T.isInfixOf printed
+                concat (take 1 (shortfallLines err))
+                    `shouldSatisfy` isInfixOf "short by"
+                section `shouldSatisfy` pageShows (shortfallLines err)
         it "says the balance at a provider includes what send leaves alone" $
-            T.unwords (T.words section)
-                `shouldSatisfy` T.isInfixOf
-                    "The balance a provider shows for the address includes the outputs `send` leaves alone"
+            section `shouldSatisfy` saysProviderBalance
+        describe "the checks on the page can fail" $ do
+            let shown = shortfallLines (cannedRefusal storyWallet)
+                holdingsOnly = drop 1 shown
+                inPage body = "## `cwt send`\n\n" <> T.pack body
+            it "pass a page with the whole shortfall" $
+                inPage (unlines shown) `shouldSatisfy` pageShows shown
+            it "fail a page with the lines of the wallet and no refusal" $
+                inPage (unlines holdingsOnly)
+                    `shouldSatisfy` not . pageShows shown
+            it "fail a page with the refusal and no lines of the wallet" $
+                inPage (unlines (take 1 shown))
+                    `shouldSatisfy` not . pageShows shown
+            it "fail a page with one line of the wallet off by a lovelace" $
+                inPage
+                    ( unlines
+                        ( map
+                            ( \l ->
+                                if "plain outputs" `isInfixOf` l
+                                    then "cwt:   plain outputs: 59.100001 ada in 3 outputs"
+                                    else l
+                            )
+                            shown
+                        )
+                    )
+                    `shouldSatisfy` not . pageShows shown
+            it "fail a shortfall that is nothing at all" $
+                inPage "" `shouldSatisfy` not . pageShows []
+            it "fail a page without the sentence on the provider's balance" $
+                inPage (unlines shown) `shouldSatisfy` not . saysProviderBalance
+  where
+    sendSection page =
+        fst
+            ( T.breakOn
+                "\n## "
+                (T.drop 1 (snd (T.breakOn "\n## `cwt send`" page)))
+            )
+    saysProviderBalance section =
+        "The balance a provider shows for the address includes the outputs `send` leaves alone"
+            `T.isInfixOf` T.unwords (T.words section)
 
 {- | Each judgement is handed wrong output that differs from the right one
 by one fault, and must report that fault and no other.
