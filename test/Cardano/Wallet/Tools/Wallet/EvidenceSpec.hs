@@ -688,10 +688,19 @@ evidenceNodes =
         it "labels the datum of a referenced output, naming the producer" $ do
             found <-
                 checked [("by-hash", "cardano:hasHash", "$this a cardano:Datum .")]
-            let on = [l | l <- found, probeMessage "by-hash" `isInfixOf` l]
-            length on `shouldBe` 1
-            on `shouldSatisfy` all (isInfixOf label)
-            on `shouldSatisfy` all (isInfixOf (hexOf (identityOf producer)))
+            let producerId = hexOf (identityOf producer)
+                on = [l | l <- found, probeMessage "by-hash" `isInfixOf` l]
+                -- the nodes of the producer's own transaction
+                ofProducer = [l | l <- on, ("focus _:" <> producerId) `isInfixOf` l]
+                labelled = [l | l <- on, label `isInfixOf` l]
+            -- one line for the producer's datum, with the label and the
+            -- producer's transaction; the library may add datum nodes
+            -- elsewhere in the graph, which this example does not count
+            length ofProducer `shouldBe` 1
+            ofProducer `shouldSatisfy` all (isInfixOf label)
+            ofProducer `shouldSatisfy` all (isInfixOf producerId)
+            -- no line on a node of producer evidence lacks the label
+            labelled `shouldBe` ofProducer
         it
             "carries no transaction class: a class-anchored query finds the target alone"
             $ do
