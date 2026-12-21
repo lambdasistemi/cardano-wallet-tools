@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.12.1](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.12.0...v0.12.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* check and sign say which rules were applied ([030c964](https://github.com/lambdasistemi/cardano-wallet-tools/commit/030c964e8bc30673ec2147979643235cd3f31fc9))
+* **send:** keep the signature of runSend and name the outputs a token is missing from ([f09aa42](https://github.com/lambdasistemi/cardano-wallet-tools/commit/f09aa42313f9711bc64728cffe3dc4d8b758d565))
+* **send:** send never spends an output carrying a reference script or a datum ([da3e203](https://github.com/lambdasistemi/cardano-wallet-tools/commit/da3e20395e4b82887a3a145adbe476510d52d875))
+* **send:** send never spends an output carrying a reference script or a datum ([4710281](https://github.com/lambdasistemi/cardano-wallet-tools/commit/4710281a125b9cfab7a8e175c5aaf11a7ec90dc0))
+
 ## [0.12.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.11.0...v0.12.0) (2026-12-21)
 
 
