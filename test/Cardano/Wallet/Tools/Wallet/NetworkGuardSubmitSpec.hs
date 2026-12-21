@@ -108,6 +108,7 @@ spec = describe "network guard" $ do
                                     other
                                 )
                         sentIds (scFake s) `shouldReturn` []
+                        fakeEvents (scFake s) `shouldReturn` []
             it
                 ( "magic "
                     <> show magic
@@ -127,6 +128,7 @@ spec = describe "network guard" $ do
                             code `shouldBe` ExitFailure 10
                             err `shouldSatisfy` isInfixOf (signerLine magic wrong other)
                             sentIds (scFake s) `shouldReturn` []
+                            fakeEvents (scFake s) `shouldReturn` []
 
     describe "submit, the provider question stays" $ do
         it
@@ -143,6 +145,7 @@ spec = describe "network guard" $ do
                         ]
                         $ \fragment -> err `shouldSatisfy` isInfixOf fragment
                     sentIds (scFake s) `shouldReturn` []
+                    fakeEvents (scFake s) >>= (`shouldSatisfy` (not . null))
         it
             "a provider that cannot say what network it serves is another answer, with its own status"
             $ do
@@ -162,3 +165,4 @@ spec = describe "network guard" $ do
                     err `shouldSatisfy` isInfixOf "transaction-network:"
                     err `shouldSatisfy` (not . isInfixOf "the provider's network is")
                     sentIds (scFake s) `shouldReturn` []
+                    fakeEvents (scFake s) `shouldReturn` []

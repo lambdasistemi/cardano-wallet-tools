@@ -19,6 +19,7 @@ import Control.Monad (forM_)
 import Data.List (isInfixOf, isSuffixOf)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Word (Word32)
+import Support.Ledger (fixedKey, strangerKey, thirdKey)
 import Support.NetworkGuard
 import Support.Offline (cwtOn, cwtWith, passphraseFile, secretText)
 import Support.Wallet (Run (..))
@@ -33,9 +34,9 @@ magics = testMagics <> [mainnetMagic']
 checkOn :: FilePath -> [String] -> IO Run
 checkOn dir extra = cwtOn dir (["bundle", "check", dir </> "bundle.json"] <> extra)
 
-signOn :: FilePath -> IO Run
-signOn dir =
-    cwtOn dir (["sign", dir </> "bundle.json"] <> signerVaultArgs dir)
+signOn :: SignerVariant -> FilePath -> IO Run
+signOn variant dir =
+    cwtOn dir (["sign", dir </> "bundle.json"] <> variantArgs variant dir)
 
 witnessFiles :: FilePath -> IO [FilePath]
 witnessFiles dir =
@@ -100,13 +101,16 @@ spec = describe "network guard" $ do
                 )
                 $ do
                     let other = otherNetwork (homeOf magic)
+                        home = homeOf magic
                         (bundle, tx) = versionOne magic [OutputAt 0]
-                        wrong = flippedSigner magic
-                    withBundleDir (withSigners (wrong :| []) bundle) $ \dir -> do
+                        wrongs = [signerOf fixedKey other, signerOf thirdKey other]
+                        signers = signerOf strangerKey home :| wrongs
+                    withBundleDir (withSigners signers bundle) $ \dir -> do
                         run <- checkOn dir []
                         runExit run `shouldBe` ExitFailure 22
-                        runErr run
-                            `shouldSatisfy` isInfixOf (signerLine magic wrong other)
+                        forM_ wrongs $ \wrong ->
+                            runErr run
+                                `shouldSatisfy` isInfixOf (signerLine magic wrong other)
                         runErr run
                             `shouldSatisfy` isInfixOf
                                 ( transactionLine
@@ -122,7 +126,7 @@ spec = describe "network guard" $ do
             it
                 ( "magic "
                     <> show magic
-                    <> ": passes bundle check as version 1 and as version 2, and sign goes on to the passphrase"
+                    <> ": passes bundle check as version 1 and as version 2, and sign goes on to open each key source it can"
                 )
                 $ do
                     let (one, _) = versionOne magic []
@@ -133,16 +137,21 @@ spec = describe "network guard" $ do
                             runExit run `shouldBe` ExitSuccess
                             lines (runOut run) `shouldBe` [summary bundle]
                             runErr run `shouldBe` ""
-                    withBundleDir one $ \dir -> do
-                        run <- signOn dir
-                        runErr run `shouldSatisfy` isInfixOf "descriptor"
+                    forM_ signerVariants $ \variant ->
+                        withBundleDir one $ \dir -> do
+                            run <- signOn variant dir
+                            opened <- variantOpened variant dir run
+                            (variantName variant, opened)
+                                `shouldBe` (variantName variant, True)
 
     describe "sign refuses before the vault" $ do
-        forM_ magics $ \magic ->
+        forM_ magics $ \magic -> forM_ signerVariants $ \variant ->
             it
                 ( "magic "
                     <> show magic
-                    <> ": a transaction or a signer of the other network, status 25, no passphrase read, no witness"
+                    <> ", "
+                    <> variantName variant
+                    <> ": a transaction or a signer of the other network, status 25, no key source opened, no witness"
                 )
                 $ do
                     let other = otherNetwork (homeOf magic)
@@ -150,7 +159,7 @@ spec = describe "network guard" $ do
                         (onSigner, _) = versionOne magic []
                         wrong = flippedSigner magic
                     withBundleDir onTx $ \dir -> do
-                        run <- signOn dir
+                        run <- signOn variant dir
                         runExit run `shouldBe` ExitFailure 25
                         runOut run `shouldBe` ""
                         runErr run
@@ -162,38 +171,41 @@ spec = describe "network guard" $ do
                                     (placeRole WithdrawalAt)
                                     other
                                 )
-                        runErr run `shouldSatisfy` (not . isInfixOf "descriptor")
+                        variantOpened variant dir run `shouldReturn` False
                         witnessFiles dir `shouldReturn` []
                     withBundleDir (withSigners (wrong :| []) onSigner) $ \dir -> do
-                        run <- signOn dir
+                        run <- signOn variant dir
                         runExit run `shouldBe` ExitFailure 25
                         runOut run `shouldBe` ""
                         runErr run
                             `shouldSatisfy` isInfixOf (signerLine magic wrong other)
-                        runErr run `shouldSatisfy` (not . isInfixOf "descriptor")
+                        variantOpened variant dir run `shouldReturn` False
                         witnessFiles dir `shouldReturn` []
-        it
-            "a version 2 resolved input of the other network, status 25, before the vault"
-            $ do
-                let magic = 42
-                    (bundle, target, _, refs) = versionTwo magic [SpendingRef]
-                    ref = case [r | (SpendingRef, r) <- refs] of
-                        r : _ -> r
-                        [] -> error "no spending reference"
-                withBundleDir bundle $ \dir -> do
-                    run <- signOn dir
-                    runExit run `shouldBe` ExitFailure 25
-                    runErr run
-                        `shouldSatisfy` isInfixOf
-                            ( transactionLine
-                                magic
-                                target
-                                (refAddress Mainnet)
-                                (refRole SpendingRef ref)
-                                Mainnet
-                            )
-                    runErr run `shouldSatisfy` (not . isInfixOf "descriptor")
-                    witnessFiles dir `shouldReturn` []
+        forM_ signerVariants $ \variant ->
+            it
+                ( "a version 2 resolved input of the other network, status 25, before any key source, "
+                    <> variantName variant
+                )
+                $ do
+                    let magic = 42
+                        (bundle, target, _, refs) = versionTwo magic [SpendingRef]
+                        ref = case [r | (SpendingRef, r) <- refs] of
+                            r : _ -> r
+                            [] -> error "no spending reference"
+                    withBundleDir bundle $ \dir -> do
+                        run <- signOn variant dir
+                        runExit run `shouldBe` ExitFailure 25
+                        runErr run
+                            `shouldSatisfy` isInfixOf
+                                ( transactionLine
+                                    magic
+                                    target
+                                    (refAddress Mainnet)
+                                    (refRole SpendingRef ref)
+                                    Mainnet
+                                )
+                        variantOpened variant dir run `shouldReturn` False
+                        witnessFiles dir `shouldReturn` []
 
     describe "bundle check --network-magic" $ do
         it

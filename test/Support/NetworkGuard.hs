@@ -32,6 +32,7 @@ module Support.NetworkGuard
     , versionTwo
     , withSigners
     , signerText
+    , signerOf
     , flippedSigner
 
       -- * The lines a refusal must carry
@@ -46,7 +47,8 @@ module Support.NetworkGuard
       -- * Files
     , writeBundle
     , withBundleDir
-    , signerVaultArgs
+    , SignerVariant (..)
+    , signerVariants
     ) where
 
 import Cardano.Crypto.DSIGN
@@ -100,6 +102,7 @@ import Cardano.Wallet.Tools.Ledger.Bundle
 import Codec.Binary.Bech32 qualified as Bech32
 import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
+import Data.List (isInfixOf, isSuffixOf)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict qualified as Map
 import Data.Sequence.Strict qualified as StrictSeq
@@ -120,9 +123,11 @@ import Support.Ledger
     , txInHex
     , txOf
     )
-import Support.Offline (writeVaultOf)
+import Support.Offline (skeyEnvelope, writeVaultOf)
 import Support.Rules (byronMainnetAddress)
 import Support.Vault (withTempDir)
+import Support.Wallet (Run (..))
+import System.Directory (listDirectory)
 import System.FilePath ((</>))
 
 -- * Networks
@@ -371,7 +376,11 @@ withSigners signers bundle = bundle{bundleSigners = signers}
 
 -- | The signer address of the fixed key on a network.
 signerText :: Network -> Text
-signerText network = addrBech32 (keyAddress network fixedKey)
+signerText = signerOf fixedKey
+
+-- | The signer address of a key on a network.
+signerOf :: SignKeyDSIGN Ed25519DSIGN -> Network -> Text
+signerOf key network = addrBech32 (keyAddress network key)
 
 -- | The signer address of the fixed key on the other network than the magic's.
 flippedSigner :: Word32 -> Text
@@ -431,19 +440,63 @@ limit =
 writeBundle :: FilePath -> Bundle -> IO ()
 writeBundle path = BS.writeFile path . encodeBundle
 
-{- | A directory holding the bundle as @bundle.json@ and a vault of the
-fixed key as @fixed.age@.
+{- | A directory holding the bundle as @bundle.json@, a vault of the fixed
+key as @fixed.age@ and its key file as @fixed.skey@.
 -}
 withBundleDir :: Bundle -> (FilePath -> IO a) -> IO a
 withBundleDir bundle action = withTempDir "network-guard" $ \dir -> do
     writeBundle (dir </> "bundle.json") bundle
     writeVaultOf (dir </> "fixed.age") fixedKey
+    BS.writeFile (dir </> "fixed.skey") (skeyEnvelope fixedKey)
     action dir
 
-{- | The arguments of a signer that names the vault of the directory and a
-passphrase descriptor that is not there: a run that reads the passphrase
-says so, and a run that refuses first does not.
+{- | A way to tell @sign@ which key to use, and how to see that the key
+source was opened: every key source @sign@ can open has one, each set up so
+that opening it leaves a mark on standard error or a witness on disk.
 -}
-signerVaultArgs :: FilePath -> [String]
-signerVaultArgs dir =
-    ["--signing-key-vault", dir </> "fixed.age", "--passphrase-fd", "900"]
+data SignerVariant = SignerVariant
+    { variantName :: String
+    , variantArgs :: FilePath -> [String]
+    -- ^ the signer arguments, given the directory of the bundle
+    , variantOpened :: FilePath -> Run -> IO Bool
+    -- ^ whether the run opened its key source, given the directory
+    }
+
+-- | Every key source of @sign@, each observed.
+signerVariants :: [SignerVariant]
+signerVariants =
+    [ SignerVariant
+        "a vault and a passphrase descriptor that is not there"
+        ( \dir ->
+            ["--signing-key-vault", dir </> "fixed.age", "--passphrase-fd", "900"]
+        )
+        (\_ run -> pure ("descriptor" `isInfixOf` runErr run))
+    , SignerVariant
+        "a vault that is not there"
+        ( \dir ->
+            [ "--signing-key-vault"
+            , dir </> "no-such-vault.age"
+            , "--passphrase-fd"
+            , "900"
+            ]
+        )
+        ( \_ run ->
+            pure
+                ( any
+                    (`isInfixOf` runErr run)
+                    ["no-such-vault.age", "descriptor"]
+                )
+        )
+    , SignerVariant
+        "a key file that is not there"
+        (\dir -> ["--signing-key", dir </> "no-such.skey"])
+        (\_ run -> pure ("no-such.skey" `isInfixOf` runErr run))
+    , SignerVariant
+        "a key file"
+        (\dir -> ["--signing-key", dir </> "fixed.skey"])
+        ( \dir run ->
+            (|| "signing with key file" `isInfixOf` runErr run)
+                . any (".witness" `isSuffixOf`)
+                <$> listDirectory dir
+        )
+    ]

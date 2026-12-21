@@ -25,7 +25,13 @@ import Data.Foldable (toList)
 import Data.List (isInfixOf, isPrefixOf, sort)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Word (Word32)
-import Support.Ledger (hexOf, identityOf)
+import Support.Ledger
+    ( fixedKey
+    , hexOf
+    , identityOf
+    , strangerKey
+    , thirdKey
+    )
 import Support.NetworkGuard
 import Test.Hspec
 
@@ -183,15 +189,61 @@ spec = describe "network guard" $ do
                             Mainnet
                         , signerLine magic wrong Mainnet
                         ]
-        it "reports every signer on the other network" $ do
-            let magic = mainnetMagic'
-                (bundle, _) = versionOne magic []
-                wrong = flippedSigner magic
-                other = signerText Testnet
-            wrong `shouldBe` other
-            linesOf
-                (withSigners (wrong :| [signerText Mainnet]) bundle)
-                `shouldBe` [signerLine magic wrong Testnet]
+        forM_ magics $ \magic ->
+            it
+                ( "magic "
+                    <> show magic
+                    <> ": reports every signer of the other network, each by itself, and none of the others"
+                )
+                $ do
+                    let (bundle, _) = versionOne magic []
+                        home = homeOf magic
+                        other = otherNetwork home
+                        wrongs =
+                            [ signerOf fixedKey other
+                            , signerOf strangerKey other
+                            , signerOf thirdKey other
+                            ]
+                        rights = [signerOf strangerKey home, signerOf thirdKey home]
+                        signers = case wrongs of
+                            w : ws -> w :| (rights <> ws)
+                            [] -> error "no wrong signers"
+                    linesOf (withSigners signers bundle)
+                        `shouldBe` sort [signerLine magic w other | w <- wrongs]
+        it
+            "reports several signers and several transactions on the other network, every one separately"
+            $ do
+                let magic = 42
+                    (one, tx1) = versionOne magic [OutputAt 0]
+                    (two, tx2) = versionOne magic [CollateralReturnAt, NetworkFieldAt]
+                    wrongs =
+                        [signerOf fixedKey Mainnet, signerOf strangerKey Mainnet]
+                    bundle =
+                        withSigners
+                            (signerOf thirdKey Testnet :| wrongs)
+                            one
+                                { bundleTransactions = bundleTransactions one <> bundleTransactions two
+                                }
+                identityOf tx1 `shouldNotBe` identityOf tx2
+                linesOf bundle
+                    `shouldBe` sort
+                        ( [ transactionLine
+                                magic
+                                tx1
+                                (placeAddress Mainnet (OutputAt 0))
+                                (outputRole 0)
+                                Mainnet
+                          ]
+                            <> [ transactionLine
+                                magic
+                                tx2
+                                (placeAddress Mainnet p)
+                                (placeRole p)
+                                Mainnet
+                               | p <- [CollateralReturnAt, NetworkFieldAt]
+                               ]
+                            <> [signerLine magic w Mainnet | w <- wrongs]
+                        )
 
     describe "consistent bundle" $ do
         forM_ magics $ \magic -> do
