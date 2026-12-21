@@ -39,6 +39,8 @@ module Cardano.Wallet.Tools.Wallet.Settings
     , rulesIdentity
     , rulesSetting
     , localOverlayFile
+    , bundleCheckLocalOverlayFile
+    , rulesWithLocalOverlay
 
       -- * The chain
     , providerSettingsParser
@@ -360,6 +362,21 @@ shared; without one the package alone is read.
 -}
 localOverlayFile :: Parser (Maybe FilePath)
 localOverlayFile =
+    localOverlaySetting
+        "The signer's own overlay (Turtle) joined to the rule set package's; it only adds names, and every payment key it declares must be the key that signs"
+
+{- | @--local-overlay FILE@ of @bundle check@: the same setting, which
+joins the overlay to the package's. The payment keys the overlay
+declares are shown there, not opened: they are checked when signing.
+The text has no semicolon, so that the help page keeps the whole of it.
+-}
+bundleCheckLocalOverlayFile :: Parser (Maybe FilePath)
+bundleCheckLocalOverlayFile =
+    localOverlaySetting
+        "The signer's own overlay (Turtle) joined to the rule set package's: the payment keys it declares are shown and are checked when signing"
+
+localOverlaySetting :: String -> Parser (Maybe FilePath)
+localOverlaySetting description =
     optional $
         setting
             [ option
@@ -368,9 +385,24 @@ localOverlayFile =
             , metavar "FILE"
             , env "LOCAL_OVERLAY"
             , conf "local-overlay"
-            , help
-                "The signer's own overlay (Turtle) joined to the rule set package's; it only adds names, and every payment key it declares must be the key that signs"
+            , help description
             ]
+
+{- | The rule set package of a command and the signer's own overlay,
+read together: an overlay with no package to join it to is a refusal of
+the command line.
+-}
+rulesWithLocalOverlay
+    :: Parser (Maybe FilePath)
+    -> Parser (Maybe RuleSetting, Maybe FilePath)
+rulesWithLocalOverlay overlay =
+    checkMapEither joined ((,) <$> rulesSetting <*> overlay)
+  where
+    joined = \case
+        (Nothing, Just _) ->
+            Left
+                "local-overlay is set and there is no rule set package to join it to: name one with --rules, CWT_RULES or rules"
+        both -> Right both
 
 -- | The bundle file @bundle check@ reads.
 bundleFile :: Parser FilePath
@@ -519,7 +551,7 @@ witnessPaths =
             , reader str
             , metavar "PATH"
             , help
-                "A witness file written by sign, or a directory of them; give it once for each"
+                "A witness file written by sign, or a directory of them (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions); give it once for each"
             , example "witnesses"
             ]
         )

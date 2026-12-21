@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.10.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.9.1...v0.10.0) (2026-12-21)
+
+
+### Features
+
+* **bundle:** bundle check joins the signer's own overlay ([8caa054](https://github.com/lambdasistemi/cardano-wallet-tools/commit/8caa05464baa06fd6858437af768c6535eeda214))
+* **bundle:** bundle check names the signer's own overlay on standard error ([d833f85](https://github.com/lambdasistemi/cardano-wallet-tools/commit/d833f855dadb8a3ef1327fb44576c44132f2b78c))
+* **bundle:** bundle check refuses an overlay that redefines or is malformed ([5822ccd](https://github.com/lambdasistemi/cardano-wallet-tools/commit/5822ccd0d57f833bed7c3673887d2e5e8a04bc4c))
+* **bundle:** bundle check shows the payment keys the overlay declares ([3932655](https://github.com/lambdasistemi/cardano-wallet-tools/commit/39326557b3bd9bc7606fbf115ae414136d0e1500))
+* **bundle:** bundle check takes the signer's own overlay ([0cf7f97](https://github.com/lambdasistemi/cardano-wallet-tools/commit/0cf7f97c82d1265cbb330930491f930ae44f9964))
+
+
+### Bug Fixes
+
+* **deps:** move to cardano-ledger-rdf v0.6.6.0 ([4f8d71b](https://github.com/lambdasistemi/cardano-wallet-tools/commit/4f8d71b3a8d14fe6629c8267964608ebb2d8a29c))
+
 ## [0.9.1](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.9.0...v0.9.1) (2026-12-21)
 
 

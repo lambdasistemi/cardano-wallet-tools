@@ -1,6 +1,6 @@
 cabal-version:      3.4
 name:               cardano-wallet-tools
-version:            0.9.1.0
+version:            0.10.0.0
 synopsis:           Wallet-side UTxO, coin, and collateral selection
 description:
   Pure, WASM-portable wallet-side selection for Cardano: coin selection
@@ -178,7 +178,9 @@ library wallet
     Cardano.Wallet.Tools.Wallet.RulePackage
     Cardano.Wallet.Tools.Wallet.Settings
     Cardano.Wallet.Tools.Wallet.Signer
+    Cardano.Wallet.Tools.Wallet.SubmitWitnesses
     Cardano.Wallet.Tools.Wallet.Witnesses
+    Cardano.Wallet.Tools.Wallet.WitnessName
 
   other-modules:   Paths_cardano_wallet_tools
   autogen-modules: Paths_cardano_wallet_tools
@@ -282,6 +284,7 @@ test-suite spec
     Cardano.Wallet.Tools.Vault.PayloadSpec
     Cardano.Wallet.Tools.Vault.ScryptSpec
     Cardano.Wallet.Tools.Vault.TxSignIdentitySpec
+    Cardano.Wallet.Tools.Wallet.BundleCheckOverlaySpec
     Cardano.Wallet.Tools.Wallet.BundleDocsSpec
     Cardano.Wallet.Tools.Wallet.BundleProfileSpec
     Cardano.Wallet.Tools.Wallet.ChainBackendSpec
@@ -317,6 +320,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.SubmitNetworkSpec
     Cardano.Wallet.Tools.Wallet.SubmitReceiptSpec
     Cardano.Wallet.Tools.Wallet.SubmitRecoverySpec
+    Cardano.Wallet.Tools.Wallet.SubmitWitnessesSpec
     Cardano.Wallet.Tools.Wallet.TerminalControlSpec
     Cardano.Wallet.Tools.Wallet.UsageErrorSpec
     Cardano.Wallet.Tools.Wallet.WitnessFilesSpec
