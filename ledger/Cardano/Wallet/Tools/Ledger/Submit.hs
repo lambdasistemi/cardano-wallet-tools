@@ -50,7 +50,6 @@ import Cardano.Ledger.Api.Tx.Body
     ( collateralInputsTxBodyL
     , inputsTxBodyL
     , outputsTxBodyL
-    , reqSignerHashesTxBodyL
     )
 import Cardano.Ledger.Api.Tx.Out (TxOut, addrTxOutL)
 import Cardano.Ledger.BaseTypes (SlotNo, TxIx (..))
@@ -72,6 +71,9 @@ import Cardano.Wallet.Tools.Ledger.Bundle
 import Cardano.Wallet.Tools.Ledger.Envelope
     ( decodeTransactionEnvelope
     , hexText
+    )
+import Cardano.Wallet.Tools.Ledger.RequiredSigners
+    ( bodyRequiredSigners
     )
 import Cardano.Wallet.Tools.Ledger.Resolution (resolutionRefusals)
 import Cardano.Wallet.Tools.Sign (DetachedWitness (..))
@@ -186,11 +188,7 @@ neededKeys bundle resolved = do
                         <> body ^. bodyTxL . collateralInputsTxBodyL
                     )
                 )
-        let signers =
-                Set.fromList
-                    [ hashToBytes (unKeyHash hash)
-                    | hash <- toList (body ^. bodyTxL . reqSignerHashesTxBodyL)
-                    ]
+        let signers = bodyRequiredSigners body
             payments =
                 Set.fromList
                     [ keyHash

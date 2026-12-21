@@ -27,6 +27,7 @@ module Cardano.Wallet.Tools.Ledger.Envelope
     , acceptedTransactionEnvelopeTypes
     , transactionEnvelope
     , decodeTransactionEnvelope
+    , decodeTransaction
 
       -- * Detached witnesses
     , witnessEnvelope
@@ -165,6 +166,15 @@ decodeTransactionEnvelope envelope = do
     payload <- decodeHexText (envelopeCborHex envelope)
     first
         (const "the cborHex does not decode to a Conway transaction")
+        (decodeTransaction payload)
+
+{- | The complete Conway transaction these CBOR bytes are, or the ledger's
+reason that they are not.
+-}
+decodeTransaction :: ByteString -> Either String (Tx TopTx ConwayEra)
+decodeTransaction payload =
+    first
+        show
         ( decodeFullAnnotator
             (eraProtVerHigh @ConwayEra)
             "ConwayTx"

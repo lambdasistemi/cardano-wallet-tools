@@ -127,6 +127,7 @@ library ledger
     Cardano.Wallet.Tools.Ledger.LocalOverlay
     Cardano.Wallet.Tools.Ledger.Payment
     Cardano.Wallet.Tools.Ledger.Recipient
+    Cardano.Wallet.Tools.Ledger.RequiredSigners
     Cardano.Wallet.Tools.Ledger.Resolution
     Cardano.Wallet.Tools.Ledger.Rules
     Cardano.Wallet.Tools.Ledger.SignBundle
