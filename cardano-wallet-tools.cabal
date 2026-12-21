@@ -314,6 +314,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.SettingsSpec
     Cardano.Wallet.Tools.Wallet.SignBundleSpec
     Cardano.Wallet.Tools.Wallet.SignerChoiceSpec
+    Cardano.Wallet.Tools.Wallet.SignTxKeyGuardSpec
     Cardano.Wallet.Tools.Wallet.SubmitBoundarySpec
     Cardano.Wallet.Tools.Wallet.SubmitBytesSpec
     Cardano.Wallet.Tools.Wallet.SubmitChecksSpec
