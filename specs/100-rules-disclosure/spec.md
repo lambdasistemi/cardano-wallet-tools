@@ -33,7 +33,7 @@ refused.
   before the violation lines, as `bundle check` does.
 - **exit-statuses-unchanged** — 0 for a passing check, 22 for a refused
   check, 25 for a refused sign, 1 for a usage error; no case changes status.
-- **docs** — docs/bundle.md and docs/wallet.md show the new lines.
+- **docs-match-binary** — docs/bundle.md and docs/wallet.md show the new lines.
 
 ## Decisions
 

@@ -39,6 +39,7 @@ import Cardano.Wallet.Tools.Ledger.LocalOverlay
     )
 import Cardano.Wallet.Tools.Ledger.Rules
     ( evaluateBundle
+    , identityLine
     , renderBundleRulesRefusal
     , renderTransactionReport
     )
@@ -135,10 +136,11 @@ signer's view and the signer that was used; the label starts its lines.
 runSign
     :: String -> [String] -> SignOptions -> IO (Either Text [FilePath])
 runSign label variables options = runExceptT $ do
-    package <- ExceptT (loadRules (signRules options))
+    applied <- ExceptT (loadRules (signRules options))
     local <- traverse (ExceptT . loadLocal) (signLocalOverlay options)
-    let rules = maybe id joinedLocal local <$> package
-        shown = maybe id markedLocal local <$> package
+    let package = snd <$> applied
+        rules = maybe id joinedLocal local <$> package
+        shown = fmap (maybe id markedLocal local) <$> applied
     forM_ ((,) <$> package <*> local) $
         except . uncurry refuseRedefinitions
     forM_ local (except . refuseMalformed)
@@ -155,13 +157,19 @@ runSign label variables options = runExceptT $ do
         when (given /= magic) . throwE $
             T.pack (networkMagicMismatch given magic)
                 <> foldMap (const "; rules not evaluated") rules
-    reports <- case rules of
+    reports <- case applied of
         Nothing -> pure []
-        Just set ->
-            except $
-                first
-                    (refusalLines . map T.unpack . renderBundleRulesRefusal)
-                    (evaluateBundle set bundle)
+        Just (pin, used) ->
+            case evaluateBundle (maybe id joinedLocal local used) bundle of
+                Right found -> pure found
+                Left refusal -> do
+                    -- the view is not reached: name the package here
+                    liftIO . TIO.hPutStrLn stderr $
+                        identityLine pin used
+                    throwE
+                        . refusalLines
+                        . map T.unpack
+                        $ renderBundleRulesRefusal refusal
     resolved <-
         ExceptT
             . either

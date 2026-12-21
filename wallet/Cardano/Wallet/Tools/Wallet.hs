@@ -536,7 +536,7 @@ walletNotes :: [([String], String)]
 walletNotes =
     [
         ( ["bundle", "check"]
-        , "The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error names the package that was read, as `rule set: <name> <version> <identity>, vocabulary <iri> <version>`. `cwt` does not run the examples of a package."
+        , "The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error says which rules were applied: for the package that was read, one line that ends its identity part with whether the identity was pinned, and the vocabulary after it, or, with no rule set package, one line that says so. `cwt` does not run the examples of a package.\n\n```\nrule set: <name> <version> <identity>, identity matched, vocabulary <iri> <vocabulary version>\nrule set: <name> <version> <identity>, identity not pinned, vocabulary <iri> <vocabulary version>\nno rules applied\n```"
         )
     ,
         ( ["sign"]
@@ -544,7 +544,7 @@ walletNotes =
         )
     ,
         ( ["sign"]
-        , "The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with `rule set: <name> <version> <identity>`."
+        , "The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with the line that says which rules were applied, and a bundle refused by the rules is preceded, before the violations, by the line of the package that refused it:\n\n```\nrule set: <name> <version> <identity>, identity matched\nrule set: <name> <version> <identity>, identity not pinned\nno rules applied\n```\n\nThe first is for a package whose identity was pinned, the second for one that nothing pinned, the third when no rule set package was given."
         )
     ]
 

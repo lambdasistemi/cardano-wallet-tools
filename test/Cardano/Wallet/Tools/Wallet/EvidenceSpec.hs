@@ -37,9 +37,9 @@ import Support.Rules
     , inlineDatum
     , messageFragments
     , noRules
+    , noRulesPass
     , packagePass
     , packagePassOf
-    , quietPass
     , selfSwapRule
     , withDatumWitness
     , writeRuleSet
@@ -572,7 +572,7 @@ byronReferenced order =
                 $ withBundle (bundleJson [target] entries)
                 $ \stage -> do
                     check <- checkStage Nothing stage
-                    quietPass check
+                    noRulesPass check
                     runOut check `shouldSatisfy` isPrefixOf "ok: "
                     sign <- signStage Nothing (vaultArgs stage) stage
                     runExit sign `shouldBe` ExitSuccess
@@ -604,7 +604,7 @@ byronReferenced order =
                 $ withBundle (bundleJson [target] [honestEntry byron])
                 $ \stage -> do
                     check <- checkStage Nothing stage
-                    quietPass check
+                    noRulesPass check
                     sign <- signStage Nothing (vaultArgs stage) stage
                     runExit sign `shouldBe` ExitSuccess
                     let shown = lines (runErr sign)
@@ -658,7 +658,7 @@ byronReferenced order =
                 it "without rules, check and sign succeed" $
                     withBundle (bundleJson [passing] [honestEntry producer]) $ \stage -> do
                         check <- checkStage Nothing stage
-                        quietPass check
+                        noRulesPass check
                         sign <- signStage Nothing (vaultArgs stage) stage
                         runExit sign `shouldBe` ExitSuccess
                         signedWitnesses stage

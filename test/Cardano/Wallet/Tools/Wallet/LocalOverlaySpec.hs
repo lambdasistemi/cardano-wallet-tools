@@ -102,7 +102,7 @@ identityUnchanged =
                     forM_ runs $ \run -> do
                         runExit run `shouldBe` ExitSuccess
                         take 1 (errLines run)
-                            `shouldBe` ["rule set: " <> unwords (take 3 facts)]
+                            `shouldBe` ["rule set: " <> unwords (take 3 facts) <> ", identity not pinned"]
             it "the pinned identity is accepted beside a local overlay" $
                 withStage [paysApplication] $ \dir -> do
                     rules <- applicationPackage dir

@@ -1,8 +1,8 @@
 # Tasks — 100
 
-- [ ] check-says-no-rules
-- [ ] sign-says-no-rules-before-unlock
-- [ ] package-line-says-pin
-- [ ] sign-refusal-names-package
-- [ ] exit-statuses-unchanged
-- [ ] docs
+- [x] check-says-no-rules
+- [x] sign-says-no-rules-before-unlock
+- [x] package-line-says-pin
+- [x] sign-refusal-names-package
+- [x] exit-statuses-unchanged
+- [x] docs-match-binary
