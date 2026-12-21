@@ -1,9 +1,9 @@
 # Tasks — 101
 
-- [ ] unlisted-key-refused-before-signing
-- [ ] listed-key-still-signs
-- [ ] final-witness-check-stays
-- [ ] membership-spans-the-bundle
-- [ ] own-overlay-does-not-hide-it
-- [ ] docs-quote-refusal
-- [ ] exit-statuses-unchanged
+- [x] unlisted-key-refused-before-signing
+- [x] listed-key-still-signs
+- [x] final-witness-check-stays
+- [x] membership-spans-the-bundle
+- [x] own-overlay-does-not-hide-it
+- [x] docs-quote-refusal
+- [x] exit-statuses-unchanged
