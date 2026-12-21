@@ -171,6 +171,7 @@ library wallet
     Cardano.Wallet.Tools.Wallet.Command.Sign
     Cardano.Wallet.Tools.Wallet.Command.Submit
     Cardano.Wallet.Tools.Wallet.Docs
+    Cardano.Wallet.Tools.Wallet.Help
     Cardano.Wallet.Tools.Wallet.Identity
     Cardano.Wallet.Tools.Wallet.Passphrase
     Cardano.Wallet.Tools.Wallet.Receipt
@@ -226,7 +227,6 @@ executable cwt
   build-depends:
     , base
     , cardano-wallet-tools:wallet
-    , opt-env-conf
 
 executable devnet-mint-token
   import:         warnings, language
@@ -320,6 +320,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.UsageErrorSpec
     Cardano.Wallet.Tools.Wallet.WitnessFilesSpec
     Support.Chain
+    Support.Help
     Support.Ledger
     Support.LedgerScenario
     Support.LocalOverlay

@@ -171,12 +171,10 @@ spec =
 
 -- | A program's overview as the root page of a mounted tree has it.
 withoutVersionRow :: String -> String
-withoutVersionRow = unlines . go . lines
-  where
-    go (row : _ : "" : rest)
-        | "Output version information" `isInfixOf` row = go rest
-    go (l : rest) = l : go rest
-    go [] = []
+withoutVersionRow =
+    unlines
+        . filter (not . isInfixOf "Output version information")
+        . lines
 
 -- | A text with the scratch directory of a run replaced by a fixed word.
 scratched :: FilePath -> String -> String

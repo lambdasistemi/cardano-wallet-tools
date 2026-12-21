@@ -208,7 +208,7 @@ sendParser =
                     , reader str
                     , metavar "RECIPIENT"
                     , help
-                        "Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex. Anything send itself refuses ends with status 27: nothing was signed, sent or written"
+                        "Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written"
                     , example "'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'"
                     ]
                 )

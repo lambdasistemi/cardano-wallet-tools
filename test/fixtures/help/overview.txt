@@ -2,25 +2,20 @@ Usage: cwt [--wallet-config FILE_PATH] COMMAND
 
 Cardano wallet operator: keep a signing key in an age vault, check and sign
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help                 Show this help text
+  --version                  Output version information: @VERSION@
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
-  Output version information: @VERSION@
-  switch: --version
+Commands:
+  seal           Encrypt a signing key into an age scrypt vault
+  sign-tx        Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout
+  bundle         Inspect bundles of unsigned transactions
+  create         Make a new signing key in a new age vault and print its address
+  address        Print the enterprise address of a signing key on a network
+  local-overlay  Write the overlay of a signing key for sign --local-overlay: its payer and address
+  sign           Sign the transactions of a bundle offline into detached witness files
+  submit         Send a signed bundle and print its receipt; running it again sends only the rest
+  send           Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
 
-  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
-  option: --wallet-config FILE_PATH
-  env: CWT_CONFIG_FILE FILE_PATH
-
-Available commands:
-  seal            Encrypt a signing key into an age scrypt vault                                    
-  sign-tx         Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout   
-  bundle          Inspect bundles of unsigned transactions                                          
-  create          Make a new signing key in a new age vault and print its address                   
-  address         Print the enterprise address of a signing key on a network                        
-  local-overlay   Write the overlay of a signing key for sign --local-overlay: its payer and address
-  sign            Sign the transactions of a bundle offline into detached witness files             
-  submit          Send a signed bundle and print its receipt; running it again sends only the rest  
-  send            Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere  
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

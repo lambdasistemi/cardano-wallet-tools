@@ -18,11 +18,14 @@ import Cardano.Wallet.Tools.Wallet
 import Cardano.Wallet.Tools.Wallet.Command.Submit (submitStatuses)
 import Control.Monad (forM_, when)
 import Data.Char (isDigit)
-import Data.Foldable (toList)
-import Data.List (isInfixOf, isPrefixOf, stripPrefix)
+import Data.List (intercalate, isInfixOf, isPrefixOf, stripPrefix)
 import Data.Maybe (isJust)
-import OptEnvConf.Args (renderDashed)
 import OptEnvConf.Doc (SetDoc (..))
+import Support.Help
+    ( acceptedSettings
+    , allCommandPaths
+    , unlistedOnPage
+    )
 import Support.Wallet
 import System.Exit (ExitCode (..))
 import Test.Hspec
@@ -34,6 +37,8 @@ spec = describe
         identity
         overview
         commandPages
+        oneScreen
+        everyOptionListed
         submitStatusPage
         sendStatusPage
         snapshots
@@ -109,7 +114,7 @@ overview = describe "overview" $ do
         run <- viaCwt ["--help"] ""
         runExit run `shouldBe` ExitSuccess
         runOut run `shouldSatisfy` isInfixOf "  sign-tx "
-        length (lines (runOut run)) `shouldSatisfy` (<= 40)
+        length (lines (runOut run)) `shouldSatisfy` (<= screen)
     it "says what the program is for and lists every command with a line" $ do
         run <- viaCwt ["--help"] ""
         let pageLines = lines (runOut run)
@@ -150,27 +155,101 @@ commandPages = describe "per-command help" $ do
             forM_ settings $ \s ->
                 when (setDocTryOption s || setDocTryArgument s) $
                     setDocMetavar s `shouldSatisfy` isJust
-        it "shows only itself, with each flag, variable and default it has" $ do
-            settings `shouldSatisfy` (not . null)
+        it "shows only itself" $ do
             run <- viaCwt (path <> ["--help"]) ""
             runExit run `shouldBe` ExitSuccess
             runErr run `shouldBe` ""
             let page = runOut run
             page `shouldSatisfy` isInfixOf ("Usage: cwt " <> unwords path)
-            forM_ settings $ \s -> do
-                forM_ (setDocDasheds s) $ \d ->
-                    page `shouldSatisfy` isInfixOf (renderDashed d)
-                forM_ (maybe [] toList (setDocEnvVars s)) $ \name ->
-                    page `shouldSatisfy` isInfixOf name
-                forM_ (setDocDefault s) $ \dflt ->
-                    page `shouldSatisfy` isInfixOf dflt
             forM_ (filter (/= path) leaves) $ \other ->
                 page
                     `shouldSatisfy` (not . isInfixOf ("Usage: cwt " <> unwords other <> " "))
 
+-- | The lines a person sees without scrolling on a terminal of 24 lines.
+screen :: Int
+screen = 24
+
+{- | The page of every command the parser declares, the overview and the
+intermediate ones too, is in view at once. The commands are the parser's:
+a command added to it is bounded without a line here.
+-}
+oneScreen :: Spec
+oneScreen = describe "one screen" $ do
+    let paths = allCommandPaths (walletParser defaultWalletMount)
+    it
+        "the parser declares the overview and every command of the overview"
+        $ do
+            paths `shouldSatisfy` elem []
+            forM_ commandNames $ \name -> paths `shouldSatisfy` elem [name]
+    forM_ paths $ \path ->
+        it
+            ("the page of " <> unwords ("cwt" : path) <> " is at most 24 lines")
+            $ do
+                run <- viaCwt (path <> ["--help"]) ""
+                runExit run `shouldBe` ExitSuccess
+                length (lines (runOut run)) `shouldSatisfy` (<= screen)
+    it
+        "every page has a committed snapshot, and the snapshot is in view too"
+        $ forM_ paths
+        $ \path -> do
+            let name = if null path then "overview" else intercalate "-" path
+            snapshot <- readFile ("test/fixtures/help/" <> name <> ".txt")
+            length (lines snapshot) `shouldSatisfy` (<= screen)
+
+{- | Every option and switch of a command is on its page: its flag, its
+metavariable and its description on one line. The settings are read from
+the parser; the control shows the check can fail.
+-}
+everyOptionListed :: Spec
+everyOptionListed = describe "every option listed" $ do
+    let tree = walletParser defaultWalletMount
+    forM_ (allCommandPaths tree) $ \path -> do
+        let settings = acceptedSettings tree path
+        it
+            ( "the page of "
+                <> unwords ("cwt" : path)
+                <> " lists each option on a line"
+            )
+            $ do
+                run <- viaCwt (path <> ["--help"]) ""
+                runExit run `shouldBe` ExitSuccess
+                let page = lines (runOut run)
+                unlistedOnPage settings page `shouldBe` []
+                page `shouldSatisfy` any (isInfixOf "--help")
+    it "the check objects to a page that lacks the line of an option" $ do
+        let settings = acceptedSettings tree ["sign"]
+        settings `shouldSatisfy` ((> 1) . length)
+        run <- viaCwt ["sign", "--help"] ""
+        let whole = lines (runOut run)
+            without = filter (not . isInfixOf "--network-magic") whole
+        unlistedOnPage settings without `shouldSatisfy` (not . null)
+        unlistedOnPage settings [] `shouldSatisfy` (not . null)
+    it
+        "a page that shows --signing-key-vault but not --signing-key is refused for --signing-key"
+        $ do
+            let settings = acceptedSettings tree ["sign"]
+            run <- viaCwt ["sign", "--help"] ""
+            let whole = lines (runOut run)
+                without = filter ((/= ["--signing-key"]) . take 1 . words) whole
+            length without `shouldBe` length whole - 1
+            without `shouldSatisfy` any (isPrefixOf "  --signing-key-vault ")
+            unlistedOnPage settings without
+                `shouldBe` ["--signing-key FILE CWT_SIGNING_KEY"]
+    it
+        "a page of a command without the setting of the program above it is refused for it"
+        $ do
+            let settings = acceptedSettings tree ["sign"]
+            run <- viaCwt ["sign", "--help"] ""
+            let whole = lines (runOut run)
+                without = filter ((/= ["--wallet-config"]) . take 1 . words) whole
+            length without `shouldBe` length whole - 1
+            unlistedOnPage settings without
+                `shouldBe` ["--wallet-config FILE_PATH CWT_CONFIG_FILE"]
+
 {- | The status of a sent run whose receipt copy was not written is read
 from the page of @submit@: the number the tree gives it, and that the
-whole receipt is still on standard output.
+whole receipt is still on standard output. The control: the page without
+the line that says it does not.
 -}
 submitStatusPage :: Spec
 submitStatusPage = describe "submit help" $
@@ -183,16 +262,21 @@ submitStatusPage = describe "submit help" $
         run <- viaCwt ["submit", "--help"] ""
         runExit run `shouldBe` ExitSuccess
         copyStatus `shouldBe` [26]
-        forM_ copyStatus $ \n ->
-            runOut run
-                `shouldSatisfy` isInfixOf
-                    ( "status "
+        forM_ copyStatus $ \n -> do
+            let said =
+                    "status "
                         <> show n
                         <> ": the whole receipt is still on standard output"
-                    )
+                page = lines (runOut run)
+            page `shouldSatisfy` any (isInfixOf said)
+            filter (not . isInfixOf said) page
+                `shouldNotSatisfy` any (isInfixOf said)
+            length (filter (isInfixOf said) page) `shouldBe` 1
 
 {- | The status of a refusal of @send@ is read from its page: the number the
-tree gives it, and that nothing was signed or sent.
+tree gives it, that nothing was signed or sent, and an example of a
+recipient. The control: the page without the line that carries either does
+not carry it.
 -}
 sendStatusPage :: Spec
 sendStatusPage = describe "send help" $
@@ -200,8 +284,12 @@ sendStatusPage = describe "send help" $
         run <- viaCwt ["send", "--help"] ""
         runExit run `shouldBe` ExitSuccess
         runErr run `shouldBe` ""
-        runOut run `shouldSatisfy` isInfixOf "status 27: "
-        runOut run `shouldSatisfy` isInfixOf "example: "
+        let page = lines (runOut run)
+        forM_ ["status 27: nothing was signed, sent or written", "example: "] $
+            \said -> do
+                page `shouldSatisfy` any (isInfixOf said)
+                filter (not . isInfixOf said) page
+                    `shouldNotSatisfy` any (isInfixOf said)
 
 snapshots :: Spec
 snapshots = describe "snapshots" $

@@ -2,41 +2,13 @@ Usage: cwt address [--signing-key-vault FILE [--passphrase-fd N] [--vault-identi
 
 Print the enterprise address of a signing key on a network
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help                 Show this help text
+  --signing-key-vault FILE   Age vault holding the signing key
+  --passphrase-fd N          Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --vault-identity LABEL     Identity to sign with, in a vault holding several
+  --signing-key FILE         Plaintext cardano-cli signing key (a key not kept in a vault)
+  --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
-  Age vault holding the signing key
-  option: --signing-key-vault FILE
-  env: CWT_SIGNING_KEY_VAULT FILE
-  config:
-    signing-key-vault: # or null
-      <string>
-
-  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  option: --passphrase-fd N
-
-  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
-  env: CWT_PASSPHRASE PASSPHRASE
-
-  Identity to sign with, in a vault holding several
-  option: --vault-identity LABEL
-  env: CWT_VAULT_IDENTITY LABEL
-  config:
-    vault-identity: # or null
-      <string>
-
-  Plaintext cardano-cli signing key (a key not kept in a vault)
-  option: --signing-key FILE
-  env: CWT_SIGNING_KEY FILE
-  config:
-    signing-key: # or null
-      <string>
-
-  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  option: --network-magic N
-  env: CWT_NETWORK_MAGIC N
-  config:
-    network-magic: # or null
-      <integer>
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

@@ -268,7 +268,7 @@
                 echo "--version: expected $expected, got $*"
                 exit 1
               }
-              set -- $(printf '%s\n' "$help" | grep "Output version information")
+              set -- $(printf '%s\n' "$help" | grep "Output version information" | sed 's/.*Output/Output/')
               [ "$*" = "Output version information: ${release}-commit-${revision}" ] || {
                 echo "--help version row: got $*"
                 exit 1

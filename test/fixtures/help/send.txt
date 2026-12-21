@@ -2,85 +2,21 @@ Usage: cwt send [--to RECIPIENT] [--yes] [--bundle FILE] [--from ADDRESS] [--sig
 
 Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
 
-Available settings:
-  Show this help text
-  switch: -h|--help
+Options:
+  -h, --help                 Show this help text
+  --to RECIPIENT             Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written (example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX')
+  --yes                      Go on without asking on the terminal (default: False)
+  --bundle FILE              Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read
+  --from ADDRESS             The address of the wallet that pays, whose key hash is the signer of the bundle
+  --signing-key-vault FILE   Age vault holding the signing key
+  --passphrase-fd N          Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
+  --vault-identity LABEL     Identity to sign with, in a vault holding several
+  --signing-key FILE         Plaintext cardano-cli signing key (a key not kept in a vault)
+  --koios-url URL            Base URL of the Koios API used to read the chain and to submit (example: https://preprod.koios.rest/api/v1)
+  --koios-token-file FILE    File holding a Koios bearer token
+  --network-time DIR         Directory of pinned network time, for the reads that convert slots and times
+  --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
+  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds (default: 600)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
-  Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex. Anything send itself refuses ends with status 27: nothing was signed, sent or written
-  option: --to RECIPIENT
-  example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'
-
-  Go on without asking on the terminal; without it and with no terminal send refuses
-  switch: --yes
-  default: False
-
-  Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read; it needs --from
-  option: --bundle FILE
-
-  The address of the wallet that pays, whose key hash is the signer of the bundle
-  option: --from ADDRESS
-
-  Age vault holding the signing key
-  option: --signing-key-vault FILE
-  env: CWT_SIGNING_KEY_VAULT FILE
-  config:
-    signing-key-vault: # or null
-      <string>
-
-  Read the passphrase from the inherited descriptor N (default: ask on /dev/tty)
-  option: --passphrase-fd N
-
-  Vault passphrase for a development network only; refused on mainnet, preprod and preview and when empty; --passphrase-fd wins
-  env: CWT_PASSPHRASE PASSPHRASE
-
-  Identity to sign with, in a vault holding several
-  option: --vault-identity LABEL
-  env: CWT_VAULT_IDENTITY LABEL
-  config:
-    vault-identity: # or null
-      <string>
-
-  Plaintext cardano-cli signing key (a key not kept in a vault)
-  option: --signing-key FILE
-  env: CWT_SIGNING_KEY FILE
-  config:
-    signing-key: # or null
-      <string>
-
-  Base URL of the Koios API used to read the chain and to submit
-  option: --koios-url URL
-  env: CWT_KOIOS_URL URL
-  config:
-    koios-url: # or null
-      <string>
-  example: https://preprod.koios.rest/api/v1
-
-  File holding a Koios bearer token; its contents are never printed
-  option: --koios-token-file FILE
-  env: CWT_KOIOS_TOKEN_FILE FILE
-  config:
-    koios-token-file: # or null
-      <string>
-
-  Directory of pinned network time, for the reads that convert slots and times; submit does not read it
-  option: --network-time DIR
-  env: CWT_NETWORK_TIME DIR
-  config:
-    network-time: # or null
-      <string>
-
-  Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  option: --network-magic N
-  env: CWT_NETWORK_MAGIC N
-  config:
-    network-magic: # or null
-      <integer>
-
-  How long an accepted transaction may wait to be seen on the chain, in seconds
-  option: --confirm-timeout SECONDS
-  env: CWT_CONFIRM_TIMEOUT SECONDS
-  config:
-    confirm-timeout: # or null
-      <integer>
-  default: 600
-
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
