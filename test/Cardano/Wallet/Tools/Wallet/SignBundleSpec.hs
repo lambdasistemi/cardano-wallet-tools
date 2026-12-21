@@ -342,9 +342,8 @@ seen = describe "the network, and what the signer sees" $ do
         "refuses the development passphrase variable for a bundle of a public network, before the vault is read"
         $ withStage
         $ \dir _ _ -> do
-            raw <- singularBundle
             let publicBundle = dir </> "public.json"
-            BS.writeFile publicBundle (tamperJson (setMagic 764824073) raw)
+            BS.readFile treasuryBundleFile >>= BS.writeFile publicBundle
             run <-
                 cwtWith
                     [("CWT_PASSPHRASE", "weak")]

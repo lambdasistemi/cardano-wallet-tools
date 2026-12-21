@@ -121,7 +121,7 @@ import Support.Ledger
     , txOf
     )
 import Support.Offline (writeVaultOf)
-import Support.Rules (byronAddress)
+import Support.Rules (byronMainnetAddress)
 import Support.Vault (withTempDir)
 import System.FilePath ((</>))
 
@@ -288,7 +288,10 @@ byronTransaction =
         ( base [funding 1]
             & outputsTxBodyL
                 .~ StrictSeq.singleton
-                    (mkBasicTxOut byronAddress (MaryValue (Coin 2_000_000_000) mempty))
+                    ( mkBasicTxOut
+                        byronMainnetAddress
+                        (MaryValue (Coin 2_000_000_000) mempty)
+                    )
         )
 
 {- | The address of a resolved input a refusal names: where the
