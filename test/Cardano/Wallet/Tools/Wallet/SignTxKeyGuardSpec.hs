@@ -41,6 +41,7 @@ import Support.Vault
     ( bodyHash
     , fixturePath
     , keyHashOf
+    , publicOf
     , readHexFixture
     , seedEnvelope
     , seedKey
@@ -357,8 +358,8 @@ spec = describe "sign-tx key guard" $ do
             $ do
                 unsigned <- readFile "test/fixtures/vault/golden/unsigned.cbor.hex"
                 expected <- readHexFixture "golden/signed.expected.cbor.hex"
-                vkey <- verificationKeyOfFixture "golden/payment.skey"
-                let flags = ["--expected-key-hash", hexOf (keyHashOf vkey)]
+                secret <- verificationKeyOfFixture "golden/payment.skey"
+                let flags = ["--expected-key-hash", hexOf (keyHashOf (publicOf secret))]
                     key = ["--signing-key", fixturePath "golden/payment.skey"]
                 forM_ [[], flags] $ \more -> do
                     run <- viaCwt (["sign-tx"] <> key <> more) unsigned
@@ -370,8 +371,9 @@ spec = describe "sign-tx key guard" $ do
             $ do
                 unsigned <- readFile "test/fixtures/vault/golden/unsigned.cbor.hex"
                 expected <- readHexFixture "golden/signed.expected.cbor.hex"
-                vkey <- verificationKeyOfFixture "golden/payment.skey"
-                forM_ [[], ["--expected-key-hash", hexOf (keyHashOf vkey)]] $ \more -> do
+                secret <- verificationKeyOfFixture "golden/payment.skey"
+                forM_
+                    [[], ["--expected-key-hash", hexOf (keyHashOf (publicOf secret))]] $ \more -> do
                     run <-
                         invokeWith
                             Cwt
@@ -561,15 +563,7 @@ spec = describe "sign-tx key guard" $ do
                                 held
                                 ["--expected-key-hash", hashHex other]
                                 tx
-                        runExit flagged `shouldBe` ExitSuccess
-                        mismatch <-
-                            signVia
-                                Cwt
-                                [(name, hashHex mine)]
-                                held
-                                ["--expected-key-hash", hashHex other]
-                                tx
-                        runExit mismatch `shouldBe` ExitFailure 21
+                        runExit flagged `shouldBe` ExitFailure 21
         forEachSource $ \source ->
             forM_ configurations $ \(what, contents) ->
                 it ("a configuration file with " <> what <> " changes nothing") $
