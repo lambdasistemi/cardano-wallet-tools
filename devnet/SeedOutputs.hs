@@ -11,7 +11,7 @@ development network funds plain ada only.
 
 It builds one transaction that spends one output of a funding wallet and
 pays two outputs to the address given: a large one of 100 ada that
-carries what @--carrier@ says, and a small plain one of 10 ada. The rest
+carries what @--carrier@ says (the Plutus script by its bytes, when it is one), and a small plain one of 10 ada. The rest
 goes back to the funding wallet at a fixed fee. It writes the transaction
 as a bundle v1, which @cwt sign@ and @cwt submit@ complete as they
 complete any bundle. Throwaway keys and development networks only. It is
@@ -21,7 +21,9 @@ devnet-seed-outputs@.
 
 > devnet-seed-outputs --funder ADDRESS --address ADDRESS
 >     --tx-in TXID#INDEX --lovelace N
->     --carrier reference-script|inline-datum|datum-hash|none
+>     --carrier reference-script|plutus-reference-script|inline-datum
+>               |datum-hash|none
+>     [--plutus-script HEX --plutus-language v1|v2|v3]
 >     --network-magic N --out FILE
 -}
 module Main (main) where
@@ -50,11 +52,16 @@ import Cardano.Ledger.Api.Tx.Out
 import Cardano.Ledger.BaseTypes (StrictMaybe (..), TxIx (..))
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
+import Cardano.Ledger.Conway.Scripts
+    ( AlonzoScript (..)
+    , PlutusScript (..)
+    )
 import Cardano.Ledger.Core (fromNativeScript)
 import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.Hashes (unsafeMakeSafeHash)
 import Cardano.Ledger.Keys (coerceKeyRole)
 import Cardano.Ledger.Mary.Value (MaryValue (..))
+import Cardano.Ledger.Plutus.Language (Plutus (..), PlutusBinary (..))
 import Cardano.Ledger.Shelley.Scripts (mkRequireSignature)
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Cardano.Wallet.Tools.Ledger.Address (addressText)
@@ -70,6 +77,7 @@ import Cardano.Wallet.Tools.Ledger.Recipient (parseAddress)
 import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as B16
 import Data.ByteString.Char8 qualified as BC
+import Data.ByteString.Short qualified as SBS
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.Sequence.Strict qualified as StrictSeq
 import Data.Set qualified as Set
@@ -117,6 +125,20 @@ main = do
             (txInOf txIn)
     available <- number "--lovelace" lovelace
     networkMagic <- number "--network-magic" magic
+    plutus <- case (flag "--plutus-script", flag "--plutus-language") of
+        (Just hex, Just language) -> do
+            bytes <-
+                either
+                    (const (die "devnet-seed-outputs: --plutus-script is hex"))
+                    pure
+                    (B16.decode (BC.pack hex))
+            let binary = Plutus (PlutusBinary (SBS.toShort bytes))
+            case language of
+                "v1" -> pure (Just (PlutusScript (ConwayPlutusV1 binary)))
+                "v2" -> pure (Just (PlutusScript (ConwayPlutusV2 binary)))
+                "v3" -> pure (Just (PlutusScript (ConwayPlutusV3 binary)))
+                _ -> die "devnet-seed-outputs: --plutus-language is v1, v2 or v3"
+        _ -> pure Nothing
     let script =
             fromNativeScript @ConwayEra
                 (mkRequireSignature (coerceKeyRole keyHash))
@@ -125,6 +147,9 @@ main = do
         carried base = case carrier of
             "reference-script" ->
                 Just (base & referenceScriptTxOutL .~ SJust script)
+            "plutus-reference-script" ->
+                (\plutusScript -> base & referenceScriptTxOutL .~ SJust plutusScript)
+                    <$> plutus
             "inline-datum" ->
                 Just (base & datumTxOutL .~ Datum (dataToBinaryData datum))
             "datum-hash" ->
@@ -135,7 +160,7 @@ main = do
     largeOutput <-
         maybe
             ( die
-                "devnet-seed-outputs: --carrier is reference-script, inline-datum, datum-hash or none"
+                "devnet-seed-outputs: --carrier is reference-script, plutus-reference-script (with --plutus-script and --plutus-language), inline-datum, datum-hash or none"
             )
             pure
             (carried (mkBasicTxOut target (value large)))

@@ -39,12 +39,16 @@
 #                 send writes for an external signer is completed by cwt sign
 #                 and cwt submit
 #   reference scripts and datums
-#                 a wallet address that holds a large output carrying a
-#                 reference script, or an inline datum, or a datum hash, and a
-#                 smaller plain output: a payment the plain output covers is
-#                 paid from it only, and a payment only the large output could
-#                 cover is refused with status 27 and moves nothing; the same
-#                 payment at an address of plain outputs only is the control
+#                 a wallet address that holds a large output carrying a native
+#                 or a Plutus reference script, or an inline datum, or a datum
+#                 hash, and a smaller plain output: a payment the plain output
+#                 covers is paid from it only, the recipient gets exactly what
+#                 was asked and the wallet loses that and a fee; a payment only
+#                 the large output could cover is refused with status 27 and
+#                 moves nothing; the same at an address of plain outputs only is
+#                 the control; an output holding a token is spent for a payment
+#                 only it covers, and the change returns the token. The
+#                 judgements are handed what they must refuse before the leg runs
 #   rule refusal  a rule set package that reads the resolved value of the
 #                 inputs, its identity pinned, refuses that version 2 bundle
 #                 (check 22, sign 25, no witness, the passphrase never read); a
@@ -545,11 +549,16 @@ say "send: the version 2 bundle for an external signer, checked, signed and subm
 
 
 # --- reference scripts and datums: what send selects ---------------------------
-# An address holds a large output (100 ada) that carries a reference script, or
-# an inline datum, or a datum hash, and a smaller plain one (10 ada). Every case
-# is run and recorded in evidence/carriers.txt before the leg fails, so that one
-# run measures all of them. What send selected is read from the chain: the
-# outputs of the address that were there before the payment and are not after.
+# An address holds a large output (100 ada) that carries a reference script
+# (native or Plutus), or an inline datum, or a datum hash, and a smaller plain
+# one (10 ada). Payment 1 (5 ada) is covered by the plain output: it must be paid
+# from it only, the recipient must get exactly 5 ada and the wallet must lose
+# that and a fee, nothing else. Payment 2 (50 ada) only the large output could
+# cover: it must be refused with status 27 and move nothing. Every case is run and
+# recorded in evidence/carriers.txt before the leg fails, so that one run measures
+# all of them. What send selected is read from the chain: the outputs of the
+# address that were there before the payment and are not after. A rejected
+# transaction leaves none: its selection is then the change line it printed.
 carrier_failures=0
 carrier_record() { echo "$*" | tee -a "$work/evidence/carriers.txt" >&2; }
 carrier_miss() { # WORDS: one case did not come out as it must
@@ -559,24 +568,86 @@ carrier_miss() { # WORDS: one case did not come out as it must
 references() { # ADDRESS -> the sorted references of its outputs, as a JSON array
   chain "$1" | jq -c '[.[] | "\(.tx_hash)#\(.tx_index)"] | sort'
 }
+total_at() { # ADDRESS -> the lovelace of its outputs, in all
+  chain "$1" | jq -r '[.[] | (.value | tonumber)] | add // 0'
+}
 carries() { # ADDRESS CARRIER -> yes when the large output carries what CARRIER says
   chain "$1" | jq -r --arg c "$2" '.[] | select((.value | tonumber) == 100000000)
-    | if $c == "reference-script" then (.reference_script != null)
+    | if $c == "reference-script" or $c == "plutus-reference-script" then (.reference_script != null)
       elif $c == "inline-datum" then (.inline_datum != null)
       elif $c == "datum-hash" then (.datum_hash != null)
       else (.reference_script == null and .inline_datum == null and .datum_hash == null) end
     | if . then "yes" else "no" end'
 }
+
+# The judgements: one problem per line, nothing when the run came out right.
+covered_problems() { # STATUS SPENT PAID FEE WANT PAYING
+  [ "$1" -eq 0 ] || echo "status $1, expected 0"
+  [ "$2" = "$5" ] || echo "spent [${2:-none}], expected [$5]"
+  [ "$3" = "$6" ] || echo "the recipient got $3 lovelace, expected exactly $6"
+  { [ "$4" -gt 0 ] && [ "$4" -le 1000000 ]; } ||
+    echo "the wallet lost $4 lovelace besides the payment, expected a fee of 1 to 1000000"
+}
+refused_problems() { # STATUS STDOUT-BYTES WALLET-CHANGED RECIPIENT-CHANGED
+  [ "$1" -eq 27 ] || echo "status $1, expected 27"
+  [ "$2" -eq 0 ] || echo "printed $2 bytes on standard output"
+  [ "$3" = "no" ] || echo "the outputs of the wallet changed"
+  [ "$4" = "no" ] || echo "the outputs of the recipient changed"
+}
+token_problems() { # TOKENS-BACK-IN-CHANGE TOKENS-TO-RECIPIENT WANTED
+  [ "$1" = "$3" ] || echo "the change holds $1 of the token, expected $3"
+  [ "$2" = "0" ] || echo "the recipient holds $2 of the token, expected 0"
+}
+
+# The judgements can fail: each is handed what it must refuse.
+[ -z "$(covered_problems 0 small 5000000 165633 small 5000000)" ] ||
+  fail "the covered-payment judgement refuses a right run"
+[ -n "$(covered_problems 0 small 4000000 165633 small 5000000)" ] ||
+  fail "the covered-payment judgement takes a payment of 4 ada for 5"
+[ -n "$(covered_problems 0 large 5000000 165633 small 5000000)" ] ||
+  fail "the covered-payment judgement takes the carrier spent for the plain output"
+[ -n "$(covered_problems 0 small 5000000 0 small 5000000)" ] ||
+  fail "the covered-payment judgement takes a payment with no fee"
+[ -n "$(covered_problems 0 small 5000000 2000000 small 5000000)" ] ||
+  fail "the covered-payment judgement takes a change that keeps more than a fee"
+[ -n "$(covered_problems 15 none 0 -5000000 small 5000000)" ] ||
+  fail "the covered-payment judgement takes a rejected transaction"
+[ -z "$(refused_problems 27 0 no no)" ] ||
+  fail "the refusal judgement refuses a right run"
+[ -n "$(refused_problems 0 65 yes yes)" ] ||
+  fail "the refusal judgement takes a payment that was made"
+[ -n "$(refused_problems 27 0 yes no)" ] ||
+  fail "the refusal judgement takes a wallet whose outputs changed"
+[ -n "$(refused_problems 27 0 no yes)" ] ||
+  fail "the refusal judgement takes a recipient whose outputs changed"
+[ -n "$(refused_problems 27 65 no no)" ] ||
+  fail "the refusal judgement takes a refusal that printed on standard output"
+[ -z "$(token_problems 1000 0 1000)" ] ||
+  fail "the token judgement refuses a right run"
+[ -n "$(token_problems 0 0 1000)" ] ||
+  fail "the token judgement takes a change that lost the tokens"
+[ -n "$(token_problems 600 400 1000)" ] ||
+  fail "the token judgement takes tokens sent to the recipient"
+
+# a Plutus script of the blueprint, as the reference script of one carrier
+plutus_hex="$(jq -r '.validators[0].compiledCode' "$blueprint")"
+plutus_language="$(jq -r '.preamble.plutusVersion' "$blueprint")"
+[[ "$plutus_hex" =~ ^[0-9a-f]+$ ]] || fail "the blueprint holds no compiled validator"
+[[ "$plutus_language" =~ ^v[123]$ ]] || fail "the blueprint names no Plutus language: $plutus_language"
+
 # the seeding spends a plain output of the funder: one holding a token would burn it
 seeded_address=""
 seed_outputs() { # NAME CARRIER -> the new wallet's address in $seeded_address
   local name="$1" carrier="$2" input lovelace
+  local plutus_args=()
+  [ "$carrier" != "plutus-reference-script" ] ||
+    plutus_args=(--plutus-script "$plutus_hex" --plutus-language "$plutus_language")
   seeded_address="$(make_wallet "$name")"
   input="$(chain "$carol" | jq -r '[.[] | select((.asset_list | length) == 0)] | sort_by(.value | tonumber) | reverse | .[0] | "\(.tx_hash)#\(.tx_index)"')"
   lovelace="$(chain "$carol" | jq -r '[.[] | select((.asset_list | length) == 0)] | sort_by(.value | tonumber) | reverse | .[0].value | tonumber')"
   "$seed" --funder "$carol" --address "$seeded_address" --tx-in "$input" \
-    --lovelace "$lovelace" --carrier "$carrier" --network-magic "$magic" \
-    --out "$work/seed-$name.json" ||
+    --lovelace "$lovelace" --carrier "$carrier" "${plutus_args[@]}" \
+    --network-magic "$magic" --out "$work/seed-$name.json" ||
     fail "the seeding setup failed for $name"
   "$cwt" sign "$work/seed-$name.json" "${carol_signer[@]}" \
     3<"$work/passphrase" >/dev/null 2>"$work/evidence/seed-$name-sign.err" ||
@@ -591,48 +662,94 @@ seed_outputs() { # NAME CARRIER -> the new wallet's address in $seeded_address
     fail "$name: the provider does not show the large output carrying $carrier: $(cat "$work/evidence/outputs-$name.json")"
 }
 
-carrier_case() { # CARRIER PAYMENT-ADA WANT(plain|refused)
-  local carrier="$1" ada="$2" want="$3" name before after spent kinds
-  name="carrier-$carrier-$ada"
-  seed_outputs "$name" "$carrier"
-  local address="$seeded_address"
+# what a payment of ADA ada from NAME's wallet did: sets $status, $spent (the
+# references gone from the address), $paid and $fee_lost; the run is in evidence/NAME.*
+pay_from() { # NAME ADDRESS ADA
+  local name="$1" address="$2" ada="$3" before_total after_total txid
   local signer=(--signing-key-vault "$work/$name.vault" --passphrase-fd 3)
+  local before after
   before="$(references "$address")"
-  local dave_before
-  dave_before="$(snapshot "$dave")"
+  before_total="$(total_at "$address")"
   run "$name" "$cwt" send "${signer[@]}" "${send_args[@]}" --yes --to "$dave $ada ada"
   after="$(references "$address")"
+  after_total="$(total_at "$address")"
   spent="$(jq -c -n --argjson b "$before" --argjson a "$after" '[$b[] | select(. as $r | $a | index($r) | not)]')"
-  # a spent output is no longer on the chain: its kind is the one that was read before
-  kinds="$(jq -r -n --argjson s "$spent" --slurpfile o "$work/evidence/outputs-$name.json" \
-    '[$s[] as $r | $o[0][] | select("\(.tx_hash)#\(.tx_index)" == $r) | if (.value | tonumber) == 100000000 then "large" else "small" end] | join("+")')"
-  carrier_record "CASE carrier=$carrier payment=${ada}ada status=$status spent=[${kinds:-none}] stdout=$(wc -c <"$work/evidence/$name.out")bytes stderr=\"$(tail -n 2 "$work/evidence/$name.err" | tr '\n' '|')\""
-  case "$want" in
-    plain)
-      [ "$status" -eq 0 ] || carrier_miss "$name: status $status, expected 0"
-      [ "$kinds" = "small" ] || carrier_miss "$name: spent [${kinds:-none}], expected the small plain output only"
-      ;;
-    large-plain)
-      [ "$status" -eq 0 ] || carrier_miss "$name: status $status, expected 0"
-      [ "$kinds" = "large" ] || carrier_miss "$name: spent [${kinds:-none}], expected the large plain output (the control)"
-      ;;
-    refused)
-      [ "$status" -eq 27 ] || carrier_miss "$name: status $status, expected 27"
-      [ ! -s "$work/evidence/$name.out" ] || carrier_miss "$name: printed on standard output"
-      [ "$after" = "$before" ] || carrier_miss "$name: the outputs of the address changed: spent [${kinds:-none}]"
-      [ "$(snapshot "$dave")" = "$dave_before" ] || carrier_miss "$name: the recipient's outputs changed"
-      ;;
-  esac
+  txid="$(cat "$work/evidence/$name.out")"
+  paid=0
+  [[ "$txid" =~ ^[0-9a-f]{64}$ ]] && paid="$(lovelace_to "$dave" "$txid")"
+  fee_lost=$((before_total - after_total - ada * 1000000))
+  sent_id="$txid"
+}
+kinds_of() { # NAME SPENT-JSON -> large, small or large+small, from the outputs read before
+  jq -r -n --argjson s "$2" --slurpfile o "$work/evidence/outputs-$1.json" \
+    '[$s[] as $r | $o[0][] | select("\(.tx_hash)#\(.tx_index)" == $r) | if (.value | tonumber) == 100000000 then "large" else "small" end] | sort | join("+")'
+}
+
+carrier_case() { # CARRIER PAYMENT-ADA WANT-SPENT(small|large|refused)
+  local carrier="$1" ada="$2" want="$3" name kinds problems
+  name="carrier-$carrier-$ada"
+  seed_outputs "$name" "$carrier"
+  local address="$seeded_address" wallet_before dave_before
+  wallet_before="$(snapshot "$address")"
+  dave_before="$(snapshot "$dave")"
+  pay_from "$name" "$address" "$ada"
+  kinds="$(kinds_of "$name" "$spent")"
+  carrier_record "CASE carrier=$carrier payment=${ada}ada status=$status spent=[${kinds:-none}] paid=$paid fee-lost=$fee_lost stdout=$(wc -c <"$work/evidence/$name.out")bytes stderr=\"$(tail -n 2 "$work/evidence/$name.err" | tr '\n' '|')\""
+  if [ "$want" = refused ]; then
+    local wallet_changed=no dave_changed=no
+    [ "$(snapshot "$address")" = "$wallet_before" ] || wallet_changed=yes
+    [ "$(snapshot "$dave")" = "$dave_before" ] || dave_changed=yes
+    problems="$(refused_problems "$status" "$(wc -c <"$work/evidence/$name.out")" "$wallet_changed" "$dave_changed")"
+  else
+    problems="$(covered_problems "$status" "$kinds" "$paid" "$fee_lost" "$want" $((ada * 1000000)))"
+  fi
+  [ -z "$problems" ] || carrier_miss "$name: $(tr '\n' ';' <<<"$problems")"
+}
+
+# tokens stay selectable, as they are: the wallet's only output that covers the
+# payment holds a token; it is spent and the change returns the token
+token_case() {
+  local name="carrier-tokens-50" asset_name="6d696e74" large token_ref policy mint_id kinds problems
+  seed_outputs "$name" none
+  local address="$seeded_address"
+  large="$(chain "$address" | jq -r '.[] | select((.value | tonumber) == 100000000) | "\(.tx_hash)#\(.tx_index)"')"
+  policy="$("$mint" --address "$address" --tx-in "$large" --lovelace 100000000 \
+    --asset-name "$asset_name" --quantity 1000 --network-magic "$magic" \
+    --out "$work/mint-$name.json")"
+  "$cwt" sign "$work/mint-$name.json" --signing-key-vault "$work/$name.vault" --passphrase-fd 3 \
+    3<"$work/passphrase" >/dev/null 2>"$work/evidence/mint-$name-sign.err" ||
+    fail "cwt sign refused the mint bundle of $name: $(tail -n 3 "$work/evidence/mint-$name-sign.err")"
+  "$cwt" submit "$work/mint-$name.json" "${send_args[@]}" \
+    >"$work/evidence/mint-$name.out" 2>"$work/evidence/mint-$name.err" ||
+    fail "cwt submit refused the mint bundle of $name: $(tail -n 3 "$work/evidence/mint-$name.err")"
+  mint_id="$(jq -r '.transactions[0].identity' "$work/mint-$name.json")"
+  token_ref="$mint_id#0"
+  [ "$(tokens_to "$address" "$mint_id" "$policy" "$asset_name")" = "1000" ] ||
+    fail "$name: the wallet does not hold the token it minted"
+  pay_from "$name" "$address" 50
+  kinds=other
+  [ "$spent" = "[\"$token_ref\"]" ] && kinds=token
+  local back=0 to_recipient=0
+  if [[ "$sent_id" =~ ^[0-9a-f]{64}$ ]]; then
+    back="$(tokens_to "$address" "$sent_id" "$policy" "$asset_name")"
+    to_recipient="$(tokens_to "$dave" "$sent_id" "$policy" "$asset_name")"
+  fi
+  carrier_record "CASE carrier=tokens payment=50ada status=$status spent=[$kinds] paid=$paid fee-lost=$fee_lost token-in-change=$back token-to-recipient=$to_recipient"
+  problems="$(covered_problems "$status" "$kinds" "$paid" "$fee_lost" token 50000000)
+$(token_problems "$back" "$to_recipient" 1000)"
+  problems="$(grep -v '^$' <<<"$problems" || true)"
+  [ -z "$problems" ] || carrier_miss "$name: $(tr '\n' ';' <<<"$problems")"
 }
 
 : >"$work/evidence/carriers.txt"
-carrier_case none 5 large-plain
-for carrier in reference-script inline-datum datum-hash; do
-  carrier_case "$carrier" 5 plain
+carrier_case none 5 large
+token_case
+for carrier in reference-script plutus-reference-script inline-datum datum-hash; do
+  carrier_case "$carrier" 5 small
   carrier_case "$carrier" 50 refused
 done
 [ "$carrier_failures" -eq 0 ] ||
-  fail "send selected an output carrying a reference script or a datum in $carrier_failures check(s); see evidence/carriers.txt"
-say "carriers: a payment the plain output covers is paid from it only, and one only the large output could cover is refused with status 27 and moves nothing, for a reference script, an inline datum and a datum hash"
+  fail "send selected an output carrying a reference script or a datum, or paid wrongly, in $carrier_failures check(s); see evidence/carriers.txt"
+say "carriers: a payment the plain output covers is paid from it only and exactly, and one only the large output could cover is refused with status 27 and moves nothing, for a native and a Plutus reference script, an inline datum and a datum hash; an output holding a token is spent and the change returns the token"
 
 say "OK: $count transactions landed, resumed after the first, and skipped on the rerun; send paid ada and a token, refused what it could not cover, and wrote a bundle for an external signer that a rule on the value of its inputs refuses"
