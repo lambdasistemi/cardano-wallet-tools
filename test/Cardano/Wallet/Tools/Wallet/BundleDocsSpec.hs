@@ -88,7 +88,7 @@ spec = do
             , "the voter"
             , "typed by the names the blueprint gives its fields"
             , "`redeemer does not match the blueprint of its script`"
-            , "identical to what it was without a rule set"
+            , "byte-identical to what they were before"
             ]
         let documentedBlock marker =
                 lines

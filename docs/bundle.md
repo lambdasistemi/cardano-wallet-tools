@@ -367,9 +367,10 @@ and the same redeemer with a field the blueprint does not declare reads:
     redeemer does not match the blueprint of its script
 ```
 
-Without a rule set, and for a transaction with no redeemers, the view is
-identical to what it was without a rule set: the names above appear only
-under a package.
+Two views are byte-identical to what they were before the redeemer lines
+changed: the view without a rule set, and the view of a transaction with no
+redeemers. A package still names what its overlay declares, in the rows of the
+inputs and of the withdrawals, as it did.
 
 The scripts, certificates and withdrawals of a transaction are shown as
 carried. The reference scripts, certificates and withdrawals come from
