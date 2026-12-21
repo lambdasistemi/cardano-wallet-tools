@@ -94,6 +94,7 @@ import Cardano.Wallet.Tools.Wallet.ReceiptSummary (renderSummary)
 import Cardano.Wallet.Tools.Wallet.Settings
     ( bundleFile
     , confirmTimeoutSetting
+    , jsonReceipt
     , providerSettingsParser
     , receiptFile
     , witnessPaths
@@ -168,6 +169,7 @@ data SubmitOptions = SubmitOptions
     , submitWitnessPaths :: [FilePath]
     , submitProvider :: ProviderSettings
     , submitReceiptPath :: Maybe FilePath
+    , submitJson :: Bool
     , submitConfirmSeconds :: Int
     }
     deriving stock (Eq, Show)
@@ -180,6 +182,7 @@ submitParser =
         <*> witnessPaths
         <*> providerSettingsParser
         <*> receiptFile
+        <*> jsonReceipt
         <*> confirmTimeoutSetting
 
 {- | The statuses of @submit@ and what each says. Singular's numbers where
@@ -289,7 +292,7 @@ runSubmitOn terminal label backend options =
                                 -- from standard output: a copy that was asked for and
                                 -- not completed leaves the whole JSON receipt there
                                 BS.putStr
-                                    ( if terminal && copied
+                                    ( if terminal && not (submitJson options) && copied
                                         then renderSummary receipt
                                         else json
                                     )

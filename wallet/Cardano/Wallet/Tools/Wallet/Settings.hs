@@ -46,6 +46,7 @@ module Cardano.Wallet.Tools.Wallet.Settings
     , providerSettingsParser
     , witnessPaths
     , receiptFile
+    , jsonReceipt
     , confirmTimeoutSetting
     ) where
 
@@ -65,6 +66,7 @@ import Cardano.Wallet.Tools.Wallet.Passphrase
     )
 import Crypto.Age.Scrypt (WorkFactor (..), mkWorkFactor)
 import Data.Bifunctor (first)
+import Data.Maybe (fromMaybe)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Word (Word32)
@@ -607,3 +609,20 @@ confirmTimeoutSetting =
             , help
                 "How long an accepted transaction may wait to be seen on the chain, in seconds"
             ]
+
+{- | @--json@: print the JSON receipt where a summary would be printed, at a
+terminal. A flag only, and no variable and no key of the configuration file:
+no setting of this module is a switch, and what a command prints is said by
+the command line that asks for it, not by a profile.
+-}
+jsonReceipt :: Parser Bool
+jsonReceipt =
+    fromMaybe False
+        <$> optional
+            ( setting
+                [ switch True
+                , long "json"
+                , help
+                    "Print the JSON receipt, not the summary that submit prints at a terminal; standard output that is not a terminal always gets the JSON receipt, and the file of --receipt always holds it"
+                ]
+            )
