@@ -1,6 +1,6 @@
-# The Linux release artifacts of one artifact version: the AppImage, the DEB and the RPM of cwt, and the checksum file
-# that lists them. The checksum file carries the system in its name, so that the files of two platforms attached to one
-# release do not collide.
+# The Linux release artifacts of one artifact version: the AppImage, the DEB and the RPM of cwt, the static (musl)
+# tarball when a static build is given, and the checksum file that lists them. The checksum file carries the system in
+# its name, so that the files of two platforms attached to one release do not collide.
 {
   pkgs,
   system,
@@ -9,6 +9,8 @@
   version,
   artifactVersion,
   package,
+  # the static build of cwt, on the systems that ship a tarball of it
+  muslPackage ? null,
 }:
 dev-assets.lib.mkLinuxArtifacts {
   inherit
@@ -20,4 +22,5 @@ dev-assets.lib.mkLinuxArtifacts {
     ;
   executableName = "cwt";
   glibcPackage = package;
+  inherit muslPackage;
 }

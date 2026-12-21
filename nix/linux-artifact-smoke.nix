@@ -1,10 +1,12 @@
-# The smoke of the Linux release artifacts: it unpacks the AppImage, the DEB and the RPM of one artifact directory and
-# runs the program of each, requiring that every invocation exits 0 and prints what the program says of itself and what
-# each command's help lists.
+# The smoke of the Linux release artifacts: it unpacks the AppImage, the DEB and the RPM of one artifact directory (and
+# the static tarball, on a system that ships it) and runs the program of each, requiring that every invocation exits 0
+# and prints what the program says of itself and what each command's help lists.
 {
   pkgs,
   version,
   revision,
+  # whether the artifact directory holds the static (musl) tarball
+  musl ? false,
 }:
 let
   inherit (pkgs) lib;
@@ -20,6 +22,8 @@ pkgs.writeShellApplication {
     pkgs.dpkg
     pkgs.findutils
     pkgs.gnugrep
+    pkgs.gnutar
+    pkgs.gzip
     pkgs.rpm
   ];
   text = ''
@@ -74,6 +78,12 @@ pkgs.writeShellApplication {
     (cd "$work/rpm" && rpm2cpio "$dir/$base.rpm" | cpio -idm > /dev/null 2>&1)
     check RPM "$(resolve "$work/rpm" "$work/rpm/bin/cwt")"
 
-    echo "linux-artifact-smoke: OK (AppImage, DEB, RPM)"
+    ${lib.optionalString musl ''
+      test -f "$dir/$base-musl.tar.gz"
+      mkdir "$work/musl"
+      tar -C "$work/musl" -xzf "$dir/$base-musl.tar.gz"
+      check musl "$work/musl/cwt"
+    ''}
+    echo "linux-artifact-smoke: OK (AppImage, DEB, RPM${lib.optionalString musl ", musl"})"
   '';
 }
