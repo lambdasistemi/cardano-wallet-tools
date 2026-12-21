@@ -71,7 +71,11 @@ a text envelope of type `Tx ConwayEra`, `Witnessed Tx ConwayEra` or
 `cwt send --bundle` writes version 2, carrying the transactions it reads
 from the chain's transactions read, in the form the block holds them. When
 it cannot read every one, or the result does not pass the checks below, it
-writes version 1 and says why in one line on standard error.
+writes version 1 and says why in one line on standard error. A candidate
+that the checks refuse because an address of it is on the other kind of
+network than the settings name (`transaction-network`, see
+[Offline checks](#offline-checks)) is not written as version 1: the send is
+refused with status 27, with the same lines, and no file is written.
 
 ### How a reference resolves
 
