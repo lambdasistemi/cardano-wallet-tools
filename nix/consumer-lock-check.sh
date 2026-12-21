@@ -46,7 +46,10 @@ consumer() {
   };
 }
 NIX
-  nix flake lock "path:$dir" >&2
+  # a failure here stops the check: the jq steps below read the lock
+  nix flake lock "path:$dir" >&2 || return 1
+  [ -s "$dir/flake.lock" ] \
+    || { say "FAIL: locking the consumer of $2 wrote no flake.lock"; return 1; }
   echo "$dir"
 }
 
@@ -146,7 +149,9 @@ evaluates() {
     "path:$1#packages.x86_64-linux.cwt.drvPath"
 }
 
-url_of() { echo "git+file://$repo?rev=$1"; }
+# shallow=1: a checkout of depth 1 (the hosted one) is a shallow repository,
+# which Nix fetches only when the input says it may
+url_of() { echo "git+file://$repo?shallow=1&rev=$1"; }
 
 say "nix $(nix --version)"
 nix_2_24_9 --version | sed 's/^/consumer-lock-check: using /'
@@ -163,6 +168,9 @@ say "consumer of the revision under test: $revision"
 branch=$(consumer branch "$(url_of "$revision")")
 counts=$(count_nodes "$branch/flake.lock")
 say "branch counts $counts"
+locked=$(jq -r '.nodes[.nodes[.root].inputs.cwt].locked.rev // "none"' "$branch/flake.lock")
+[ "$locked" = "$revision" ] \
+  || { say "FAIL: the consumer locked revision $locked, not the revision under test"; status=1; }
 [ "$(jq .singular <<<"$counts")" -eq 0 ] \
   || { say "FAIL: the consumer lock holds Singular nodes"; status=1; }
 [ "$(jq .path <<<"$counts")" -eq 0 ] \
