@@ -22,7 +22,10 @@ import Cardano.Wallet.Tools.Ledger.LocalOverlay
     , refuseMalformed
     , refuseRedefinitions
     )
-import Cardano.Wallet.Tools.Ledger.Rules (packageLine)
+import Cardano.Wallet.Tools.Ledger.Rules
+    ( noRulesLine
+    , packageLine
+    )
 import Cardano.Wallet.Tools.Wallet.RulePackage (loadLocal, loadRules)
 import Cardano.Wallet.Tools.Wallet.Settings
     ( RuleSetting
@@ -75,7 +78,8 @@ bundleCheckParser =
 {- | Read the rule set package, if any, and the signer's own overlay, if
 any, then check the bundle under the package with the overlay joined to
 it, as @sign@ joins it. The package that was read is named on standard
-error, whatever the bundle's outcome, and then the overlay: its path and
+error, with whether its identity was pinned, or the line that says no
+rules are applied, whatever the bundle's outcome, and then the overlay: its path and
 digest, and a line for each payment key it declares, which is not opened
 here and is checked when signing. A package or an overlay that is
 refused is the one line of its refusal and the bundle is not read.
@@ -83,8 +87,10 @@ refused is the one line of its refusal and the bundle is not read.
 runBundleCheckCommand
     :: BundleCheckCommand -> IO (Either [String] CheckPassed)
 runBundleCheckCommand command = runExceptT $ do
-    package <- refusal (ExceptT (loadRules (checkRules command)))
-    liftIO (mapM_ (TIO.hPutStrLn stderr . packageLine) package)
+    applied <- refusal (ExceptT (loadRules (checkRules command)))
+    let package = snd <$> applied
+    liftIO . TIO.hPutStrLn stderr $
+        maybe noRulesLine (uncurry packageLine) applied
     local <-
         refusal (traverse (ExceptT . loadLocal) (checkLocalOverlay command))
     forM_ ((,) <$> package <*> local) $

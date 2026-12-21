@@ -160,6 +160,7 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     ( TextEnvelope (..)
     , decodeTransactionEnvelope
     )
+import Cardano.Wallet.Tools.Ledger.Rules (PinStatus (..))
 import Cardano.Wallet.Tools.Ledger.SignBundle (signerView)
 import Codec.Binary.Bech32 qualified as Bech32
 import Data.Aeson (Value (..), eitherDecodeStrict, encode)
@@ -313,7 +314,8 @@ treasuryTransaction = do
 
 -- | The view of a bundle, as lines.
 bundleView :: Maybe RuleSetPackage -> Bundle -> [String]
-bundleView rules = map T.unpack . signerView rules Nothing
+bundleView rules =
+    map T.unpack . signerView ((,) IdentityNotPinned <$> rules) Nothing
 
 -- | The view of the transactions of a version 1 bundle.
 viewOf :: [ConwayTx] -> [String]

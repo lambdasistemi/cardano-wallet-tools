@@ -22,7 +22,7 @@ import Support.Chain
 import Support.Ledger
 import Support.Resolution
 import Support.Vault (withTempDir)
-import Support.Wallet (Run (..))
+import Support.Wallet (Run (..), withoutNoRulesLine)
 import System.Directory (createDirectoryIfMissing)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -60,7 +60,7 @@ checked bundle = withBundle bundle (checkStage Nothing)
 accepted :: Run -> Expectation
 accepted run = do
     runExit run `shouldBe` ExitSuccess
-    runErr run `shouldBe` ""
+    withoutNoRulesLine (runErr run) `shouldBe` ""
 
 refused :: Run -> Expectation
 refused run = do
@@ -214,10 +214,11 @@ refusals =
                 $ do
                     run <- checked bundle
                     refused run
-                    nub (namesOf (runErr run)) `shouldBe` [checkName name]
+                    nub (namesOf (withoutNoRulesLine (runErr run)))
+                        `shouldBe` [checkName name]
                     filter
                         (\line -> all (`isInfixOf` line) mentions)
-                        (linesNamed name (runErr run))
+                        (linesNamed name (withoutNoRulesLine (runErr run)))
                         `shouldSatisfy` (not . null)
         it "every check of the table has a fixture" $
             nub [name | (name, _, _) <- fixtures]
@@ -267,7 +268,7 @@ allReported =
                         ]
                     )
             refused run
-            namesOf (runErr run)
+            namesOf (withoutNoRulesLine (runErr run))
                 `shouldBe` map
                     checkName
                     ( tableOrder
@@ -283,7 +284,7 @@ allReported =
                         , ProducerEnvelope
                         ]
                     )
-            let missing = linesNamed MissingProducer (runErr run)
+            let missing = linesNamed MissingProducer (withoutNoRulesLine (runErr run))
             map
                 (\line -> (hex first `isInfixOf` line, hex second `isInfixOf` line))
                 missing
@@ -308,9 +309,9 @@ conflictOrder =
                         ]
                     )
             refused run
-            map (takeWhile (/= ':')) (lines (runErr run))
+            map (takeWhile (/= ':')) (lines (withoutNoRulesLine (runErr run)))
                 `shouldBe` replicate 2 (checkName ConflictingProducer)
-            case linesNamed ConflictingProducer (runErr run) of
+            case linesNamed ConflictingProducer (withoutNoRulesLine (runErr run)) of
                 [first, second] -> do
                     first `shouldSatisfy` isInfixOf (hex spendingA)
                     second `shouldSatisfy` isInfixOf (hex producerB)
@@ -345,7 +346,7 @@ positions =
             it position $ do
                 run <- checked (bundleJson [tx] entries)
                 refused run
-                case linesNamed MissingProducer (runErr run) of
+                case linesNamed MissingProducer (withoutNoRulesLine (runErr run)) of
                     [line] -> do
                         line `shouldSatisfy` isInfixOf (position <> " input")
                         forM_ others $ \other ->
@@ -388,7 +389,8 @@ originalBytes =
                             [entryRecording (nonCanonicalHash plain) canonical]
                         )
                 refused run
-                linesNamed ProducerIdentity (runErr run) `shouldSatisfy` (not . null)
+                linesNamed ProducerIdentity (withoutNoRulesLine (runErr run))
+                    `shouldSatisfy` (not . null)
 
 beforeTheSigner :: Spec
 beforeTheSigner =
@@ -406,7 +408,8 @@ beforeTheSigner =
                 runExit run `shouldBe` ExitFailure 25
                 runOut run `shouldBe` ""
                 everyMissing twoMissing (runErr run)
-                runErr run `shouldSatisfy` (not . isInfixOf opening)
+                runErr run
+                    `shouldSatisfy` (not . isInfixOf opening)
                 signedWitnesses stage `shouldReturn` []
                 -- the control: the same signer is read when nothing refuses
                 withBundle (bundleJson [spendingA] [honestEntry producerA]) $ \good -> do
