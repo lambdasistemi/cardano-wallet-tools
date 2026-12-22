@@ -259,6 +259,10 @@ data FakeSetup = FakeSetup
     , fsClock :: IO Int
     -- ^ the time, in microseconds, the chain stamps each submission and
     -- each inclusion read with: the monotonic clock, or a clock a spec moves
+    , fsBeforeAnswer :: Int -> IO ()
+    -- ^ run by each inclusion read after the first submission, once it is
+    -- stamped and before it is answered, told its number from 1: a spec moves
+    -- its clock here, so the time passes while the read is under way
     , fsAfterSubmission :: Int -> IO ()
     -- ^ run after each submission is logged, told how many there are
     , fsMistagged :: [Operation]
@@ -287,6 +291,7 @@ setup =
         , fsTransactionsThrow = Nothing
         , fsMistagged = []
         , fsClock = monotonicMicroseconds
+        , fsBeforeAnswer = const (pure ())
         , fsAfterSubmission = const (pure ())
         }
 
@@ -504,6 +509,7 @@ newFake FakeSetup{..} = do
                     unless (null sent) $ do
                         now <- fsClock
                         modifyIORef' readClock (<> [now])
+                        length <$> readIORef readClock >>= fsBeforeAnswer
                     when
                         (fsInclusionFault == Just InclusionBlocksAfterSend && not (null sent))
                         $ forever (threadDelay 1000000)
@@ -838,6 +844,9 @@ data FakeClock = FakeClock
     -- ^ the clock and the sleep, as the command takes them
     , fakeSleeps :: IO [Int]
     -- ^ every sleep that was asked for, in microseconds, oldest first
+    , fakeAdvance :: Int -> IO ()
+    -- ^ let this many microseconds pass without a sleep: the time a read
+    -- takes
     }
 
 newFakeClock :: IO FakeClock
@@ -855,6 +864,7 @@ newFakeClock = do
                         modifyIORef' now (+ n)
                     }
             , fakeSleeps = readIORef asked
+            , fakeAdvance = \n -> modifyIORef' now (+ n)
             }
 
 -- | The monotonic clock, in microseconds.

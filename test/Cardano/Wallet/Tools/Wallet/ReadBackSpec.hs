@@ -27,7 +27,7 @@ command.
 module Cardano.Wallet.Tools.Wallet.ReadBackSpec (spec) where
 
 import Cardano.Wallet.Tools.Wallet (exitStatuses)
-import Control.Monad (forM_)
+import Control.Monad (forM_, when)
 import Data.List (isInfixOf)
 import Data.Text qualified as T
 import Support.Chain
@@ -46,6 +46,7 @@ spec =
             submitRetriesAFailedRead
             sendRetriesAFailedRead
             theWaitIsBounded
+            theDeadlineIsKept
             submitReportsWhatWasAccepted
             sendReportsWhatWasAccepted
             statusesAreDocumented
@@ -175,6 +176,40 @@ theWaitIsBounded =
                         (submitArgs s <> timeoutArguments)
                 code `shouldBe` ExitFailure 13
                 waitWasBounded clock (scFake s)
+
+{- | One deadline holds for the whole wait. A read that begins before it and
+is answered after it, because the time passed while the read was under
+way, does not count: even if the answer shows the transaction, the run
+stops with status 13 and the next transaction is not sent.
+-}
+theDeadlineIsKept :: Spec
+theDeadlineIsKept =
+    describe "the deadline of the wait"
+        $ it
+            "an answer that shows the transaction after the deadline passed while the read was under way is not accepted: status 13, the next transaction not sent"
+        $ do
+            clock <- newFakeClock
+            let late f =
+                    f
+                        { fsBeforeAnswer = \n ->
+                            when (n == 2) $
+                                fakeAdvance clock (timeoutMicroseconds + 100000)
+                        }
+            withScenarioOf
+                [10000, 10000, 10000]
+                (late . stamped clock)
+                $ \s -> do
+                    fakeSetPlans (scFake s) (replicate 3 (Accept 1))
+                    (code, out, _) <-
+                        runSubmitWaiting
+                            (fakeWaiting clock)
+                            (scFake s)
+                            (submitArgs s <> timeoutArguments)
+                    sentIds (scFake s) `shouldReturn` take 1 (idsOf (scTxs s))
+                    receipt <- receiptOf out
+                    map snd (outcomesOf receipt)
+                        `shouldBe` ["sent-unknown", "not-sent", "not-sent"]
+                    code `shouldBe` ExitFailure 13
 
 {- | The message of a stop with status 13 on standard error: the
 transaction, that it was accepted, the last failure and not only the
