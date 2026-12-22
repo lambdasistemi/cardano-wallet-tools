@@ -47,6 +47,7 @@ spec =
             sendRetriesAFailedRead
             theWaitIsBounded
             theDeadlineIsKept
+            theFailureIsNotTheLastRead
             submitReportsWhatWasAccepted
             sendReportsWhatWasAccepted
             statusesAreDocumented
@@ -211,22 +212,84 @@ theDeadlineIsKept =
                         `shouldBe` ["sent-unknown", "not-sent", "not-sent"]
                     code `shouldBe` ExitFailure 13
 
+{- | A read that failed, then one that showed nothing yet, then the deadline:
+the message names the failed read as the last that failed, and does not say
+that the last read failed, for it did not.
+-}
+theFailureIsNotTheLastRead :: Spec
+theFailureIsNotTheLastRead =
+    describe "a failed read followed by a read that shows nothing yet"
+        $ it
+            "ends with status 13 naming the failed read as the last that failed, not as the last read"
+        $ do
+            clock <- newFakeClock
+            withScenarioOf
+                [10000, 10000, 10000]
+                (failing ReadRefused (Just 1) . stamped clock)
+                $ \s -> do
+                    fakeSetPlans (scFake s) [AcceptNeverLands]
+                    (code, _, err) <-
+                        runSubmitWaiting
+                            (fakeWaiting clock)
+                            (scFake s)
+                            (submitArgs s <> timeoutArguments)
+                    let told = messageOf err
+                    told
+                        `shouldSatisfy` isInfixOf
+                            ( "the last failed read of the chain: "
+                                <> T.unpack (readFailureReason 1)
+                            )
+                    told `shouldNotSatisfy` isInfixOf "the last read of the chain failed"
+                    inclusionReadsAfterSend (scFake s) `shouldReturn` 2
+                    code `shouldBe` ExitFailure 13
+
 {- | The message of a stop with status 13 on standard error: the
 transaction, that it was accepted, the last failure and not only the
 first, and the advice as a sentence that does not say the reverse.
 -}
-messageNamesWhatWasAccepted :: String -> String -> Int -> Expectation
-messageNamesWhatWasAccepted identity err failed = do
-    let told = filter (/= '`') (unwords (lines err))
+messageNamesWhatWasAccepted
+    :: Advice -> String -> String -> Int -> Expectation
+messageNamesWhatWasAccepted advice identity err failed = do
+    let told = messageOf err
     failed `shouldSatisfy` (>= 2)
     told `shouldSatisfy` isInfixOf identity
     told `shouldSatisfy` isInfixOf "was accepted"
+    -- it is the last failed read, and is said to be nothing more
     told
-        `shouldSatisfy` isInfixOf (T.unpack (readFailureReason failed))
-    told `shouldSatisfy` isInfixOf "run submit on the bundle again"
-    told `shouldSatisfy` isInfixOf "does not send it twice"
-    told `shouldNotSatisfy` isInfixOf "not run submit"
-    told `shouldNotSatisfy` isInfixOf "sends it twice"
+        `shouldSatisfy` isInfixOf
+            ( "the last failed read of the chain: "
+                <> T.unpack (readFailureReason failed)
+            )
+    told `shouldNotSatisfy` isInfixOf "the last read of the chain failed"
+    case advice of
+        RunSubmit -> do
+            told `shouldSatisfy` isInfixOf "run submit on the bundle again"
+            told
+                `shouldSatisfy` isInfixOf "finds the transaction if it has landed"
+            told `shouldSatisfy` isInfixOf "submits the same transaction again"
+            told `shouldSatisfy` isInfixOf "cannot pay twice"
+            told `shouldNotSatisfy` isInfixOf "does not send it twice"
+            told `shouldNotSatisfy` isInfixOf "not run submit"
+        CheckOnTheChain -> do
+            told
+                `shouldSatisfy` isInfixOf
+                    "check it on the chain before sending the payment again"
+            told `shouldSatisfy` isInfixOf "sending it again may pay twice"
+            -- send writes no bundle and has no command to run on one
+            told `shouldNotSatisfy` isInfixOf "submit"
+            told `shouldNotSatisfy` isInfixOf "bundle"
+
+{- | The line of standard error that stops the run for a transaction accepted
+and not seen: the lines before it name files and amounts, not the stop.
+-}
+messageOf :: String -> String
+messageOf err =
+    filter
+        (/= '`')
+        (unwords (filter (isInfixOf "was accepted") (lines err)))
+
+-- | What a message of status 13 tells its reader to do.
+data Advice = RunSubmit | CheckOnTheChain
 
 submitReportsWhatWasAccepted :: Spec
 submitReportsWhatWasAccepted =
@@ -253,6 +316,7 @@ submitReportsWhatWasAccepted =
                             failed <- inclusionReadsAfterSend (scFake s)
                             forM_ (take 1 (scTxs s)) $ \tx ->
                                 messageNamesWhatWasAccepted
+                                    RunSubmit
                                     (T.unpack (idText tx))
                                     err
                                     failed
@@ -288,7 +352,11 @@ sendReportsWhatWasAccepted =
                     waitWasBounded clock (worldFake world)
                     failed <- inclusionReadsAfterSend (worldFake world)
                     forM_ ids $ \identity ->
-                        messageNamesWhatWasAccepted (hexOf identity) err failed
+                        messageNamesWhatWasAccepted
+                            CheckOnTheChain
+                            (hexOf identity)
+                            err
+                            failed
                     receipt <- receiptOf out
                     map snd (outcomesOf receipt) `shouldBe` ["sent-unknown"]
                     code `shouldBe` ExitFailure 13

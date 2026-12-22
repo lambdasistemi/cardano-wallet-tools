@@ -509,7 +509,7 @@ newFake FakeSetup{..} = do
                     unless (null sent) $ do
                         now <- fsClock
                         modifyIORef' readClock (<> [now])
-                        length <$> readIORef readClock >>= fsBeforeAnswer
+                        readIORef readClock >>= fsBeforeAnswer . length
                     when
                         (fsInclusionFault == Just InclusionBlocksAfterSend && not (null sent))
                         $ forever (threadDelay 1000000)
