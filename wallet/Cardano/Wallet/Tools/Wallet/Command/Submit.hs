@@ -42,9 +42,16 @@ module Cardano.Wallet.Tools.Wallet.Command.Submit
     ( SubmitOptions (..)
     , SubmitTerms (..)
     , submitParser
+    , Waiting (..)
+    , HowToCheck (..)
+    , realWaiting
+    , pollMicroseconds
     , runSubmit
+    , runSubmitWaiting
     , runSubmitOn
+    , runSubmitOnWaiting
     , submitBundle
+    , submitBundleWaiting
     , submitStatuses
     ) where
 
@@ -120,7 +127,7 @@ import Control.Exception
     ( IOException
     , try
     )
-import Control.Monad (forM, unless, when)
+import Control.Monad (forM, join, unless, when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except
     ( ExceptT (..)
@@ -145,6 +152,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Text.Encoding.Error (lenientDecode)
 import Data.Word (Word32, Word64)
+import GHC.Clock (getMonotonicTimeNSec)
 import Lockness.Seam.Objects qualified as L
 import Lockness.Seam.Provider (Provider (..))
 import Lockness.Submit
@@ -196,7 +204,7 @@ submitParser =
         <*> providerSettingsParser
         <*> receiptFile
         <*> jsonReceipt
-        <*> confirmTimeoutSetting
+        <*> confirmTimeoutSetting "run submit on the bundle again"
 
 {- | The statuses of @submit@ and what each says. Singular's numbers where
 the outcome is the same.
@@ -217,17 +225,46 @@ submitStatuses =
         )
     ,
         ( 13
-        , "submit stopped: a transaction was accepted and not seen on the chain in time; it is not sent again in the run"
+        , "send or submit stopped: a transaction was accepted and not seen on the chain in time; a failed read of the chain is tried again until --confirm-timeout runs out; it is not sent again in the run"
         )
     ,
         ( 15
-        , "submit stopped partway: the outcome of a transaction is not known; run it again to resume"
+        , "send or submit stopped partway: the answer to the submission itself failed or was not understood, so the outcome of the transaction is not known; for submit, run it on the bundle again; for send to the chain, check the transaction named in the receipt on the chain before sending the payment again"
         )
     ,
         ( 26
         , "submit sent everything and the copy of the receipt in the file of --receipt was not completed: standard output holds the whole receipt"
         )
     ]
+
+{- | Where the wait for a sent transaction gets its time: a clock, in
+microseconds, that only goes forward, and a sleep, in microseconds. The
+command fills it with the monotonic clock and 'threadDelay'; a test hands
+it a clock it moves itself, so the wait is judged without waiting.
+-}
+data Waiting = Waiting
+    { waitClock :: IO Int
+    , waitSleep :: Int -> IO ()
+    }
+
+{- | What the stop for a transaction that was accepted and not seen tells its
+reader to do: @ is run on the bundle again, which finds the
+transaction if it has landed and otherwise submits it again; a @ to the
+chain writes no bundle, so its reader checks the transaction on the chain.
+-}
+data HowToCheck = RunSubmitAgain | CheckOnTheChain
+
+-- | The monotonic clock and 'threadDelay'.
+realWaiting :: Waiting
+realWaiting =
+    Waiting
+        { waitClock = (`div` 1000) . fromIntegral <$> getMonotonicTimeNSec
+        , waitSleep = threadDelay
+        }
+
+-- | How long the wait pauses between two reads of the chain.
+pollMicroseconds :: Int
+pollMicroseconds = 500000
 
 -- | How a run ended: its status, its name in the receipt, and why.
 data Ending = Ending
@@ -254,16 +291,33 @@ receipt on standard output and, when asked, into its file, say why it
 stopped on standard error, and end with the status of the run.
 -}
 runSubmit :: String -> ChainBackend -> SubmitOptions -> IO ExitCode
-runSubmit label backend options = do
+runSubmit = runSubmitWaiting realWaiting
+
+{- | The same, the wait for a sent transaction taking its clock and its sleep
+from the record given: a test hands it a clock it moves itself.
+-}
+runSubmitWaiting
+    :: Waiting -> String -> ChainBackend -> SubmitOptions -> IO ExitCode
+runSubmitWaiting waiting label backend options = do
     terminal <- hIsTerminalDevice stdout
-    runSubmitOn terminal label backend options
+    runSubmitOnWaiting waiting terminal label backend options
 
 {- | The same, told whether standard output is a terminal: the seam the
 command calls with what it detected.
 -}
 runSubmitOn
     :: Bool -> String -> ChainBackend -> SubmitOptions -> IO ExitCode
-runSubmitOn terminal label backend options =
+runSubmitOn = runSubmitOnWaiting realWaiting
+
+-- | The same, with the clock and the sleep of the wait given.
+runSubmitOnWaiting
+    :: Waiting
+    -> Bool
+    -> String
+    -> ChainBackend
+    -> SubmitOptions
+    -> IO ExitCode
+runSubmitOnWaiting waiting terminal label backend options =
     receiptPathFree (submitReceiptPath options) >>= \case
         Left message -> refusedPlainly message
         Right () ->
@@ -284,6 +338,8 @@ runSubmitOn terminal label backend options =
                                                 )
                                         Right files -> do
                                             submitBundleWith
+                                                waiting
+                                                RunSubmitAgain
                                                 (explainRefusal place)
                                                 ( \used aside -> do
                                                     mapM_
@@ -444,8 +500,21 @@ submitBundle
     -> ByteString
     -> [DetachedWitness]
     -> IO (Either String (Receipt, ExitCode))
-submitBundle backend terms bytes =
+submitBundle = submitBundleWaiting realWaiting RunSubmitAgain
+
+-- | The same, with the clock and the sleep of the wait given.
+submitBundleWaiting
+    :: Waiting
+    -> HowToCheck
+    -> ChainBackend
+    -> SubmitTerms
+    -> ByteString
+    -> [DetachedWitness]
+    -> IO (Either String (Receipt, ExitCode))
+submitBundleWaiting waiting how backend terms bytes =
     submitBundleWith
+        waiting
+        how
         renderSubmitRefusal
         (\_ _ -> pure ())
         backend
@@ -461,22 +530,35 @@ were used and which set aside, once the chain has been read and before
 anything is sent.
 -}
 submitBundleWith
-    :: (SubmitRefusal -> String)
+    :: Waiting
+    -> HowToCheck
+    -> (SubmitRefusal -> String)
     -> ([WitnessFile] -> [(FilePath, Why)] -> IO ())
     -> ChainBackend
     -> SubmitTerms
     -> ByteString
     -> [WitnessFile]
     -> IO (Either String (Receipt, ExitCode))
-submitBundleWith explain announce backend terms bytes found =
+submitBundleWith waiting how explain announce backend terms bytes found =
     case checkedBundle bytes of
         Left why -> pure (Left why)
         Right bundle ->
             Right
-                <$> submitChecked explain announce backend terms bundle bytes found
+                <$> submitChecked
+                    waiting
+                    how
+                    explain
+                    announce
+                    backend
+                    terms
+                    bundle
+                    bytes
+                    found
 
 submitChecked
-    :: (SubmitRefusal -> String)
+    :: Waiting
+    -> HowToCheck
+    -> (SubmitRefusal -> String)
     -> ([WitnessFile] -> [(FilePath, Why)] -> IO ())
     -> ChainBackend
     -> SubmitTerms
@@ -484,7 +566,7 @@ submitChecked
     -> ByteString
     -> [WitnessFile]
     -> IO (Receipt, ExitCode)
-submitChecked explain announce backend terms bundle bytes found = do
+submitChecked waiting how explain announce backend terms bundle bytes found = do
     said <- newIORef False
     let announceOnce used aside = do
             already <- readIORef said
@@ -543,6 +625,8 @@ submitChecked explain announce backend terms bundle bytes found = do
                 )
         liftIO
             ( sendInOrder
+                waiting
+                how
                 backend
                 network
                 (termsConfirmSeconds terms)
@@ -716,12 +800,14 @@ skipped. The first answer that is not an acceptance stops the run, and
 the transactions after it are told as not sent.
 -}
 sendInOrder
-    :: ChainBackend
+    :: Waiting
+    -> HowToCheck
+    -> ChainBackend
     -> L.Network
     -> Int
     -> [PlanStep]
     -> IO Told
-sendInOrder backend network seconds = go []
+sendInOrder waiting how backend network seconds = go []
   where
     go done [] = pure (Ending 0 "success" Nothing, reverse done)
     go done (PlanFound t point confirmations : rest) =
@@ -765,9 +851,19 @@ sendInOrder backend network seconds = go []
             Right (Submitted (L.TxId named))
                 | named /= identity ->
                     unknown "the provider named another transaction than the one sent"
-                | otherwise ->
-                    timeout (seconds * 1000000) (confirmed identity) >>= \case
-                        Nothing ->
+                | otherwise -> do
+                    started <- waitClock waiting
+                    lastFailure <- newIORef Nothing
+                    -- one timer around the whole wait, as there always was, for a
+                    -- read that blocks; the clock of the wait says when the
+                    -- deadline passed
+                    outcome <-
+                        timeout
+                            (seconds * 1000000)
+                            (confirmed lastFailure (started + seconds * 1000000) identity)
+                    case join outcome of
+                        Nothing -> do
+                            failure <- readIORef lastFailure
                             stop
                                 SentUnknown
                                 13
@@ -775,18 +871,19 @@ sendInOrder backend network seconds = go []
                                 ( name
                                     <> " was accepted and not seen on the chain within "
                                     <> show seconds
-                                    <> " seconds; it is not sent again in this run"
+                                    <> " seconds"
+                                    <> maybe
+                                        ""
+                                        (", the last failed read of the chain: " <>)
+                                        failure
+                                    <> "; it is not sent again in this run; "
+                                    <> case how of
+                                        RunSubmitAgain ->
+                                            "to check it, run submit on the bundle again: it finds the transaction if it has landed, and otherwise submits the same transaction again, which cannot pay twice"
+                                        CheckOnTheChain ->
+                                            "check it on the chain before sending the payment again: sending it again may pay twice"
                                 )
-                        Just (Left why) ->
-                            stop
-                                SentUnknown
-                                15
-                                "partial"
-                                ( name
-                                    <> " was accepted, but the chain could not be read to see it: "
-                                    <> why
-                                )
-                        Just (Right point) ->
+                        Just point ->
                             go (entry t (Confirmed Sent (Just point)) : done) rest
     entry t outcome =
         Entry (bundleTxIdentity t) outcome (bundleTxEffects t)
@@ -797,8 +894,37 @@ sendInOrder backend network seconds = go []
     pointOf point confirmations = case point of
         At (SlotNo slot) hash -> Point slot hash confirmations
         Genesis -> Point 0 BS.empty confirmations
-    -- ask until the chain shows the transaction; the caller bounds the wait
-    confirmed identity =
+    -- ask until the chain shows the transaction or the deadline, on the clock
+    -- of the wait, passes: no read begins at or after it, and a read that is
+    -- still blocked at it is given up. Nothing is the deadline. A read that
+    -- fails is asked again as one that shows nothing yet is, after the same
+    -- pause, and what it failed with is kept for the message of a wait that
+    -- runs out.
+    confirmed lastFailure deadline identity = do
+        now <- waitClock waiting
+        if now >= deadline
+            then pure Nothing
+            else do
+                answer <- readOnce identity
+                answered <- waitClock waiting
+                -- an answer that comes after the deadline is not accepted,
+                -- whatever it says
+                if answered >= deadline
+                    then pure Nothing
+                    else case answer of
+                        Right (Just point) -> pure (Just point)
+                        _ -> do
+                            either
+                                (writeIORef lastFailure . Just)
+                                (const (pure ()))
+                                answer
+                            waitSleep
+                                waiting
+                                (max 0 (min pollMicroseconds (deadline - answered)))
+                            confirmed lastFailure deadline identity
+    -- one read: what it failed with, the point where the transaction is, or
+    -- nothing yet
+    readOnce identity =
         trySync
             ( providerInclusion
                 (chainProvider backend)
@@ -809,5 +935,5 @@ sendInOrder backend network seconds = go []
                 Right (Left refusal) -> pure (Left (show refusal))
                 Right (Right answer) -> case NE.head (L.answerValue answer) of
                     L.Included (L.ChainPoint slot (L.BlockHash hash)) confirmations ->
-                        pure (Right (Point slot hash confirmations))
-                    L.NotFound -> threadDelay 500000 >> confirmed identity
+                        pure (Right (Just (Point slot hash confirmations)))
+                    L.NotFound -> pure (Right Nothing)

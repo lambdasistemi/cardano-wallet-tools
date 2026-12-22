@@ -25,6 +25,9 @@ module Support.Chain
     , Plan (..)
     , Served (..)
     , InclusionFault (..)
+    , ReadFailure (..)
+    , readFailureReason
+    , inclusionReadsAfterSend
     , Event (..)
     , Operation (..)
     , setup
@@ -47,6 +50,9 @@ module Support.Chain
       -- * Running the command
     , runSubmit
     , runSubmitArgs
+    , runSubmitWaiting
+    , FakeClock (..)
+    , newFakeClock
     , runSubmitWith
     , runSubmitOnTerminal
     , runSubmitOnTerminalWith
@@ -89,12 +95,15 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     , witnessEnvelope
     )
 import Cardano.Wallet.Tools.Sign (DetachedWitness (..))
+import Cardano.Wallet.Tools.Vault.Payload (signerFromKey)
 import Cardano.Wallet.Tools.Wallet
     ( ChainBackend (..)
+    , Waiting (..)
     , WalletCommand (Submit)
     , WalletMount (..)
     , defaultWalletMount
     , runWallet
+    , runWalletWaiting
     , unavailableChainBackend
     )
 import Cardano.Wallet.Tools.Wallet.Command.Submit (runSubmitOn)
@@ -107,7 +116,7 @@ import Codec.CBOR.Term (decodeTerm)
 import Control.Concurrent (forkIO, threadDelay)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Exception (finally)
-import Control.Monad (forever, void, when)
+import Control.Monad (forever, unless, void, when)
 import Crypto.Hash (Blake2b_256 (..), hashWith)
 import Data.Aeson (Value (..), eitherDecodeStrict)
 import Data.Aeson.Key (Key)
@@ -123,7 +132,9 @@ import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
+import Data.Text qualified as T
 import Data.Word (Word32, Word64)
+import GHC.Clock (getMonotonicTimeNSec)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 import Lens.Micro ((^.))
 import Lockness.Seam.Objects
@@ -194,6 +205,17 @@ data InclusionFault
     | InclusionShort
     | -- | every inclusion read after the first submission blocks for ever
       InclusionBlocksAfterSend
+    | -- | after the first submission, this many inclusion reads fail in
+      -- this way, then they are answered as usual; none, and they all fail
+      InclusionFailsAfterSend ReadFailure (Maybe Int)
+    deriving stock (Eq, Show)
+
+-- | How an inclusion read that fails fails.
+data ReadFailure
+    = -- | the provider refuses to answer
+      ReadRefused
+    | -- | the read throws an I/O error
+      ReadThrows
     deriving stock (Eq, Show)
 
 -- | One call the fake chain answered.
@@ -234,6 +256,13 @@ data FakeSetup = FakeSetup
     -- ^ when set, the transactions read throws this as an I/O error
     -- ^ the transactions the chain serves whole; none, and it serves no
     -- transactions read at all
+    , fsClock :: IO Int
+    -- ^ the time, in microseconds, the chain stamps each submission and
+    -- each inclusion read with: the monotonic clock, or a clock a spec moves
+    , fsBeforeAnswer :: Int -> IO ()
+    -- ^ run by each inclusion read after the first submission, once it is
+    -- stamped and before it is answered, told its number from 1: a spec moves
+    -- its clock here, so the time passes while the read is under way
     , fsAfterSubmission :: Int -> IO ()
     -- ^ run after each submission is logged, told how many there are
     , fsMistagged :: [Operation]
@@ -261,6 +290,8 @@ setup =
         , fsTransactions = []
         , fsTransactionsThrow = Nothing
         , fsMistagged = []
+        , fsClock = monotonicMicroseconds
+        , fsBeforeAnswer = const (pure ())
         , fsAfterSubmission = const (pure ())
         }
 
@@ -321,6 +352,11 @@ data Fake = Fake
     -- ^ the identities the chain holds now
     , fakeSetPlans :: [Plan] -> IO ()
     -- ^ replace the answers to the submissions still to come
+    , fakeSubmitTimes :: IO [Int]
+    -- ^ when each submission came, by the clock of the chain
+    , fakeReadTimes :: IO [Int]
+    -- ^ when each inclusion read after the first submission came, by the
+    -- same clock; those that failed too
     }
 
 data World = World
@@ -348,6 +384,9 @@ newFake FakeSetup{..} = do
                 , wEvents = []
                 , wSent = []
                 }
+    failedReads <- newIORef (0 :: Int)
+    submitClock <- newIORef ([] :: [Int])
+    readClock <- newIORef ([] :: [Int])
     let outputs =
             Map.fromList
                 [ (txInputOf reference, serialize' (eraProtVerHigh @ConwayEra) out)
@@ -467,10 +506,37 @@ newFake FakeSetup{..} = do
                 , providerInclusion = \request -> do
                     let ids = [i | TxId i <- toList (inclusionTxIds request)]
                     sent <- wSent <$> readIORef ref
+                    unless (null sent) $ do
+                        now <- fsClock
+                        modifyIORef' readClock (<> [now])
+                        readIORef readClock >>= fsBeforeAnswer . length
                     when
                         (fsInclusionFault == Just InclusionBlocksAfterSend && not (null sent))
                         $ forever (threadDelay 1000000)
+                    failing <- case fsInclusionFault of
+                        Just (InclusionFailsAfterSend how limit)
+                            | not (null sent) -> do
+                                failed <- readIORef failedReads
+                                if maybe True (failed <) limit
+                                    then do
+                                        modifyIORef' failedReads (+ 1)
+                                        pure (Just (how, failed + 1))
+                                    else pure Nothing
+                        _ -> pure Nothing
                     case fsInclusionFault of
+                        _
+                            | Just (how, number) <- failing -> do
+                                record (EvInclusion [(i, False) | i <- ids])
+                                case how of
+                                    ReadRefused ->
+                                        pure
+                                            ( Left
+                                                ( RefuseUnavailable
+                                                    (UnavailableRefusal (readFailureReason number))
+                                                )
+                                            )
+                                    ReadThrows ->
+                                        ioError (userError (T.unpack (readFailureReason number)))
                         Just InclusionUnavailable -> do
                             record (EvInclusion [(i, False) | i <- ids])
                             pure (Left (RefuseUnavailable (UnavailableRefusal "provider down")))
@@ -490,6 +556,7 @@ newFake FakeSetup{..} = do
             Submitter $ \(SignedTransaction bytes) -> do
                 let identity = identityOf (txFromCbor bytes)
                 world <- readIORef ref
+                fsClock >>= \now -> modifyIORef' submitClock (<> [now])
                 modifyIORef'
                     ref
                     ( \w ->
@@ -543,7 +610,31 @@ newFake FakeSetup{..} = do
             , fakeSent = reverse . wSent <$> readIORef ref
             , fakeHeld = Map.keys . wHeld <$> readIORef ref
             , fakeSetPlans = \plans -> modifyIORef' ref (\w -> w{wPlans = plans})
+            , fakeSubmitTimes = readIORef submitClock
+            , fakeReadTimes = readIORef readClock
             }
+
+-- | What the failed inclusion read of this number says: each one says another thing.
+readFailureReason :: Int -> Text
+readFailureReason number =
+    "the fake chain failed its read number " <> T.pack (show number)
+
+{- | How many inclusion reads the chain answered after the first submission,
+those that failed too.
+-}
+inclusionReadsAfterSend :: Fake -> IO Int
+inclusionReadsAfterSend fake = do
+    events <- fakeEvents fake
+    pure
+        ( length
+            [ ()
+            | EvInclusion{} <- dropWhile (not . isSubmit) events
+            ]
+        )
+  where
+    isSubmit = \case
+        EvSubmit{} -> True
+        _ -> False
 
 -- | What the chain says of one identity; a pending one is seen after its lag.
 lookupId :: IORef World -> Word64 -> ByteString -> IO InclusionResult
@@ -720,6 +811,66 @@ runSubmitWith wrap fake args =
         Right command ->
             capture
                 (wrap (runWallet defaultWalletMount (fakeBackend fake) command))
+
+{- | The same, the wait for the sent transaction taking its clock and its
+sleep from the record given: a spec hands it a clock it moves itself.
+-}
+runSubmitWaiting
+    :: Waiting -> Fake -> [String] -> IO (ExitCode, String, String)
+runSubmitWaiting waiting fake args =
+    parseWallet args >>= \case
+        Left refusal -> do
+            expectationFailure
+                ("the tree does not read " <> unwords args <> ": " <> show refusal)
+            error "unreachable"
+        Right command ->
+            capture
+                ( runWalletWaiting
+                    waiting
+                    signerFromKey
+                    defaultWalletMount
+                    (fakeBackend fake)
+                    command
+                )
+
+{- | A clock a spec moves itself: it starts at zero, a sleep moves it by what
+was asked and is kept, so what the command asked for is read back and
+nothing is waited for.
+-}
+data FakeClock = FakeClock
+    { fakeClockNow :: IO Int
+    -- ^ the time, in microseconds
+    , fakeWaiting :: Waiting
+    -- ^ the clock and the sleep, as the command takes them
+    , fakeSleeps :: IO [Int]
+    -- ^ every sleep that was asked for, in microseconds, oldest first
+    , fakeAdvance :: Int -> IO ()
+    -- ^ let this many microseconds pass without a sleep: the time a read
+    -- takes
+    }
+
+newFakeClock :: IO FakeClock
+newFakeClock = do
+    now <- newIORef 0
+    asked <- newIORef []
+    pure
+        FakeClock
+            { fakeClockNow = readIORef now
+            , fakeWaiting =
+                Waiting
+                    { waitClock = readIORef now
+                    , waitSleep = \n -> do
+                        modifyIORef' asked (<> [n])
+                        modifyIORef' now (+ n)
+                    }
+            , fakeSleeps = readIORef asked
+            , fakeAdvance = \n -> modifyIORef' now (+ n)
+            }
+
+-- | The monotonic clock, in microseconds.
+monotonicMicroseconds :: IO Int
+monotonicMicroseconds =
+    (`div` 1000) . fromIntegral <$> getMonotonicTimeNSec
 
 {- | The same, with the command told that standard output is a terminal
 (or is not): the seam the command calls with what it detected. Standard

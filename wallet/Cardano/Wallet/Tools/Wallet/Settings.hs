@@ -594,9 +594,10 @@ instance HasCodec ConfirmSeconds where
 
 {- | @--confirm-timeout SECONDS@: how long a transaction that was accepted
 may wait to be seen on the chain before the run stops.
+The command says what its user does after status 15, which is its own.
 -}
-confirmTimeoutSetting :: Parser Int
-confirmTimeoutSetting =
+confirmTimeoutSetting :: String -> Parser Int
+confirmTimeoutSetting afterUnknown =
     confirmSeconds
         <$> setting
             [ option
@@ -607,7 +608,9 @@ confirmTimeoutSetting =
             , conf "confirm-timeout"
             , valueWithShown (show . confirmSeconds) (ConfirmSeconds 600)
             , help
-                "How long an accepted transaction may wait to be seen on the chain, in seconds"
+                ( "How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood, so "
+                    <> afterUnknown
+                )
             ]
 
 {- | @--json@: print the JSON receipt where a summary would be printed, at a

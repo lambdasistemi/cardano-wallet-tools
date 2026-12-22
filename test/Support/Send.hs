@@ -30,6 +30,7 @@ module Support.Send
     , runTreeWith
     , runTreeSeen
     , runTreeCounting
+    , runTreeWaiting
     , runTreeLimited
     , runTreeTerminal
     , providerArguments
@@ -89,10 +90,12 @@ import Cardano.Wallet.Tools.Ledger.Payment
 import Cardano.Wallet.Tools.Sign (Signer (..))
 import Cardano.Wallet.Tools.Vault.Payload (signerFromKey)
 import Cardano.Wallet.Tools.Wallet
-    ( WalletCommand
+    ( Waiting
+    , WalletCommand
     , defaultWalletMount
     , runWallet
     , runWalletSigning
+    , runWalletWaiting
     )
 import Codec.Binary.Bech32 qualified as Bech32
 import Control.Monad (unless)
@@ -285,6 +288,26 @@ runTreeCounting world args =
                         command
                     )
             (,) result <$> readIORef signatures
+
+{- | The same, the wait for the sent transaction taking its clock and its
+sleep from the record given: a spec hands it a clock it moves itself.
+-}
+runTreeWaiting :: Waiting -> World -> [String] -> IO Result
+runTreeWaiting waiting world args =
+    parseWalletWith [] args >>= \case
+        Left refusal -> do
+            expectationFailure
+                ("the tree does not read " <> unwords args <> ": " <> show refusal)
+            error "unreachable"
+        Right command ->
+            capture
+                ( runWalletWaiting
+                    waiting
+                    signerFromKey
+                    defaultWalletMount
+                    (fakeBackend (worldFake world))
+                    command
+                )
 
 runCommand :: World -> WalletCommand -> IO Result
 runCommand world command =

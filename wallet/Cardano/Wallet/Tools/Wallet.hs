@@ -34,6 +34,7 @@ module Cardano.Wallet.Tools.Wallet
 
       -- * Submitting a bundle
     , SubmitTerms (..)
+    , Waiting (..)
     , submitBundle
     , Receipt (..)
     , Entry (..)
@@ -64,6 +65,7 @@ module Cardano.Wallet.Tools.Wallet
     , walletParser
     , runWallet
     , runWalletSigning
+    , runWalletWaiting
     ) where
 
 import Cardano.Wallet.Tools.Cli.Vault
@@ -113,7 +115,7 @@ import Cardano.Wallet.Tools.Wallet.Command.LocalOverlay
 import Cardano.Wallet.Tools.Wallet.Command.Seal (sealParser)
 import Cardano.Wallet.Tools.Wallet.Command.Send
     ( SendOptions (..)
-    , runSendWith
+    , runSendWaiting
     , sendParser
     , sendRefused
     )
@@ -125,7 +127,9 @@ import Cardano.Wallet.Tools.Wallet.Command.Sign
 import Cardano.Wallet.Tools.Wallet.Command.Submit
     ( SubmitOptions (..)
     , SubmitTerms (..)
-    , runSubmit
+    , Waiting (..)
+    , realWaiting
+    , runSubmitWaiting
     , submitBundle
     , submitParser
     , submitStatuses
@@ -324,7 +328,20 @@ runWalletSigning
     -> ChainBackend
     -> WalletCommand
     -> IO ExitCode
-runWalletSigning signerOf mount backend = \case
+runWalletSigning = runWalletWaiting realWaiting
+
+{- | The same, the wait for a sent transaction taking its clock and its
+sleep from the record given: a test hands it a clock it moves itself, so
+the wait is judged without waiting.
+-}
+runWalletWaiting
+    :: Waiting
+    -> (OpenedKey -> Signer IO)
+    -> WalletMount
+    -> ChainBackend
+    -> WalletCommand
+    -> IO ExitCode
+runWalletWaiting waiting signerOf mount backend = \case
     Seal options ->
         runVaultSeal options >>= \case
             Right () -> pure ExitSuccess
@@ -359,9 +376,10 @@ runWalletSigning signerOf mount backend = \case
             Right paths -> mapM_ putStrLn paths >> pure ExitSuccess
             Left refusal -> refuse signRefused (T.unpack refusal)
     Submit options ->
-        runSubmit (mountInvocation mount) backend options
+        runSubmitWaiting waiting (mountInvocation mount) backend options
     Send options ->
-        runSendWith
+        runSendWaiting
+            waiting
             signerOf
             (mountInvocation mount)
             (passphraseVariables mount)
