@@ -7,7 +7,8 @@ Copyright   : (c) Paolo Veronelli, 2026
 License     : Apache-2.0
 
 The lines the signer's view writes for a transaction beyond its fee and
-payments: its metadata, its inputs, its collateral and its reference
+payments: who it takes value from and who it gives it to, when it may be
+included, its metadata, its inputs, its collateral and its reference
 inputs, and the datum of each output. Every line is computed from the
 decoded transaction and from what the bundle's resolution holds of the
 outputs it references; nothing the bundle's writer says about its
@@ -19,8 +20,12 @@ that comes from the transaction, a rule set or an overlay goes through the
 terminal-safe filter of "Cardano.Wallet.Tools.Ledger.Rules".
 -}
 module Cardano.Wallet.Tools.Ledger.SignView
-    ( -- * The sections of one transaction
-      transactionSections
+    ( -- * What a signer reads first
+      netFlowLines
+    , validityLines
+
+      -- * The sections of one transaction
+    , transactionSections
 
       -- * What an output carries
     , outputDatumLines
@@ -137,7 +142,8 @@ import Cardano.Ledger.Hashes
     )
 import Cardano.Ledger.Keys (KeyHash (..))
 import Cardano.Ledger.Mary.Value
-    ( MaryValue (..)
+    ( AssetName (..)
+    , MaryValue (..)
     , MultiAsset (..)
     , PolicyID (..)
     )
@@ -160,28 +166,46 @@ import Cardano.Tx.Shacl
     )
 import Cardano.Tx.Shacl.Rdf (rdfType)
 import Cardano.Wallet.Tools.Ledger.Address (addressText)
+import Cardano.Wallet.Tools.Ledger.Amount
+    ( adaText
+    , groupedText
+    , signedAdaText
+    , signedText
+    )
 import Cardano.Wallet.Tools.Ledger.Bundle (BundleTransaction (..))
 import Cardano.Wallet.Tools.Ledger.Envelope (hexText)
+import Cardano.Wallet.Tools.Ledger.NetFlow
+    ( Amounts (..)
+    , NetFlow (..)
+    , Owner (..)
+    , OwnerFlow (..)
+    , netAda
+    , netFlow
+    )
+import Cardano.Wallet.Tools.Ledger.NetworkTime (slotTime)
 import Cardano.Wallet.Tools.Ledger.Resolution
     ( Resolution
     , resolvedOutputs
     )
 import Cardano.Wallet.Tools.Ledger.Rules (visible)
 import Codec.Binary.Bech32 qualified as Bech32
+import Data.Bits (shiftL, shiftR, testBit, xor, (.&.), (.|.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as B16
 import Data.ByteString.Lazy qualified as BL
+import Data.ByteString.Short qualified as SBS
 import Data.Foldable (toList)
 import Data.List (nub, sort, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isJust, listToMaybe)
+import Data.Maybe (fromMaybe, isJust, listToMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
-import Data.Word (Word64)
+import Data.Time.Format (defaultTimeLocale, formatTime)
+import Data.Word (Word32, Word64, Word8)
 import Lens.Micro ((^.))
 
 type ConwayTx = Tx TopTx ConwayEra
@@ -200,6 +224,254 @@ assetsText (MaryValue _ (MultiAsset byPolicy)) =
   where
     k = sum (map Map.size (Map.elems byPolicy))
 
+-- * What a signer reads first
+
+{- | The block of the net flow by owner: what each owner loses or gains,
+what else moves value and what does not add up. It is computed from the
+body and from the outputs its spending inputs reference; when the bundle
+carries nothing to resolve them with, or one of them is not resolved, one
+line says that it cannot be computed.
+-}
+netFlowLines
+    :: Maybe RuleSetPackage
+    -> Maybe Resolution
+    -- ^ nothing for a bundle that carries no producers, as in version 1
+    -> BundleTransaction
+    -> ConwayTx
+    -> [Text]
+netFlowLines rules resolution entry tx =
+    case resolution >>= flowWith of
+        Nothing ->
+            [ "  net flow by owner: cannot be computed, the bundle does not carry the outputs this transaction spends"
+            ]
+        Just flow -> "  net flow by owner:" : flowRows names flow
+  where
+    flowWith known =
+        netFlow
+            (resolvedOutputs known (bundleTxIdentity entry))
+            (tx ^. bodyTxL)
+    names = maybe Map.empty overlayNames (rules >>= packageOverlay)
+
+-- | The rows of a flow, and the note on tokens when one of them names one.
+flowRows :: Names -> NetFlow -> [Text]
+flowRows names flow =
+    concatMap (ownerRows names) (owners flow)
+        <> depositRows flow
+        <> mintRows (mint flow)
+        <> differenceRows flow
+        <> [ "    token names are as the token writes them and units are raw: neither the name nor a decimal scale is verified"
+           | namesAToken
+           ]
+  where
+    namesAToken =
+        any (holdsTokens . spent) (owners flow)
+            || any (holdsTokens . received) (owners flow)
+            || not (Map.null (mint flow))
+            || not (Map.null (unaccountedTokens flow))
+    holdsTokens = not . Map.null . tokens
+
+{- | An owner's row: its net ADA, its name and whether it pays the fee;
+under it both ADA amounts when it spends and receives ADA, and one row for
+each token it spends or receives.
+-}
+ownerRows :: Names -> OwnerFlow -> [Text]
+ownerRows names flow =
+    ("    " <> change <> "  " <> ownerName names flow <> payer)
+        : [ "      ADA: spends "
+            <> ada (spent flow)
+            <> ", receives "
+            <> ada (received flow)
+          | lovelaces (spent flow) > 0
+          , lovelaces (received flow) > 0
+          ]
+            <> map
+                tokenRow
+                (Map.keys (tokens (spent flow) <> tokens (received flow)))
+  where
+    change = case netAda flow of
+        0 -> "no net change in ADA"
+        net -> signedAdaText net <> " ADA"
+    payer = if feePayer flow then " (fee payer)" else ""
+    ada = adaText . Coin . lovelaces
+    tokenRow asset =
+        "      token " <> assetIdText asset <> ": " <> quantity
+      where
+        out = Map.findWithDefault 0 asset (tokens (spent flow))
+        back = Map.findWithDefault 0 asset (tokens (received flow))
+        amounts =
+            " (spends "
+                <> groupedText out
+                <> " units, receives "
+                <> groupedText back
+                <> " units)"
+        quantity
+            | out == back = "no net change" <> amounts
+            | out > 0 && back > 0 = unitsText (back - out) <> amounts
+            | otherwise = unitsText (back - out)
+
+{- | An owner as a row names it: the overlay's labels of its payment
+credential, or its first address in full; the number of its addresses when
+it has more than one. A reward account is the rewards of its stake label
+or of its stake address.
+-}
+ownerName :: Names -> OwnerFlow -> Text
+ownerName names flow = case owner flow of
+    ByronOwner address -> addressSpelling address
+    RewardOwner account@(AccountAddress _ (AccountId credential)) ->
+        "rewards of "
+            <> fromMaybe
+                (accountText account)
+                (labelsBare names (stakeKey credential))
+    PaymentOwner _ -> foldMap named (listToMaybe (addresses flow))
+  where
+    named first =
+        fromMaybe
+            (addressSpelling first)
+            (paymentCredential first >>= labelsBare names)
+            <> several (length (addresses flow))
+    several n
+        | n > 1 = " (" <> showT n <> " addresses)"
+        | otherwise = ""
+
+-- | The rows of the deposits the body states the ledger holds and returns.
+depositRows :: NetFlow -> [Text]
+depositRows flow =
+    [ row (heldDeposits flow) "deposits held by the ledger"
+    | heldDeposits flow /= 0
+    ]
+        <> [ row
+            (negate (returnedDeposits flow))
+            "deposits returned by the ledger"
+           | returnedDeposits flow /= 0
+           ]
+  where
+    row amount what =
+        "    " <> signedAdaText amount <> " ADA  " <> what
+
+-- | A row for each token the body mints or burns.
+mintRows :: Map (PolicyID, AssetName) Integer -> [Text]
+mintRows minted =
+    [ "    "
+        <> (if quantity > 0 then "minted" else "burned")
+        <> " token "
+        <> assetIdText asset
+        <> ": "
+        <> unitsText quantity
+    | (asset, quantity) <- Map.toList minted
+    ]
+
+{- | What does not add up: the ADA, said as deposits or refunds the body
+does not state when a certificate can hide one, and each token.
+-}
+differenceRows :: NetFlow -> [Text]
+differenceRows flow =
+    [adaRow | unaccounted flow /= 0]
+        <> [ "    does not balance: "
+            <> unitsText quantity
+            <> " of token "
+            <> assetIdText asset
+            <> refused
+           | (asset, quantity) <- Map.toList (unaccountedTokens flow)
+           ]
+  where
+    difference = signedAdaText (unaccounted flow) <> " ADA"
+    refused = " unaccounted, the ledger would refuse it"
+    adaRow
+        | hidesDeposit flow =
+            "    "
+                <> difference
+                <> "  deposits or refunds the transaction does not state"
+        | otherwise = "    does not balance: " <> difference <> refused
+
+-- | A signed raw quantity with its unit.
+unitsText :: Integer -> Text
+unitsText quantity = signedText quantity <> " units"
+
+{- | A token by its whole asset id, policy and name in hex, followed by its
+name in quotes when that is printable ASCII.
+-}
+assetIdText :: (PolicyID, AssetName) -> Text
+assetIdText (PolicyID (ScriptHash policy), AssetName short) =
+    hexBytes (hashToBytes policy)
+        <> "."
+        <> hexBytes bytes
+        <> foldMap quoted (printableName bytes)
+  where
+    bytes = SBS.fromShort short
+    -- a quote or a backslash in the name cannot end the quoted name
+    quoted name = " \"" <> T.concatMap escaped name <> "\""
+    escaped c
+        | c == '"' || c == '\\' = T.pack ['\\', c]
+        | otherwise = T.singleton c
+
+{- | The name of an asset as text: its bytes, after a CIP-67 label when they
+start with a valid one, if there are any and all are printable ASCII.
+-}
+printableName :: ByteString -> Maybe Text
+printableName bytes
+    | not (BS.null name) && BS.all printable name =
+        Just (TE.decodeLatin1 name)
+    | otherwise = Nothing
+  where
+    name = if startsWithLabel bytes then BS.drop 4 bytes else bytes
+    printable byte = byte >= 0x20 && byte <= 0x7e
+
+{- | Whether the bytes start with a CIP-67 label: a zero half byte, the two
+bytes of the label, their check byte and a zero half byte.
+-}
+startsWithLabel :: ByteString -> Bool
+startsWithLabel bytes = case BS.unpack (BS.take 4 bytes) of
+    [a, b, c, d] ->
+        a .&. 0xf0 == 0
+            && d .&. 0x0f == 0
+            && crc8
+                [ a `shiftL` 4 .|. b `shiftR` 4
+                , b `shiftL` 4 .|. c `shiftR` 4
+                ]
+                == c `shiftL` 4 .|. d `shiftR` 4
+    _ -> False
+
+-- | CRC-8 with the polynomial 0x07 and a zero start, as CIP-67 uses it.
+crc8 :: [Word8] -> Word8
+crc8 = foldl next 0
+  where
+    next check byte = iterate step (check `xor` byte) !! 8
+    step check
+        | testBit check 7 = check `shiftL` 1 `xor` 0x07
+        | otherwise = check `shiftL` 1
+
+{- | When the transaction may be included: each bound of its validity as a
+UTC date where the network's slot times are known, the upper one excluded.
+-}
+validityLines :: Word32 -> ConwayTx -> [Text]
+validityLines magic tx =
+    [ "  valid from: "
+        <> maybe "any time" (bound "" "inclusive") (stated from)
+    , "  valid until: "
+        <> maybe "no deadline" (bound "before " "exclusive") (stated to)
+    ]
+  where
+    ValidityInterval from to = tx ^. bodyTxL . vldtTxBodyL
+    stated = \case
+        SNothing -> Nothing
+        SJust slot -> Just slot
+    bound word which slot@(SlotNo number) =
+        word <> case slotTime magic slot of
+            Just time ->
+                dateText time
+                    <> " (slot "
+                    <> showT number
+                    <> ", "
+                    <> which
+                    <> ")"
+            Nothing ->
+                "slot "
+                    <> showT number
+                    <> " ("
+                    <> which
+                    <> "; the date cannot be established offline on a development network)"
+    dateText = T.pack . formatTime defaultTimeLocale "%Y-%m-%d %H:%M:%S UTC"
+
 {- | The sections of a transaction, in the order the signer reads them:
 what the lines say is computed from the decoded transaction, the bundle's
 resolution of the references it makes, and the overlay of the rule set.
@@ -213,7 +485,6 @@ transactionSections
 transactionSections rules resolution entry tx =
     metadataSection tx
         <> requiredSignersSection
-        <> validitySection
         <> referencesSection "inputs" (toList (body ^. inputsTxBodyL))
         <> referencesSection
             "collateral inputs"
@@ -248,8 +519,7 @@ transactionSections rules resolution entry tx =
         Just out -> " " <> outputText names out
     totalCollateralSection b = case b ^. totalCollateralTxBodyL of
         SNothing -> ["  total collateral: none"]
-        SJust (Coin lovelace) ->
-            ["  total collateral: " <> showT lovelace <> " lovelace"]
+        SJust total -> ["  total collateral: " <> adaAmount total]
     requiredSignersSection =
         case Set.toAscList (body ^. reqSignerHashesTxBodyL) of
             [] -> ["  required signers: none"]
@@ -261,15 +531,6 @@ transactionSections rules resolution entry tx =
                       | KeyHash hash <- signers
                       , let bytes = hashToBytes hash
                       ]
-    validitySection =
-        [ "  invalid before: " <> slotText invalidBefore
-        , "  invalid hereafter: " <> slotText invalidHereafter
-        ]
-    ValidityInterval invalidBefore invalidHereafter =
-        body ^. vldtTxBodyL
-    slotText = \case
-        SNothing -> "none"
-        SJust (SlotNo slot) -> "slot " <> showT slot
     collateralReturnSection = case body ^. collateralReturnTxBodyL of
         SNothing -> ["  collateral return: none"]
         SJust out ->
@@ -386,13 +647,13 @@ certificateParts names = \case
             ( "registration"
             , " "
                 <> staking credential
-                <> foldMap ((", deposit " <>) . lovelaceText) (strictMaybe deposit)
+                <> foldMap ((", deposit " <>) . adaAmount) (strictMaybe deposit)
             )
         ConwayUnRegCert credential refund ->
             ( "deregistration"
             , " "
                 <> staking credential
-                <> foldMap ((", refund " <>) . lovelaceText) (strictMaybe refund)
+                <> foldMap ((", refund " <>) . adaAmount) (strictMaybe refund)
             )
         ConwayDelegCert credential delegatee ->
             ( "delegation"
@@ -403,7 +664,7 @@ certificateParts names = \case
             , " "
                 <> staking credential
                 <> ", deposit "
-                <> lovelaceText deposit
+                <> adaAmount deposit
                 <> ", "
                 <> delegateeText delegatee
             )
@@ -413,14 +674,14 @@ certificateParts names = \case
             , " "
                 <> credentialText names drepKinds credential
                 <> ", deposit "
-                <> lovelaceText deposit
+                <> adaAmount deposit
             )
         ConwayUnRegDRep credential refund ->
             ( "DRep deregistration"
             , " "
                 <> credentialText names drepKinds credential
                 <> ", refund "
-                <> lovelaceText refund
+                <> adaAmount refund
             )
         ConwayUpdateDRep credential _ ->
             ( "DRep update"
@@ -480,12 +741,12 @@ credentialText names (keyKind, scriptKind) = \case
             <> hexBytes bytes
             <> strictLabelsText (Map.lookup (kind, bytes) names)
 
--- | An amount of lovelace.
-lovelaceText :: Coin -> Text
-lovelaceText (Coin lovelace) = showT lovelace <> " lovelace"
+-- | An amount of lovelace as a row shows it, in ADA.
+adaAmount :: Coin -> Text
+adaAmount amount = adaText amount <> " ADA"
 
 {- | The withdrawals of the body, each by its reward address, the label an
-overlay gives the stake credential of the address, and the lovelace taken.
+overlay gives the stake credential of the address, and the amount taken.
 -}
 withdrawalsSection :: Names -> Withdrawals -> [Text]
 withdrawalsSection names (Withdrawals entries) =
@@ -497,7 +758,7 @@ withdrawalsSection names (Withdrawals entries) =
                     <> accountText account
                     <> accountLabel account
                     <> " "
-                    <> lovelaceText amount
+                    <> adaAmount amount
                   | (account, amount) <- rows
                   ]
   where
@@ -829,19 +1090,19 @@ referenceText (TxIn (TxId hash) (TxIx ix)) =
 
 {- | An output as a row spells it: its address, the label of the overlay
 entity that declares the address's payment credential when there is one,
-its lovelace and its number of assets.
+its ADA and its number of assets.
 -}
 outputText :: Names -> TxOut ConwayEra -> Text
 outputText names out =
     addressSpelling address
         <> labelText names address
         <> " "
-        <> showT lovelace
-        <> " lovelace, "
+        <> adaAmount amount
+        <> ", "
         <> assetsText value
   where
     address = out ^. addrTxOutL
-    value@(MaryValue (Coin lovelace) _) = out ^. valueTxOutL
+    value@(MaryValue amount _) = out ^. valueTxOutL
 
 {- | The lines under an output that say what its datum is, each indented
 below the row of the output: nothing for an output with no datum; for an
@@ -980,9 +1241,22 @@ labelsText = labelsTextWith visible
 the tab too, which the filter of the older rows keeps.
 -}
 strictLabelsText :: Maybe [Text] -> Text
-strictLabelsText = labelsTextWith (T.map noTab . visible)
+strictLabelsText = labelsTextWith strictVisible
+
+-- | The terminal-safe filter of the new rows, which replaces the tab too.
+strictVisible :: Text -> Text
+strictVisible = T.map noTab . visible
   where
     noTab c = if c == '\t' then ' ' else c
+
+{- | The labels of the entities that declare an identifier, joined, as a
+new row writes them and without parentheses.
+-}
+labelsBare :: Names -> (Text, ByteString) -> Maybe Text
+labelsBare names identifier = case Map.lookup identifier names of
+    Just labels@(_ : _) ->
+        Just (T.intercalate ", " (map strictVisible labels))
+    _ -> Nothing
 
 labelsTextWith :: (Text -> Text) -> Maybe [Text] -> Text
 labelsTextWith filtered = \case

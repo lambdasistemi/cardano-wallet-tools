@@ -28,6 +28,7 @@ import Support.Offline (outputsSeen)
 import Support.RuleRuns (signWith, vaultArgs, withStage)
 import Support.Rules (atKeyThenScript, noDatum)
 import Support.SignView
+import Support.SignViewFlow (adaFigure)
 import Support.Wallet
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -57,8 +58,8 @@ rowWith index (address, lovelace, assets) names =
         <> T.unpack address
         <> names
         <> " "
-        <> show lovelace
-        <> " lovelace, "
+        <> adaFigure lovelace
+        <> " ADA, "
         <> show assets
         <> (if assets == 1 then " asset" else " assets")
 

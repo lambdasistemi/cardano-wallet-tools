@@ -23,6 +23,7 @@ module Support.SignView
     , treasuryGoldenFile
     , treasuryMagic
     , signViewRun
+    , signViewRunWith
     , treasuryRun
     , treasuryBundleWith
     , treasuryTransaction
@@ -233,11 +234,18 @@ process refuses on the passphrase with status 25. Nothing is signed and no
 real key is read.
 -}
 signViewRun :: Maybe FilePath -> String -> FilePath -> IO Run
-signViewRun rules magic' bundle = withTempDir "view" $ \dir -> do
+signViewRun = signViewRunWith []
+
+{- | The same with variables added to the environment of the process, such
+as a locale.
+-}
+signViewRunWith
+    :: [(String, String)] -> Maybe FilePath -> String -> FilePath -> IO Run
+signViewRunWith added rules magic' bundle = withTempDir "view" $ \dir -> do
     let vault = dir </> "stage.age"
     writeVaultOf vault fixedKey
     cwtWith
-        []
+        added
         "/dev/null"
         ( [ "sign"
           , bundle

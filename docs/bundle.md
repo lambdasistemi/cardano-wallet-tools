@@ -268,7 +268,7 @@ setting, when one is given, with the bundle's `networkMagic`, applies the
 rules, refuses the development passphrase variable on a public network (a valid
 `--passphrase-fd` wins over `CWT_PASSPHRASE`, so with a descriptor given the
 variable is not consulted and not refused), checks that no witness file
-exists yet, shows on standard error what each
+exists yet, shows on standard error who gains, who loses and what each
 transaction pays, and only then asks for the passphrase and opens the
 vault. The key is compared with the bundle's signers right after it is
 opened, before the signer is announced and before anything is signed: a
@@ -292,13 +292,71 @@ since the file is checked to be the one this command wrote just before it
 is removed and not at the instant of removal.
 
 The view is computed from the decoded bodies, and from the witness set for
-the witness scripts and the redeemers: for each transaction its
-identity, its fee and treasury donation, each output's address, lovelace
-and number of assets,
-its metadata, required signers, validity interval, inputs, collateral
-(inputs, total, return), reference inputs, certificates, withdrawals,
-witness scripts and redeemers, and its asset flow, with the names the
-rule set's overlay gives. A section with nothing in it says `none`,
+the witness scripts and the redeemers. It is written as UTF-8, whatever the
+locale. Its first line names the network of the bundle:
+`network: Mainnet · real ADA`, `network: Preprod`, `network: Preview` or
+`network: Development network (magic N)`. The addresses tell mainnet from a
+test network (see [Offline checks](#offline-checks)); Preprod, Preview and a
+development network are told apart
+only by the magic the bundle declares, so their name and their dates rest on
+it. The line that says which rules were applied comes next.
+
+Each transaction opens, under its identity, with `net flow by owner:`: what
+each owner loses or gains, computed
+from the decoded body and the outputs its spending inputs reference, and from
+nothing the bundle says about itself. An owner is a payment credential, so
+its addresses are added up; a Byron address is its own owner. A line gives
+the net ADA, signed, with thousands separated by commas and six decimals, or
+`no net change in ADA`, then the overlay's labels of that credential, or the
+whole address, then `(N addresses)` when it appears under more than one.
+Owners come in the order they first appear in the inputs, the withdrawals and
+the outputs. Under an owner that both spends and receives ADA one line gives
+both amounts, and each token it spends or receives has a line: the whole
+asset id, the name in quotes when it is printable ASCII (after a valid CIP-67
+label, which is not shown), and the signed quantity in raw units, or
+`no net change` with both amounts. The mark
+`(fee payer)` is on the one owner whose net ADA is exactly minus the fee and
+whose tokens do not change, which comes last; with none, or more than one,
+no line has it.
+
+What else moves value has its own line. A withdrawal is taken from
+`rewards of <label or stake address>` (a withdrawal of zero has no line);
+the deposits and refunds the body states are `deposits held by the ledger`
+and `deposits returned by the ledger`; each token minted or burned is a
+`minted` or a `burned` line. With these the ADA of the lines adds up to minus
+the fee and the donation, and each token to its mint. When it does not, the
+difference is a line of its own, folded into no owner. An ADA difference
+reads `deposits or refunds the transaction does not state` when a
+certificate can hide one (a pool registration, or a registration or
+deregistration that states no amount), and otherwise
+`does not balance:`, the difference, and that the ledger would refuse it. A
+token difference always reads `does not balance:`, whatever the
+certificates. When a spending input is not resolved, as in every version 1
+bundle, the block is one line saying that the flow
+cannot be computed, and no net is shown.
+
+After the block, `valid from:` and `valid until:` give the validity bounds of
+the body. On Mainnet, Preprod and Preview a bound is a UTC date with its
+slot, and the upper one is `before` that date, `exclusive`. A bound the body
+does not set says `any time` or `no deadline`. On a development network the
+slot is shown, and the date cannot be established offline. No clock is read,
+so the view does not say whether a bound has passed.
+
+These lines do not prove everything they show. A token name is what its
+bytes spell and units are raw, and a block that names a token says that
+neither the name nor a decimal scale is verified. The dates rest on the slot
+length of the public network staying
+one second. A script that fails
+takes the collateral instead of this flow, which does not include it.
+
+Then come the transaction's fee and treasury donation, each output's address,
+ADA and number of assets, its metadata, required signers, inputs, collateral
+(inputs, total, return), reference inputs, certificates, withdrawals, witness
+scripts and redeemers, and its asset flow, with the names the rule set's
+overlay gives. Every lovelace amount on these rows is shown in ADA. Token
+quantities stay raw, as on the row of an input at a Byron address, which
+lists them. The tab-separated rows of the asset flow keep raw lovelace. A
+section with nothing in it says `none`,
 so its absence cannot be mistaken for an omission. Output, input, collateral,
 reference and return rows, and required signers, carry
 the label of the overlay entity that declares the payment credential (a
@@ -328,11 +386,11 @@ body is encoded with indefinite-length items is signed over the hash the
 ledger computes for it, not over a re-encoding.
 
 A transaction with a treasury donation (body field 22) shows one line
-`donation N lovelace` right after the fee line, and its asset flow has a
+`donation N ADA` right after the fee line, and its asset flow has a
 `donation` row right after the `fee` row, with the same columns; a
 transaction without a donation shows neither. The donation is no output:
 it leaves the transaction like the fee, and the view shows it beside the
-fee. The view does not add up a balance of the transaction. A withdrawal
+fee. A withdrawal
 is shown in the withdrawals section and as a `withdrawal` row of the
 asset flow. A deposit the transaction pays is a `deposit` row and a
 deposit it takes back is a `refund` row, with the same columns as the
@@ -407,10 +465,9 @@ and the same redeemer with a field the blueprint does not declare reads:
     redeemer does not match the blueprint of its script
 ```
 
-Two views are byte-identical to what they were before the redeemer lines
-changed: the view without a rule set, and the view of a transaction with no
-redeemers. A package still names what its overlay declares, in the rows of the
-inputs and of the withdrawals, as it did.
+Without a rule set a redeemer line names nothing and types nothing, and a
+transaction with no redeemers says `redeemers: none`. A package names what its
+overlay declares in the rows of the inputs and of the withdrawals.
 
 The scripts, certificates and withdrawals of a transaction are shown as
 carried. The reference scripts, certificates and withdrawals come from
@@ -430,11 +487,11 @@ resignation, pool registration and retirement). A stake, DRep or
 committee credential is shown as `key` or `script` and its hash; a pool,
 in a registration, a retirement or a delegation, is shown by its hash
 alone, with no marker. Where the certificate carries one,
-the deposit or refund is shown in lovelace (a registration or
+the deposit or refund is shown in ADA (a registration or
 deregistration that does not state it shows none), the delegation
 target is a pool, a DRep key or script, or `always abstain` or `always
 no confidence`, and a retirement shows its epoch. The `withdrawals`
-section lists each withdrawal with its reward address and its lovelace,
+section lists each withdrawal with its reward address and its ADA,
 in the order the ledger keeps them. A section with
 nothing in it is stated as `none`. A credential, a pool and a reward
 address carry the label of the overlay entity that declares the same
@@ -513,10 +570,10 @@ package whose identity was pinned, with the flag, the variable or the key of
 the configuration file: it has the identity pinned, since a package with
 another identity is refused, as below. The second is for a package that
 nothing pinned. `bundle check` prints the line on standard error, whatever
-the bundle's outcome, once the package is read. `sign` prints it first among
-the lines it shows before it asks for the passphrase, without the
-vocabulary, and also prints it, before the violation lines, when the rules
-refuse the bundle:
+the bundle's outcome, once the package is read. `sign` prints it, without the
+vocabulary, right after the network line among the lines it shows before it
+asks for the passphrase. When the rules refuse the bundle it prints it before
+the violation lines:
 
 ```text
 rule set: <name> <version> <identity>, identity matched
@@ -525,7 +582,7 @@ rule set: <name> <version> <identity>, identity not pinned
 
 With no rule set package, the one line of both commands, on standard error
 (`bundle check` prints it where it would print the `rule set:` line, `sign`
-first among the lines before the passphrase), is:
+right after the network line), is:
 
 ```text
 no rules applied

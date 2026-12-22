@@ -442,8 +442,8 @@ namedRows = beforeAll namingViews
                 $ \(named, unnamed, _) -> do
                     let withLabel = sectionOf section named
                         without = sectionOf section unnamed
-                    withLabel `shouldSatisfy` any (isInfixOf "lovelace")
-                    without `shouldSatisfy` any (isInfixOf "lovelace")
+                    withLabel `shouldSatisfy` any (isInfixOf " ADA")
+                    without `shouldSatisfy` any (isInfixOf " ADA")
                     withLabel `shouldSatisfy` any (isInfixOf ("(" <> wanted <> ")"))
                     -- the row with nothing to name it carries no label at all
                     without `shouldSatisfy` not . any (isInfixOf "(")
@@ -456,7 +456,7 @@ namedRows = beforeAll namingViews
                 concat (sectionOf "collateral inputs" named)
                     `shouldSatisfy` isInfixOf "(Fee Wallet)"
                 concat (sectionOf "collateral inputs" unnamed)
-                    `shouldSatisfy` isInfixOf "lovelace"
+                    `shouldSatisfy` isInfixOf " ADA"
                 concat named `shouldSatisfy` (not . isInfixOf "Decoy Key")
                 concat unnamed `shouldSatisfy` (not . isInfixOf "Shadow")
                 concat unnamed `shouldSatisfy` (not . isInfixOf "Decoy Key")
@@ -466,7 +466,7 @@ namedRows = beforeAll namingViews
                 let rows = drop 1 (sectionOf "inputs" nodes)
                     rowOf ref = filter (isInfixOf ref) rows
                 rowOf (refOf (outRef firstProducer 1)) `shouldSatisfy` \case
-                    [row] -> "lovelace" `isInfixOf` row && not ("(" `isInfixOf` row)
+                    [row] -> " ADA" `isInfixOf` row && not ("(" `isInfixOf` row)
                     _ -> False
                 rowOf (refOf (outRef secondProducer 2)) `shouldSatisfy` \case
                     [row] -> "(Misnamed)" `isInfixOf` row
@@ -547,22 +547,27 @@ unresolvedRows = describe "a reference nothing in the bundle resolves says so" $
 validity :: Spec
 validity = describe "the validity interval" $ do
     let lines' from until' = blockOf (plainView (withValidity from until' plainTx))
+        -- these bundles are of a development network, which has no dates
+        dated =
+            "; the date cannot be established offline on a development network)"
+        fromSlot = "  valid from: slot 100 (inclusive" <> dated
+        untilSlot = "  valid until: before slot 200 (exclusive" <> dated
     it "shows both bounds" $ do
         let block = lines' (Just 100) (Just 200)
-        block `shouldContain` ["  invalid before: slot 100"]
-        block `shouldContain` ["  invalid hereafter: slot 200"]
+        block `shouldContain` [fromSlot]
+        block `shouldContain` [untilSlot]
     it "states an absent upper bound as absent" $ do
         let block = lines' (Just 100) Nothing
-        block `shouldContain` ["  invalid before: slot 100"]
-        block `shouldContain` ["  invalid hereafter: none"]
+        block `shouldContain` [fromSlot]
+        block `shouldContain` ["  valid until: no deadline"]
     it "states an absent lower bound as absent" $ do
         let block = lines' Nothing (Just 200)
-        block `shouldContain` ["  invalid before: none"]
-        block `shouldContain` ["  invalid hereafter: slot 200"]
+        block `shouldContain` ["  valid from: any time"]
+        block `shouldContain` [untilSlot]
     it "states both as absent" $ do
         let block = lines' Nothing Nothing
-        block `shouldContain` ["  invalid before: none"]
-        block `shouldContain` ["  invalid hereafter: none"]
+        block `shouldContain` ["  valid from: any time"]
+        block `shouldContain` ["  valid until: no deadline"]
 
 -- * absence-stated
 
@@ -766,6 +771,8 @@ fromTheBody = describe
         concat block `shouldSatisfy` (not . isInfixOf "00112233445566778899")
         concat block `shouldSatisfy` (not . isInfixOf "999999999")
         concat block `shouldSatisfy` (not . isInfixOf "forged note")
-        block `shouldContain` ["  total collateral: 2171684 lovelace"]
-        block `shouldContain` ["  invalid hereafter: slot 5000"]
+        block `shouldContain` ["  total collateral: 2.171684 ADA"]
+        block
+            `shouldContain` [ "  valid until: before slot 5000 (exclusive; the date cannot be established offline on a development network)"
+                            ]
         sectionOf "required signers" block `shouldContain` ["    " <> hex fee]

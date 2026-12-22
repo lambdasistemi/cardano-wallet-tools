@@ -36,6 +36,7 @@ import Support.Resolution
     , targetOf
     )
 import Support.SignView
+import Support.SignViewFlow (adaFigure)
 import Test.Hspec
 
 spec :: Spec
@@ -65,7 +66,16 @@ blockOf ls = case blocksOf ls of
 
 -- | The line the view writes for a fee, or for a donation.
 bodyLine :: String -> Integer -> String
-bodyLine name lovelace = "  " <> name <> " " <> show lovelace <> " lovelace"
+bodyLine name lovelace = "  " <> name <> " " <> adaFigure lovelace <> " ADA"
+
+{- | The row of the block above the body's lines that says what a
+transaction of these worlds leaves unaccounted, which its donation moves.
+-}
+unbalancedLine :: String -> String
+unbalancedLine difference =
+    "    does not balance: "
+        <> difference
+        <> " ADA unaccounted, the ledger would refuse it"
 
 -- | The asset-flow row of the fee or the donation of a transaction.
 flowRow :: String -> ConwayTx -> Integer -> String
@@ -237,13 +247,15 @@ donationCopyDiffers = describe
             "differ once the identities, which a body change always moves, are set aside"
             $ honestView `shouldNotBe` copyView
         it
-            "differ in the donation line and the donation row, and nowhere else"
+            "differ in what is unaccounted, the donation line and the donation row, and nowhere else"
             $ do
                 filter (`notElem` honestView) copyView
-                    `shouldBe` [ bodyLine "donation" 23_200_000
+                    `shouldBe` [ unbalancedLine "-9.000000"
+                               , bodyLine "donation" 23_200_000
                                , "  donation\t<id>\t-\tada\t-\t23200000\t-\tbody"
                                ]
                 filter (`notElem` copyView) honestView
-                    `shouldBe` [ bodyLine "donation" 13_200_000
+                    `shouldBe` [ unbalancedLine "+1.000000"
+                               , bodyLine "donation" 13_200_000
                                , "  donation\t<id>\t-\tada\t-\t13200000\t-\tbody"
                                ]

@@ -26,6 +26,7 @@ transaction 1 of 1: a9b36924…
       token c48cbb3d….0014df105553444d "USDM": no net change (spends 4,998,542,293 units, receives 4,998,542,293 units)
     +409,100.000000 ADA  core_development treasury
     -1.447789 ADA  addr1q8u9wlaa… (fee payer)
+      ADA: spends 399,988.315139, receives 399,986.867350
     token names are as the token writes them and units are raw: neither the name nor a decimal scale is verified
   valid from: any time
   valid until: before 2026-12-25 21:44:50 UTC (slot 206668799, exclusive)
@@ -33,8 +34,8 @@ transaction 1 of 1: a9b36924…
 ```
 
 The vendor bundle, with no rule set, has an owner line
-`-1.189560 ADA  <treasury address>` with `-18,750,000,000 units` of the token
-under it, `+1.189560 ADA  <payee address>` with `+18,750,000,000 units`, and
+`-1.189560 ADA  <treasury address>` with `-18,750,000,000 units` of the token,
+with the quantities it spends and receives, under it, `+1.189560 ADA  <payee address>` with `+18,750,000,000 units`, and
 `-0.516750 ADA  <address> (fee payer)`. The layout above (indentation, the
 two spaces, the words) is the contract.
 
@@ -62,10 +63,13 @@ two spaces, the words) is the contract.
 - **owner-amounts** — net ADA signed `+` or `-` (ASCII), thousands separated
   by commas, six decimals; an owner that neither gains nor loses ADA says
   `no net change in ADA`. When an owner both spends and receives ADA, one
-  line gives both amounts. Each token the owner spends or receives has one
+  line gives both amounts, the fee payer included. Each token the owner spends or receives has one
   line: its whole asset id, its name in quotes when it is printable ASCII
   (after a valid CIP-67 label, which is not shown), and its signed raw
-  quantity in units, or `no net change` with both amounts.
+  quantity in units, or `no net change`; an owner that both spends and
+  receives the token has both amounts on that line. A quote or a backslash in
+  a name is escaped with a backslash; an asset with an empty name keeps the
+  dot after its policy id, as in the machine rows.
 - **fee-payer** — `(fee payer)` marks the one owner whose net ADA is
   exactly minus the fee and whose tokens do not change. With none, or more
   than one, no line has the mark.
@@ -85,7 +89,8 @@ two spaces, the words) is the contract.
   into an owner's line.
 - **no-partial-flow** — when any spending input is unresolved (every
   version 1 bundle), the block is one line,
-  `  net flow by owner: cannot be computed, the bundle does not carry the outputs this transaction spends`,
+  `  net flow by owner: cannot be computed, the bundle does not carry the outputs this transaction spends`
+  (a version 1 bundle even for a transaction without inputs),
   and no amount is shown as a net.
 - **deadline-as-date** — after the block, `valid from:` and `valid until:`
   replace `invalid before:` and `invalid hereafter:`. Bounds are shown as

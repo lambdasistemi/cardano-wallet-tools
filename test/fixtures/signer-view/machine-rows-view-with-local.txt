@@ -1,0 +1,4 @@
+  fee	724c5951f30790213cab26f71c848c70f9302bffac2e8e0226502fbef7202d77	-	ada	-	1000000	-	body
+  input	724c5951f30790213cab26f71c848c70f9302bffac2e8e0226502fbef7202d77	6666666666666666666666666666666666666666666666666666666666666631#0	-	-	<unresolved>	<unresolved>	unresolved
+  output	724c5951f30790213cab26f71c848c70f9302bffac2e8e0226502fbef7202d77	0	ada	-	20000000	addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck [local])	body
+  output	724c5951f30790213cab26f71c848c70f9302bffac2e8e0226502fbef7202d77	1	ada	-	2000000000	addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua (ckeri.application)	body

@@ -18,6 +18,7 @@ module Support.Wallet
     , invoke
     , invokeWith
     , invokeFull
+    , childEnvironment
     , invokeEnv
     , invokeDetached
     , viaCwt
@@ -146,6 +147,15 @@ with @3<file@, and standard input.
 invokeWith :: Program -> FilePath -> [String] -> String -> IO Run
 invokeWith program = invokeFull program []
 
+{- | The environment of a child process: the variables a test names, and
+of the parent's environment only those it does not name, so that each name
+appears once and no reader of the environment can see the parent's value.
+-}
+childEnvironment
+    :: [(String, String)] -> [(String, String)] -> [(String, String)]
+childEnvironment added inherited =
+    added <> filter ((`notElem` map fst added) . fst) inherited
+
 {- | A run with variables added to the environment and a file given as
 descriptor 3.
 -}
@@ -170,7 +180,7 @@ invokeFull program added descriptorFile args stdin = do
                         <> args
                     )
               )
-                { env = Just (added <> inherited)
+                { env = Just (childEnvironment added inherited)
                 }
             )
             stdin
@@ -569,7 +579,7 @@ invokeEnv program added args stdin = do
     inherited <- getEnvironment
     (code, out, err) <-
         readCreateProcessWithExitCode
-            (proc exe args){env = Just (added <> inherited)}
+            (proc exe args){env = Just (childEnvironment added inherited)}
             stdin
     pure (Run code out err)
 
@@ -596,7 +606,7 @@ invokeDetached program added args = do
     (code, out, err) <-
         readCreateProcessWithExitCode
             (proc exe args)
-                { env = Just (added <> inherited)
+                { env = Just (childEnvironment added inherited)
                 , new_session = True
                 }
             ""

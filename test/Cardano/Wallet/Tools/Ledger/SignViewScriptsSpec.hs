@@ -49,6 +49,7 @@ import Data.Text qualified as T
 import Lens.Micro ((^.))
 import Support.Ledger
 import Support.SignView
+import Support.SignViewFlow (adaFigure)
 import Support.SignViewScripts
 import Support.Vault (withTempDir)
 import Support.Wallet (Run (..))
@@ -186,7 +187,7 @@ certificateRows =
     [
         ( ConwayTxCertDeleg
             (ConwayRegCert (keyCredential 0x01) (SJust (Coin 2_000_000)))
-        , "registration key " <> cred 0x01 <> ", deposit 2000000 lovelace"
+        , "registration key " <> cred 0x01 <> ", deposit 2.000000 ADA"
         )
     ,
         ( ConwayTxCertDeleg (ConwayRegCert (keyCredential 0x02) SNothing)
@@ -195,7 +196,7 @@ certificateRows =
     ,
         ( ConwayTxCertDeleg
             (ConwayUnRegCert (scriptCredential 0x03) (SJust (Coin 2_000_000)))
-        , "deregistration script " <> cred 0x03 <> ", refund 2000000 lovelace"
+        , "deregistration script " <> cred 0x03 <> ", refund 2.000000 ADA"
         )
     ,
         ( ConwayTxCertDeleg
@@ -253,7 +254,7 @@ certificateRows =
             )
         , "registration and delegation key "
             <> cred 0x0f
-            <> ", deposit 2000000 lovelace, to pool "
+            <> ", deposit 2.000000 ADA, to pool "
             <> cred 0x10
         )
     ,
@@ -261,14 +262,14 @@ certificateRows =
             (ConwayRegDRep (keyCredential 0x11) (Coin 500_000_000) SNothing)
         , "DRep registration key "
             <> cred 0x11
-            <> ", deposit 500000000 lovelace"
+            <> ", deposit 500.000000 ADA"
         )
     ,
         ( ConwayTxCertGov
             (ConwayUnRegDRep (scriptCredential 0x12) (Coin 500_000_000))
         , "DRep deregistration script "
             <> cred 0x12
-            <> ", refund 500000000 lovelace"
+            <> ", refund 500.000000 ADA"
         )
     ,
         ( ConwayTxCertGov (ConwayUpdateDRep (keyCredential 0x13) SNothing)
@@ -359,7 +360,7 @@ certificatesShown = describe
 
 withdrawalsShown :: Spec
 withdrawalsShown = describe
-    "withdrawals are listed with their reward address and lovelace"
+    "withdrawals are listed with their reward address and amount"
     $ do
         let entries =
                 [ (accountOf (keyCredential 0x41), 1_500_000)
@@ -377,8 +378,8 @@ withdrawalsShown = describe
                                 : [ "    "
                                     <> T.unpack (accountBech32 account)
                                     <> " "
-                                    <> show lovelace
-                                    <> " lovelace"
+                                    <> adaFigure lovelace
+                                    <> " ADA"
                                   | (account, Coin lovelace) <- carried
                                   ]
                            )
@@ -567,10 +568,10 @@ namedFromTheOverlay = describe
             rows
                 `shouldContain` [ "    0: registration key "
                                     <> hex (BS.replicate 28 0x61)
-                                    <> " (Staker), deposit 2000000 lovelace"
+                                    <> " (Staker), deposit 2.000000 ADA"
                                 , "    1: deregistration script "
                                     <> hex (BS.replicate 28 0x62)
-                                    <> " (Stake Script), refund 2000000 lovelace"
+                                    <> " (Stake Script), refund 2.000000 ADA"
                                 , "    2: delegation key "
                                     <> hex (BS.replicate 28 0x61)
                                     <> " (Staker), to pool "
@@ -590,19 +591,19 @@ namedFromTheOverlay = describe
         it "labels a withdrawal by the credential of its reward address" $ do
             named <- namedView
             let rows = sectionOf "withdrawals" named
-                row seed lovelace label =
+                row seed ada label =
                     "    "
                         <> T.unpack (accountBech32 (accountOf (credentialOf seed)))
                         <> " ("
                         <> label
                         <> ") "
-                        <> lovelace
-                        <> " lovelace"
+                        <> ada
+                        <> " ADA"
                 credentialOf seed
                     | seed == 0x62 = scriptCredential seed
                     | otherwise = keyCredential seed
-            rows `shouldContain` [row 0x67 "10" "Payer"]
-            rows `shouldContain` [row 0x62 "20" "Stake Script"]
+            rows `shouldContain` [row 0x67 "0.000010" "Payer"]
+            rows `shouldContain` [row 0x62 "0.000020" "Stake Script"]
         it
             "names by the kind of the credential: the decoys of another kind name nothing"
             $ do

@@ -1,17 +1,17 @@
 # Tasks — 81
 
-- [ ] network-named-first
-- [ ] view-survives-any-locale
-- [ ] net-flow-first
-- [ ] one-line-per-owner
-- [ ] owner-amounts
-- [ ] fee-payer
-- [ ] flow-accounts-for-everything
-- [ ] unbalanced-is-said
-- [ ] no-partial-flow
-- [ ] deadline-as-date
-- [ ] slots-to-utc
-- [ ] amounts-in-ada
-- [ ] machine-rows-unchanged
-- [ ] treasury-and-vendor-pinned
-- [ ] docs-describe-first-lines
+- [x] network-named-first
+- [x] view-survives-any-locale
+- [x] net-flow-first
+- [x] one-line-per-owner
+- [x] owner-amounts
+- [x] fee-payer
+- [x] flow-accounts-for-everything
+- [x] unbalanced-is-said
+- [x] no-partial-flow
+- [x] deadline-as-date
+- [x] slots-to-utc
+- [x] amounts-in-ada
+- [x] machine-rows-unchanged
+- [x] treasury-and-vendor-pinned
+- [x] docs-describe-first-lines

@@ -1,12 +1,14 @@
+network: Development network (magic 42)
 rule set: rules-under-test 1.0.0 sha256:c5c0c0dd21cd3d72b5f4fa61a9338983a3b2d7797389cee06b930c7f447c0fba, identity not pinned
 transaction 1 of 1: 724c5951f30790213cab26f71c848c70f9302bffac2e8e0226502fbef7202d77
-  fee 1000000 lovelace
-  output 0: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck 20000000 lovelace, 0 assets
-  output 1: addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua (ckeri.application) 2000000000 lovelace, 0 assets
+  net flow by owner: cannot be computed, the bundle does not carry the outputs this transaction spends
+  valid from: any time
+  valid until: before slot 5000 (exclusive; the date cannot be established offline on a development network)
+  fee 1.000000 ADA
+  output 0: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck 20.000000 ADA, 0 assets
+  output 1: addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua (ckeri.application) 2,000.000000 ADA, 0 assets
   metadata: none
   required signers: none
-  invalid before: none
-  invalid hereafter: slot 5000
   inputs: 1
     6666666666666666666666666666666666666666666666666666666666666631#0: unresolved
   collateral inputs: none
