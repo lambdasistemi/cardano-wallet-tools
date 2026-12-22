@@ -12,16 +12,18 @@ of its promise:
 1. read the bundle and check it, read the witnesses (the paths of
    @--witnesses@, a directory standing for its @.witness@ files, or else the
    file @sign@ writes for each transaction beside the bundle), and pair each
-   witness with the body its signature verifies against. A file of a
-   directory that verifies against no transaction is set aside. None of
-   this reads the chain.
+   witness with the body its signature verifies against. Two files that
+   witness one transaction with one key are refused here, before any
+   file is named. A file of a directory that verifies against no
+   transaction is set aside. None of this reads the chain.
 2. weigh the network: the one the bundle is for, the one the settings
    select and the one the provider reports must be one.
 3. read the chain once: where each transaction sits, the tip, and the
    inputs of the transactions still to send that no earlier transaction
    of the bundle produces. Then say on standard error which files were
    used and which set aside (a file of a directory whose key no
-   transaction needs is set aside too), before anything is sent.
+   transaction needs is set aside too, and so is any file for a
+   transaction the chain holds), before anything is sent.
 4. plan: every refusal (a witness nobody needs, a missing one, an input
    found nowhere, an expired body) comes before the first send.
 5. send, in the bundle's order, each transaction the chain does not hold,
@@ -71,6 +73,7 @@ import Cardano.Wallet.Tools.Ledger.Submit
     , SubmitRefusal
     , bundleResolution
     , decodeOutput
+    , duplicateWitness
     , matchWitnesses
     , planSubmission
     , renderSubmitRefusal
@@ -487,7 +490,14 @@ submitChecked explain announce backend terms bundle bytes found = do
             already <- readIORef said
             writeIORef said True
             unless already (announce used aside)
-    result <- runExceptT (run announceOnce)
+    result <-
+        case duplicateWitness bundle (map foundWitness found) of
+            -- two files of one transaction with one key: refused before
+            -- anything is announced
+            Just refusal -> do
+                writeIORef said True
+                pure (Left (refused (explain refusal)))
+            Nothing -> runExceptT (run announceOnce)
     -- a run that stopped before the chain was read still names what the
     -- directory set aside, before the refusal is told
     announceOnce [] asideOffline

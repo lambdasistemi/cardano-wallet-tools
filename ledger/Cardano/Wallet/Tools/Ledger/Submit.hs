@@ -28,6 +28,7 @@ module Cardano.Wallet.Tools.Ledger.Submit
     , neededKeys
     , matchWitnesses
     , witnessTransaction
+    , duplicateWitness
     , witnessKeyHash
     , neededKeysToSend
     , heldIn
@@ -496,3 +497,24 @@ neededKeysToSend bundle resolved statuses =
                     bundle{bundleTransactions = first' :| more}
                     resolved
                 )
+
+{- | The refusal for two witnesses of one transaction with one key, whatever
+the transaction needs and whether or not the chain holds it. A witness that
+verifies against no transaction is not concerned.
+-}
+duplicateWitness :: Bundle -> [DetachedWitness] -> Maybe SubmitRefusal
+duplicateWitness bundle witnesses =
+    case [ keyHash
+         | ((_, keyHash), count) <- Map.toList copies
+         , count > (1 :: Int)
+         ] of
+        keyHash : _ -> Just (SubmitWitnessUnneededKey keyHash)
+        [] -> Nothing
+  where
+    copies =
+        Map.fromListWith
+            (+)
+            [ ((identity, witnessKeyHash witness), 1)
+            | witness <- witnesses
+            , Just identity <- [witnessTransaction bundle witness]
+            ]

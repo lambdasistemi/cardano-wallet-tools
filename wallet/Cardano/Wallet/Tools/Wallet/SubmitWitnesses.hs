@@ -8,7 +8,9 @@ or every @.witness@ file of a directory, in name order. A file named on
 its own is checked as it is. A file that only a directory listed is used
 when it verifies against the body of a transaction of the bundle with a
 key that transaction needs; every other file of the directory is set
-aside and named. Without @--witnesses@, it reads for each transaction of
+aside and named, as is any file, named or listed, for a transaction the
+chain already holds. Two files that witness one transaction with one key
+are refused before any file is named. Without @--witnesses@, it reads for each transaction of
 the bundle the file @sign@ writes for it, in the directory of the bundle,
 and no other file there; a transaction whose file is not there is not an
 error here, the plan refuses a witness that is still missing. A refusal
@@ -158,6 +160,8 @@ data Why
       VerifiesAgainstNone
     | -- | its witness carries a key no transaction of the bundle needs
       CarriesUnneededKey
+    | -- | its witness is for a transaction the chain already holds
+      ForHeldTransaction
     deriving stock (Eq, Show)
 
 {- | The files of a directory whose witness verifies against no
@@ -174,13 +178,12 @@ setAsideOffline bundle = foldr sorted ([], [])
             (kept, (foundFile found, VerifiesAgainstNone) : aside)
         | otherwise = (found : kept, aside)
 
-{- | Of the files that remain, those of a directory whose witness will not
-be attached, set aside; and the files that remain. A witness is not
-attached when its transaction is already on the chain, or when its key is
-not one that transaction needs. Two files that witness one transaction
-with one key stay, whoever needs the key: the plan refuses them. When the
-inputs cannot be resolved nothing is set aside here: the plan refuses
-them by name.
+{- | Of the files that remain, those whose witness will not be attached,
+set aside; and the files that remain. A witness of a transaction the chain
+already holds is never attached, named or listed. A witness of a
+directory is not attached either when its key is not one its transaction
+needs. When the inputs cannot be resolved no key is known and the second
+rule sets nothing aside: the plan refuses the inputs by name.
 -}
 setAsideByNeed
     :: Bundle
@@ -188,36 +191,33 @@ setAsideByNeed
     -> Map ByteString InclusionStatus
     -> [WitnessFile]
     -> ([WitnessFile], [(FilePath, Why)])
-setAsideByNeed bundle resolved statuses found =
-    case neededKeysToSend bundle resolved statuses of
-        Nothing -> (found, [])
-        Just needed -> foldr (sorted needed) ([], []) found
+setAsideByNeed bundle resolved statuses =
+    foldr sorted ([], [])
   where
+    needed = neededKeysToSend bundle resolved statuses
     held identity =
         or
             [ bundleTxIdentity transaction == identity
                 && heldIn statuses transaction
             | transaction <- toList (bundleTransactions bundle)
             ]
-    -- how many files witness one transaction with one key
-    copies =
-        Map.fromListWith
-            (+)
-            [ ((identity, witnessKeyHash (foundWitness one)), 1 :: Int)
-            | one <- found
-            , Just identity <- [witnessTransaction bundle (foundWitness one)]
-            ]
-    sorted needed one (kept, aside)
+    unneeded identity keyHash =
+        maybe
+            False
+            ( \keys ->
+                not
+                    ( keyHash
+                        `Set.member` Map.findWithDefault Set.empty identity keys
+                    )
+            )
+            needed
+    sorted one (kept, aside)
+        | Just identity <- witnessTransaction bundle (foundWitness one)
+        , held identity =
+            (kept, (foundFile one, ForHeldTransaction) : aside)
         | foundOrigin one == Listed
         , Just identity <- witnessTransaction bundle (foundWitness one)
-        , let keyHash = witnessKeyHash (foundWitness one)
-        , held identity
-            || ( not
-                    ( keyHash
-                        `Set.member` Map.findWithDefault Set.empty identity needed
-                    )
-                    && Map.lookup (identity, keyHash) copies == Just 1
-               ) =
+        , unneeded identity (witnessKeyHash (foundWitness one)) =
             (kept, (foundFile one, CarriesUnneededKey) : aside)
         | otherwise = (one : kept, aside)
 
@@ -232,6 +232,8 @@ renderSetAside (file, why) =
                 "verifies against no transaction of the bundle"
             CarriesUnneededKey ->
                 "carries a key no transaction of the bundle needs"
+            ForHeldTransaction ->
+                "is for a transaction already on the chain"
 
 {- | The files whose witnesses belong to a transaction of the bundle, in the
 order of the transactions; a file that belongs to none is not named.
