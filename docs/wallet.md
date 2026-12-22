@@ -333,7 +333,7 @@ Options:
   --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
   --receipt FILE             Also write the JSON receipt to FILE, created before anything is sent and not to exist already, and when everything was sent and the copy cannot be completed submit ends with status 26: the whole receipt is still on standard output and standard error names the file (example: receipt.json)
   --json                     Print the JSON receipt, as it is printed when standard output is not a terminal, instead of the summary of the run, one fact per line, that a terminal gets by default
-  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood (default: 600)
+  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood, so run submit on the bundle again (default: 600)
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
@@ -349,7 +349,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 | `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
 | `--receipt FILE` | - | - | Also write the JSON receipt to FILE, created before anything is sent and not to exist already, and when everything was sent and the copy cannot be completed submit ends with status 26: the whole receipt is still on standard output and standard error names the file. Example: receipt.json. |
 | `--json` | - | - | Print the JSON receipt, as it is printed when standard output is not a terminal, instead of the summary of the run, one fact per line, that a terminal gets by default |
-| `--confirm-timeout SECONDS` | `CWT_CONFIRM_TIMEOUT` | `confirm-timeout` | How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood. Default: 600. |
+| `--confirm-timeout SECONDS` | `CWT_CONFIRM_TIMEOUT` | `confirm-timeout` | How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood, so run submit on the bundle again. Default: 600. |
 | `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
 
 Example:
@@ -396,7 +396,7 @@ Options:
   --koios-token-file FILE    File holding a Koios bearer token
   --network-time DIR         Directory of pinned network time, for the reads that convert slots and times
   --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood (default: 600)
+  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood, so check the transaction named in the receipt on the chain before sending the payment again (default: 600)
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
@@ -417,7 +417,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 | `--koios-token-file FILE` | `CWT_KOIOS_TOKEN_FILE` | `koios-token-file` | File holding a Koios bearer token; its contents are never printed |
 | `--network-time DIR` | `CWT_NETWORK_TIME` | `network-time` | Directory of pinned network time, for the reads that convert slots and times; submit does not read it |
 | `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
-| `--confirm-timeout SECONDS` | `CWT_CONFIRM_TIMEOUT` | `confirm-timeout` | How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood. Default: 600. |
+| `--confirm-timeout SECONDS` | `CWT_CONFIRM_TIMEOUT` | `confirm-timeout` | How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood, so check the transaction named in the receipt on the chain before sending the payment again. Default: 600. |
 | `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
 
 Example:
@@ -458,6 +458,6 @@ The balance a provider shows for the address includes the outputs `send` leaves 
 | 11 | submit stopped: the ledger refused a transaction, which the receipt names |
 | 12 | submit could not read the provider, or its network is not known: nothing was sent after the failure |
 | 13 | send or submit stopped: a transaction was accepted and not seen on the chain in time; a failed read of the chain is tried again until --confirm-timeout runs out; it is not sent again in the run |
-| 15 | send or submit stopped partway: the answer to the submission itself failed or was not understood, so the outcome of the transaction is not known; run submit again to resume |
+| 15 | send or submit stopped partway: the answer to the submission itself failed or was not understood, so the outcome of the transaction is not known; for submit, run it on the bundle again; for send to the chain, check the transaction named in the receipt on the chain before sending the payment again |
 | 26 | submit sent everything and the copy of the receipt in the file of --receipt was not completed: standard output holds the whole receipt |
 

@@ -204,7 +204,7 @@ submitParser =
         <*> providerSettingsParser
         <*> receiptFile
         <*> jsonReceipt
-        <*> confirmTimeoutSetting
+        <*> confirmTimeoutSetting "run submit on the bundle again"
 
 {- | The statuses of @submit@ and what each says. Singular's numbers where
 the outcome is the same.
@@ -229,7 +229,7 @@ submitStatuses =
         )
     ,
         ( 15
-        , "send or submit stopped partway: the answer to the submission itself failed or was not understood, so the outcome of the transaction is not known; run submit again to resume"
+        , "send or submit stopped partway: the answer to the submission itself failed or was not understood, so the outcome of the transaction is not known; for submit, run it on the bundle again; for send to the chain, check the transaction named in the receipt on the chain before sending the payment again"
         )
     ,
         ( 26

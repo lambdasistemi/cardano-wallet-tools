@@ -235,6 +235,7 @@ sendParser =
         <*> target
         <*> providerSettingsParser
         <*> confirmTimeoutSetting
+            "check the transaction named in the receipt on the chain before sending the payment again"
   where
     target =
         checkMapEither chosen $

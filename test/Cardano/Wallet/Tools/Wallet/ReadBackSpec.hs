@@ -406,10 +406,11 @@ statusesAreDocumented =
                     `shouldSatisfy` isInfixOf
                         ("status 15: " <> notKnown <> ", so " <> advice <> " (default: 600)")
         it
-            "an answer that is not known, from send, does not tell the user to run submit" $
-            withWorld
+            "an answer that is not known, from send, does not tell the user to run submit"
+            $ withWorld
                 defaultHoldings
-                (\f -> f{fsPlans = [Unknown "no answer" False]}) $ \world -> do
+                (\f -> f{fsPlans = [Unknown "no answer" False]})
+            $ \world -> do
                 (code, _, err) <-
                     runTree
                         world
