@@ -299,7 +299,7 @@ its metadata, required signers, validity interval, inputs, collateral
 (inputs, total, return), reference inputs, certificates, withdrawals,
 witness scripts and redeemers, and its asset flow, with the names the
 rule set's overlay gives. A section with nothing in it says `none`,
-so its absence cannot be mistaken for an omission. Input, collateral,
+so its absence cannot be mistaken for an omission. Output, input, collateral,
 reference and return rows, and required signers, carry
 the label of the overlay entity that declares the payment credential (a
 key or a script, matched by kind and bytes, never by the name of a node);

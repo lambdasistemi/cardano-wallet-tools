@@ -1,8 +1,8 @@
 rule set: amaru-treasury-internal-movement 0.1.0 sha256:5f568da4e3f5448304f4a530ac75f3f367bc8c42252bea80c488f818aca7d6ae, identity not pinned
 transaction 1 of 1: a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5
   fee 1447789 lovelace
-  output 0: addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk 50020509 lovelace, 1 asset
-  output 1: addr1x90mk0jjjhppr36ethwj8kewpgyrxyc7q6qucl4gqru96dzlhvl999wzz8r4jhway0djuzsgxvf3up5pe3l2sq8ct56qtjz6ah 409100000000 lovelace, 0 assets
+  output 0: addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury) 50020509 lovelace, 1 asset
+  output 1: addr1x90mk0jjjhppr36ethwj8kewpgyrxyc7q6qucl4gqru96dzlhvl999wzz8r4jhway0djuzsgxvf3up5pe3l2sq8ct56qtjz6ah (core_development treasury) 409100000000 lovelace, 0 assets
   output 2: addr1q8u9wlaatrm7hrp3z57jac5r3ha24qe9w0xax2jysxsvy762yxduv3dm849vlvh5jrefgcvl2ps0p5rsd6chf9vsxq7sm55htl 399986867350 lovelace, 0 assets
   metadata: committed by the body (auxiliary data hash c3569fc9301f5ab278b88015352c15f44e13a2c1fa943706ecb8185ab49d4fb2)
     1694.body.event: disburse

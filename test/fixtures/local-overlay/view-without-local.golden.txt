@@ -2,7 +2,7 @@ rule set: rules-under-test 1.0.0 sha256:c5c0c0dd21cd3d72b5f4fa61a9338983a3b2d779
 transaction 1 of 1: 724c5951f30790213cab26f71c848c70f9302bffac2e8e0226502fbef7202d77
   fee 1000000 lovelace
   output 0: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck 20000000 lovelace, 0 assets
-  output 1: addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua 2000000000 lovelace, 0 assets
+  output 1: addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua (ckeri.application) 2000000000 lovelace, 0 assets
   metadata: none
   required signers: none
   invalid before: none
