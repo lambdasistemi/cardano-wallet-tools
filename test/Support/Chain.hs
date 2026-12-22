@@ -110,7 +110,7 @@ import Codec.CBOR.Term (decodeTerm)
 import Control.Concurrent (forkIO, threadDelay)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Exception (finally)
-import Control.Monad (forever, void, when)
+import Control.Monad (forever, unless, void, when)
 import Crypto.Hash (Blake2b_256 (..), hashWith)
 import Data.Aeson (Value (..), eitherDecodeStrict)
 import Data.Aeson.Key (Key)
@@ -128,6 +128,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Word (Word32, Word64)
+import GHC.Clock (getMonotonicTime)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 import Lens.Micro ((^.))
 import Lockness.Seam.Objects
@@ -336,6 +337,11 @@ data Fake = Fake
     -- ^ the identities the chain holds now
     , fakeSetPlans :: [Plan] -> IO ()
     -- ^ replace the answers to the submissions still to come
+    , fakeSubmitTimes :: IO [Double]
+    -- ^ when each submission came, on the monotonic clock, in seconds
+    , fakeReadTimes :: IO [Double]
+    -- ^ when each inclusion read after the first submission came, in
+    -- seconds on the same clock; those that failed too
     }
 
 data World = World
@@ -364,6 +370,8 @@ newFake FakeSetup{..} = do
                 , wSent = []
                 }
     failedReads <- newIORef (0 :: Int)
+    submitClock <- newIORef ([] :: [Double])
+    readClock <- newIORef ([] :: [Double])
     let outputs =
             Map.fromList
                 [ (txInputOf reference, serialize' (eraProtVerHigh @ConwayEra) out)
@@ -483,6 +491,9 @@ newFake FakeSetup{..} = do
                 , providerInclusion = \request -> do
                     let ids = [i | TxId i <- toList (inclusionTxIds request)]
                     sent <- wSent <$> readIORef ref
+                    unless (null sent) $ do
+                        now <- getMonotonicTime
+                        modifyIORef' readClock (<> [now])
                     when
                         (fsInclusionFault == Just InclusionBlocksAfterSend && not (null sent))
                         $ forever (threadDelay 1000000)
@@ -493,23 +504,23 @@ newFake FakeSetup{..} = do
                                 if maybe True (failed <) limit
                                     then do
                                         modifyIORef' failedReads (+ 1)
-                                        pure (Just how)
+                                        pure (Just (how, failed + 1))
                                     else pure Nothing
                         _ -> pure Nothing
                     case fsInclusionFault of
                         _
-                            | Just how <- failing -> do
+                            | Just (how, number) <- failing -> do
                                 record (EvInclusion [(i, False) | i <- ids])
                                 case how of
                                     ReadRefused ->
                                         pure
                                             ( Left
                                                 ( RefuseUnavailable
-                                                    (UnavailableRefusal readFailureReason)
+                                                    (UnavailableRefusal (readFailureReason number))
                                                 )
                                             )
                                     ReadThrows ->
-                                        ioError (userError (T.unpack readFailureReason))
+                                        ioError (userError (T.unpack (readFailureReason number)))
                         Just InclusionUnavailable -> do
                             record (EvInclusion [(i, False) | i <- ids])
                             pure (Left (RefuseUnavailable (UnavailableRefusal "provider down")))
@@ -529,6 +540,7 @@ newFake FakeSetup{..} = do
             Submitter $ \(SignedTransaction bytes) -> do
                 let identity = identityOf (txFromCbor bytes)
                 world <- readIORef ref
+                getMonotonicTime >>= \now -> modifyIORef' submitClock (<> [now])
                 modifyIORef'
                     ref
                     ( \w ->
@@ -582,11 +594,14 @@ newFake FakeSetup{..} = do
             , fakeSent = reverse . wSent <$> readIORef ref
             , fakeHeld = Map.keys . wHeld <$> readIORef ref
             , fakeSetPlans = \plans -> modifyIORef' ref (\w -> w{wPlans = plans})
+            , fakeSubmitTimes = readIORef submitClock
+            , fakeReadTimes = readIORef readClock
             }
 
--- | What a failed inclusion read says.
-readFailureReason :: Text
-readFailureReason = "the fake chain failed this read"
+-- | What the failed inclusion read of this number says: each one says another thing.
+readFailureReason :: Int -> Text
+readFailureReason number =
+    "the fake chain failed its read number " <> T.pack (show number)
 
 {- | How many inclusion reads the chain answered after the first submission,
 those that failed too.
