@@ -29,6 +29,7 @@ module Cardano.Wallet.Tools.Wallet.Command.Send
     , sendParser
     , runSend
     , runSendWith
+    , runSendWaiting
     , sendRefused
     ) where
 
@@ -98,7 +99,9 @@ import Cardano.Wallet.Tools.Wallet.Chain
     )
 import Cardano.Wallet.Tools.Wallet.Command.Submit
     ( SubmitTerms (..)
-    , submitBundle
+    , Waiting
+    , realWaiting
+    , submitBundleWaiting
     )
 import Cardano.Wallet.Tools.Wallet.Passphrase (variableRefusal)
 import Cardano.Wallet.Tools.Wallet.Receipt
@@ -297,7 +300,20 @@ runSendWith
     -> ChainBackend
     -> SendOptions
     -> IO ExitCode
-runSendWith signerOf label variables backend options =
+runSendWith = runSendWaiting realWaiting
+
+{- | The same, the wait for the sent transaction taking its clock and its
+sleep from the record given: a test hands it a clock it moves itself.
+-}
+runSendWaiting
+    :: Waiting
+    -> (OpenedKey -> Signer IO)
+    -> String
+    -> [String]
+    -> ChainBackend
+    -> SendOptions
+    -> IO ExitCode
+runSendWaiting waiting signerOf label variables backend options =
     runExceptT run >>= \case
         Right () -> pure ExitSuccess
         Left (Refused why) -> say why >> pure (ExitFailure sendRefused)
@@ -428,7 +444,7 @@ runSendWith signerOf label variables backend options =
                     ExceptT . fmap (first (Refused . renderSignRefusal)) $
                         bundleWitnesses (signerOf opened) bundle
                 outcome <-
-                    liftIO . submitBundle backend terms bytes $
+                    liftIO . submitBundleWaiting waiting backend terms bytes $
                         map snd witnesses
                 case outcome of
                     Left why -> refuse why
