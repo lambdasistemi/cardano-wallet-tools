@@ -340,6 +340,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.RulesSpec
     Cardano.Wallet.Tools.Wallet.SendBundleSpec
     Cardano.Wallet.Tools.Wallet.SendConfirmationSpec
+    Cardano.Wallet.Tools.Wallet.SendHoldingsSpec
     Cardano.Wallet.Tools.Wallet.SendNetworkSpec
     Cardano.Wallet.Tools.Wallet.SendPaymentSpec
     Cardano.Wallet.Tools.Wallet.SendRecipientSpec
@@ -361,6 +362,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.TerminalControlSpec
     Cardano.Wallet.Tools.Wallet.UsageErrorSpec
     Cardano.Wallet.Tools.Wallet.WitnessFilesSpec
+    Support.Carriers
     Support.Chain
     Support.Help
     Support.Ledger
