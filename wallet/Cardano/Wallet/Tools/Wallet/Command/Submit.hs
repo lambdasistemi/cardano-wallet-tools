@@ -126,7 +126,7 @@ import Control.Exception
     ( IOException
     , try
     )
-import Control.Monad (forM, unless, when)
+import Control.Monad (forM, join, unless, when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except
     ( ExceptT (..)
@@ -838,7 +838,14 @@ sendInOrder waiting backend network seconds = go []
                 | otherwise -> do
                     started <- waitClock waiting
                     lastFailure <- newIORef Nothing
-                    confirmed lastFailure (started + seconds * 1000000) identity >>= \case
+                    -- one timer around the whole wait, as there always was, for a
+                    -- read that blocks; the clock of the wait says when the
+                    -- deadline passed
+                    outcome <-
+                        timeout
+                            (seconds * 1000000)
+                            (confirmed lastFailure (started + seconds * 1000000) identity)
+                    case join outcome of
                         Nothing -> do
                             failure <- readIORef lastFailure
                             stop
@@ -876,20 +883,24 @@ sendInOrder waiting backend network seconds = go []
         now <- waitClock waiting
         if now >= deadline
             then pure Nothing
-            else
-                timeout (deadline - now) (readOnce identity) >>= \case
-                    Nothing -> pure Nothing
-                    Just (Right (Just point)) -> pure (Just point)
-                    Just answer -> do
-                        either
-                            (writeIORef lastFailure . Just)
-                            (const (pure ()))
-                            answer
-                        later <- waitClock waiting
-                        waitSleep
-                            waiting
-                            (max 0 (min pollMicroseconds (deadline - later)))
-                        confirmed lastFailure deadline identity
+            else do
+                answer <- readOnce identity
+                answered <- waitClock waiting
+                -- an answer that comes after the deadline is not accepted,
+                -- whatever it says
+                if answered >= deadline
+                    then pure Nothing
+                    else case answer of
+                        Right (Just point) -> pure (Just point)
+                        _ -> do
+                            either
+                                (writeIORef lastFailure . Just)
+                                (const (pure ()))
+                                answer
+                            waitSleep
+                                waiting
+                                (max 0 (min pollMicroseconds (deadline - answered)))
+                            confirmed lastFailure deadline identity
     -- one read: what it failed with, the point where the transaction is, or
     -- nothing yet
     readOnce identity =
