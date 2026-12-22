@@ -25,6 +25,9 @@ module Support.Chain
     , Plan (..)
     , Served (..)
     , InclusionFault (..)
+    , ReadFailure (..)
+    , readFailureReason
+    , inclusionReadsAfterSend
     , Event (..)
     , Operation (..)
     , setup
@@ -123,6 +126,7 @@ import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
+import Data.Text qualified as T
 import Data.Word (Word32, Word64)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 import Lens.Micro ((^.))
@@ -194,6 +198,17 @@ data InclusionFault
     | InclusionShort
     | -- | every inclusion read after the first submission blocks for ever
       InclusionBlocksAfterSend
+    | -- | after the first submission, this many inclusion reads fail in
+      -- this way, then they are answered as usual; none, and they all fail
+      InclusionFailsAfterSend ReadFailure (Maybe Int)
+    deriving stock (Eq, Show)
+
+-- | How an inclusion read that fails fails.
+data ReadFailure
+    = -- | the provider refuses to answer
+      ReadRefused
+    | -- | the read throws an I/O error
+      ReadThrows
     deriving stock (Eq, Show)
 
 -- | One call the fake chain answered.
@@ -348,6 +363,7 @@ newFake FakeSetup{..} = do
                 , wEvents = []
                 , wSent = []
                 }
+    failedReads <- newIORef (0 :: Int)
     let outputs =
             Map.fromList
                 [ (txInputOf reference, serialize' (eraProtVerHigh @ConwayEra) out)
@@ -470,7 +486,30 @@ newFake FakeSetup{..} = do
                     when
                         (fsInclusionFault == Just InclusionBlocksAfterSend && not (null sent))
                         $ forever (threadDelay 1000000)
+                    failing <- case fsInclusionFault of
+                        Just (InclusionFailsAfterSend how limit)
+                            | not (null sent) -> do
+                                failed <- readIORef failedReads
+                                if maybe True (failed <) limit
+                                    then do
+                                        modifyIORef' failedReads (+ 1)
+                                        pure (Just how)
+                                    else pure Nothing
+                        _ -> pure Nothing
                     case fsInclusionFault of
+                        _
+                            | Just how <- failing -> do
+                                record (EvInclusion [(i, False) | i <- ids])
+                                case how of
+                                    ReadRefused ->
+                                        pure
+                                            ( Left
+                                                ( RefuseUnavailable
+                                                    (UnavailableRefusal readFailureReason)
+                                                )
+                                            )
+                                    ReadThrows ->
+                                        ioError (userError (T.unpack readFailureReason))
                         Just InclusionUnavailable -> do
                             record (EvInclusion [(i, False) | i <- ids])
                             pure (Left (RefuseUnavailable (UnavailableRefusal "provider down")))
@@ -544,6 +583,27 @@ newFake FakeSetup{..} = do
             , fakeHeld = Map.keys . wHeld <$> readIORef ref
             , fakeSetPlans = \plans -> modifyIORef' ref (\w -> w{wPlans = plans})
             }
+
+-- | What a failed inclusion read says.
+readFailureReason :: Text
+readFailureReason = "the fake chain failed this read"
+
+{- | How many inclusion reads the chain answered after the first submission,
+those that failed too.
+-}
+inclusionReadsAfterSend :: Fake -> IO Int
+inclusionReadsAfterSend fake = do
+    events <- fakeEvents fake
+    pure
+        ( length
+            [ ()
+            | EvInclusion{} <- dropWhile (not . isSubmit) events
+            ]
+        )
+  where
+    isSubmit = \case
+        EvSubmit{} -> True
+        _ -> False
 
 -- | What the chain says of one identity; a pending one is seen after its lag.
 lookupId :: IORef World -> Word64 -> ByteString -> IO InclusionResult
