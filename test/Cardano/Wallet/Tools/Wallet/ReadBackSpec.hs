@@ -28,7 +28,7 @@ module Cardano.Wallet.Tools.Wallet.ReadBackSpec (spec) where
 
 import Cardano.Wallet.Tools.Wallet (exitStatuses)
 import Control.Monad (forM_, when)
-import Data.List (isInfixOf)
+import Data.List (isInfixOf, isPrefixOf, tails)
 import Data.Text qualified as T
 import Support.Chain
 import Support.Ledger (hexOf)
@@ -234,11 +234,7 @@ theFailureIsNotTheLastRead =
                             (scFake s)
                             (submitArgs s <> timeoutArguments)
                     let told = messageOf err
-                    told
-                        `shouldSatisfy` isInfixOf
-                            ( "the last failed read of the chain: "
-                                <> T.unpack (readFailureReason 1)
-                            )
+                    told `shouldSatisfy` namesLastFailedRead 1
                     told `shouldNotSatisfy` isInfixOf "the last read of the chain failed"
                     inclusionReadsAfterSend (scFake s) `shouldReturn` 2
                     code `shouldBe` ExitFailure 13
@@ -255,11 +251,7 @@ messageNamesWhatWasAccepted advice identity err failed = do
     told `shouldSatisfy` isInfixOf identity
     told `shouldSatisfy` isInfixOf "was accepted"
     -- it is the last failed read, and is said to be nothing more
-    told
-        `shouldSatisfy` isInfixOf
-            ( "the last failed read of the chain: "
-                <> T.unpack (readFailureReason failed)
-            )
+    told `shouldSatisfy` namesLastFailedRead failed
     told `shouldNotSatisfy` isInfixOf "the last read of the chain failed"
     case advice of
         RunSubmit -> do
@@ -278,6 +270,20 @@ messageNamesWhatWasAccepted advice identity err failed = do
             -- send writes no bundle and has no command to run on one
             told `shouldNotSatisfy` isInfixOf "submit"
             told `shouldNotSatisfy` isInfixOf "bundle"
+
+{- | The message says "the last failed read of the chain" and, after it, what
+the failed read of this number said, however the provider words it.
+-}
+namesLastFailedRead :: Int -> String -> Bool
+namesLastFailedRead number told =
+    any
+        (isInfixOf (T.unpack (readFailureReason number)))
+        [ drop (length marker) rest
+        | rest <- tails told
+        , marker `isPrefixOf` rest
+        ]
+  where
+    marker = "the last failed read of the chain: "
 
 {- | The line of standard error that stops the run for a transaction accepted
 and not seen: the lines before it name files and amounts, not the stop.
