@@ -24,7 +24,7 @@ import Support.Chain
 import Support.Ledger
 import Support.Offline (headOf)
 import Support.Wallet (Run (..), viaCwt)
-import System.Directory (createDirectory, removeFile)
+import System.Directory (copyFile, createDirectory, removeFile)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import System.IO (hPutStrLn, stderr)
@@ -41,6 +41,9 @@ spec =
             namedFiles
             unreadable
             sameKey
+            twice
+            resumed
+            early
             docs
 
 -- | The text that says a witness verifies against no transaction.
@@ -82,16 +85,21 @@ extras s =
     otherBundle = chainOf [20000, 20000, 20000]
 
 -- | A scenario whose witness folder also holds the extras.
-withExtras
-    :: (Scenario -> [(FilePath, String, DetachedWitness)] -> IO a) -> IO a
-withExtras act =
+withExtras :: (Scenario -> [Held] -> IO a) -> IO a
+withExtras = withExtrasOf id
+
+-- | The same on a chain adjusted as given.
+withExtrasOf
+    :: (FakeSetup -> FakeSetup) -> (Scenario -> [Held] -> IO a) -> IO a
+withExtrasOf adjust act =
     withScenarioOf
         [10000, 10000, 10000]
         ( \f ->
-            f
-                { fsAfterSubmission = \sent ->
-                    when (sent == 1) (hPutStrLn stderr "SENT-FIRST")
-                }
+            adjust
+                f
+                    { fsAfterSubmission = \sent ->
+                        when (sent == 1) (hPutStrLn stderr "SENT-FIRST")
+                    }
         )
         $ \s -> do
             let held = extras s
@@ -139,11 +147,15 @@ set aside with why, in name order, each on a line of its own.
 -}
 report :: Scenario -> [Held] -> [FilePath] -> [String]
 report s held used =
-    ["cwt: witness file: " <> f | f <- used]
-        <> [ "cwt: witness file set aside: " <> path <> ": " <> why
-           | (path, why) <-
-                sort [(scWitnessDir s </> name, why) | (name, why, _) <- held]
-           ]
+    ["cwt: witness file: " <> f | f <- used] <> asideLines s held
+
+-- | The lines for the files set aside, in name order, each with why.
+asideLines :: Scenario -> [Held] -> [String]
+asideLines s held =
+    [ "cwt: witness file set aside: " <> path <> ": " <> why
+    | (path, why) <-
+        sort [(scWitnessDir s </> name, why) | (name, why, _) <- held]
+    ]
 
 namesWhatItSetAside :: Spec
 namesWhatItSetAside = describe "set-aside-named" $ do
@@ -176,7 +188,7 @@ namesWhatItSetAside = describe "set-aside-named" $ do
         $ withExtras
         $ \s held -> do
             let right = report s held (needed s)
-                (usedLines, asideLines) = splitAt 3 right
+                (usedLines, asides) = splitAt 3 right
                 paths = [scWitnessDir s </> name | (name, _, _) <- held]
             forM_
                 [ -- every extra reported as used, in reverse order, no reasons
@@ -184,9 +196,9 @@ namesWhatItSetAside = describe "set-aside-named" $ do
                 , -- the reasons dropped
                   usedLines <> ["cwt: witness file set aside: " <> p | p <- sort paths]
                 , -- the reasons kept, the order reversed
-                  usedLines <> reverse asideLines
+                  usedLines <> reverse asides
                 , -- the used files reported after the set-aside ones
-                  asideLines <> usedLines
+                  asides <> usedLines
                 ]
                 $ \wrong -> wrong `shouldNotBe` right
   where
@@ -331,3 +343,75 @@ docs = describe "docs" $ do
         "--witnesses PATH: a witness file, or a directory of them; a file that fits no transaction of the bundle is set aside silently"
             `shouldSatisfy` (not . says)
         "extra files are set aside" `shouldSatisfy` (not . says)
+
+-- | The two copies of a witness that the set-aside rule must not hide.
+twice :: Spec
+twice = describe "same-key-twice, before anything is set aside"
+    $ it
+        "refuses two files of the folder that witness one transaction with one key nobody needs, naming the key hash"
+    $ withExtras
+    $ \s _ -> do
+        -- the stranger's witness of the first transaction, copied under
+        -- another name: set aside once, it is a witness for nobody; twice,
+        -- it is two witnesses of one transaction with one key
+        copyFile
+            (scWitnessDir s </> "0-stranger.witness")
+            (scWitnessDir s </> "1-stranger-copy.witness")
+        (code, _, err) <- runSubmit s
+        code `shouldBe` ExitFailure 10
+        err `shouldSatisfy` isInfixOf (hexOf (keyHashBytes strangerKey))
+        sentIds (scFake s) `shouldReturn` []
+
+-- | A rerun, with the first transaction already on the chain.
+resumed :: Spec
+resumed = describe "set-aside-named, on a rerun"
+    $ it
+        "sets aside a stranger's witness of a transaction the chain holds, and reports as used only the files it attaches"
+    $ withExtrasOf
+        ( \f -> f{fsHeld = [identityOf (headOf (chainOf [10000, 10000, 10000]))]}
+        )
+    $ \s held -> do
+        -- the bundle's own witness of the first transaction is not in the folder
+        removeFile
+            (scWitnessDir s </> fst (witnessFor fixedKey (headOf (scTxs s))))
+        fakeSetPlans (scFake s) (replicate 2 (Accept 0))
+        (code, _, err) <- runSubmit s
+        code `shouldBe` ExitSuccess
+        lines err
+            `shouldBe` report s held (drop 1 (needed s)) <> ["SENT-FIRST"]
+        sentIds (scFake s) `shouldReturn` drop 1 (idsOf (scTxs s))
+
+-- | A refusal that comes before the chain is read still names what the directory set aside.
+early :: Spec
+early = describe "set-aside-named, before any later refusal" $ do
+    it
+        "names the files that fit no transaction before the refusal of a file named on its own"
+        $ withExtras
+        $ \s held -> do
+            let (name, witness) = witnessFor fixedKey (headOf (chainOf [20000, 20000, 20000]))
+                file = scDir s </> name
+            writeWitnessFiles (scDir s) [(name, witness)]
+            (code, _, err) <-
+                runSubmitArgs (scFake s) (submitArgs s <> ["--witnesses", file])
+            code `shouldBe` ExitFailure 10
+            init (lines err) `shouldBe` offline s held
+            last (lines err) `shouldSatisfy` isInfixOf noTransaction
+            sentIds (scFake s) `shouldReturn` []
+    it "names them before the refusal of a network that differs" $
+        withExtras $ \s held -> do
+            setBundleMagic s 43
+            (code, _, err) <- runSubmit s
+            code `shouldBe` ExitFailure 10
+            take (length (offline s held)) (lines err) `shouldBe` offline s held
+            err `shouldSatisfy` isInfixOf "the networks differ"
+            sentIds (scFake s) `shouldReturn` []
+    it "names them before the failure of a chain read" $
+        withExtrasOf (\f -> f{fsServed = ServedUnavailable}) $ \s held -> do
+            (code, _, err) <- runSubmit s
+            code `shouldNotBe` ExitSuccess
+            take (length (offline s held)) (lines err) `shouldBe` offline s held
+            sentIds (scFake s) `shouldReturn` []
+  where
+    -- what is known of the directory before the chain is read: the files
+    -- that verify against no transaction
+    offline s held = asideLines s [h | h@(_, why, _) <- held, why == noTransaction]
