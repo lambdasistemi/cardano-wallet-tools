@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.13.1](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.13.0...v0.13.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **send:** a read that fails after the provider accepted is tried again ([978dc34](https://github.com/lambdasistemi/cardano-wallet-tools/commit/978dc34bcf4bcc4d0847674382d8e4e9b52f0a10))
+* **submit:** a read that fails after the provider accepted is tried again ([16f9c77](https://github.com/lambdasistemi/cardano-wallet-tools/commit/16f9c7708a894e7b8162a28e5ff1a18a28c648ab)), closes [#111](https://github.com/lambdasistemi/cardano-wallet-tools/issues/111)
+* **submit:** the stop for an accepted transaction says what is true ([8702083](https://github.com/lambdasistemi/cardano-wallet-tools/commit/870208324a985f2d0905970d84504278e8418a37)), closes [#111](https://github.com/lambdasistemi/cardano-wallet-tools/issues/111)
+* **submit:** the wait for a sent transaction keeps one deadline ([14b9459](https://github.com/lambdasistemi/cardano-wallet-tools/commit/14b94596dd3a5fabf6cf9e20aea3482c172d4a54))
+
 ## [0.13.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.12.1...v0.13.0) (2026-12-22)
 
 
