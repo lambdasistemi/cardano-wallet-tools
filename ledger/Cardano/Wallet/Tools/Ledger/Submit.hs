@@ -27,6 +27,11 @@ module Cardano.Wallet.Tools.Ledger.Submit
     , renderSubmitRefusal
     , neededKeys
     , matchWitnesses
+    , witnessTransaction
+    , duplicateWitness
+    , witnessKeyHash
+    , neededKeysToSend
+    , heldIn
     , planSubmission
 
       -- * Reading the chain for a plan
@@ -259,10 +264,7 @@ planSubmission
     -> Either SubmitRefusal (NonEmpty PlanStep)
 planSubmission bundle witnesses resolved statuses tip = do
     let transactions = toList (bundleTransactions bundle)
-        held transaction =
-            case Map.lookup (bundleTxIdentity transaction) statuses of
-                Just IncludedAt{} -> True
-                _ -> False
+        held = heldIn statuses
         sending = filter (not . held) transactions
         heldIds = [bundleTxIdentity t | t <- transactions, held t]
         concerned = \case
@@ -452,3 +454,65 @@ the index.
 txInParts :: TxIn -> (ByteString, Word64)
 txInParts (TxIn (TxId h) (TxIx ix)) =
     (hashToBytes (extractHash h), fromIntegral ix)
+
+-- | Whether the chain view gives the transaction an inclusion point.
+heldIn
+    :: Map ByteString InclusionStatus -> BundleTransaction -> Bool
+heldIn statuses transaction =
+    case Map.lookup (bundleTxIdentity transaction) statuses of
+        Just IncludedAt{} -> True
+        _ -> False
+
+{- | The recorded identity of the one transaction of the bundle whose body
+a witness verifies against, or nothing when there is none.
+-}
+witnessTransaction :: Bundle -> DetachedWitness -> Maybe ByteString
+witnessTransaction bundle witness =
+    case matchWitnesses bundle [witness] of
+        Right paired -> case Map.keys paired of
+            [identity] -> Just identity
+            _ -> Nothing
+        Left _ -> Nothing
+
+{- | The key hashes each transaction still to send needs a witness for, by
+identity; a transaction the chain holds has no entry. Nothing when the
+inputs cannot be resolved: the plan refuses them by name, and no key is
+known here.
+-}
+neededKeysToSend
+    :: Bundle
+    -> Map TxIn (TxOut ConwayEra)
+    -> Map ByteString InclusionStatus
+    -> Maybe (Map ByteString (Set ByteString))
+neededKeysToSend bundle resolved statuses =
+    case filter (not . heldIn statuses) (toList (bundleTransactions bundle)) of
+        [] -> Just Map.empty
+        first' : more ->
+            either
+                (const Nothing)
+                Just
+                ( neededKeys
+                    bundle{bundleTransactions = first' :| more}
+                    resolved
+                )
+
+{- | The refusal for two witnesses of one transaction with one key, whatever
+the transaction needs and whether or not the chain holds it. A witness that
+verifies against no transaction is not concerned.
+-}
+duplicateWitness :: Bundle -> [DetachedWitness] -> Maybe SubmitRefusal
+duplicateWitness bundle witnesses =
+    case [ keyHash
+         | ((_, keyHash), count) <- Map.toList copies
+         , count > (1 :: Int)
+         ] of
+        keyHash : _ -> Just (SubmitWitnessUnneededKey keyHash)
+        [] -> Nothing
+  where
+    copies =
+        Map.fromListWith
+            (+)
+            [ ((identity, witnessKeyHash witness), 1)
+            | witness <- witnesses
+            , Just identity <- [witnessTransaction bundle witness]
+            ]

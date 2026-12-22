@@ -5,14 +5,14 @@ Send a signed bundle and print its receipt; running it again sends only the rest
 Options:
   -h, --help                 Show this help text
   FILE                       Path to a bundle JSON file, version 1 or 2
-  --witnesses PATH           A witness file written by sign, or a directory of them (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions) (example: witnesses)
+  --witnesses PATH           A witness file written by sign, or a directory of them, where a file that fits no transaction of the bundle, carries a key none needs, or is for a transaction already on the chain is named on standard error and set aside (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions) (example: witnesses)
   --koios-url URL            Base URL of the Koios API used to read the chain and to submit (example: https://preprod.koios.rest/api/v1)
   --koios-token-file FILE    File holding a Koios bearer token
   --network-time DIR         Directory of pinned network time, for the reads that convert slots and times
   --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
   --receipt FILE             Also write the JSON receipt to FILE, created before anything is sent and not to exist already, and when everything was sent and the copy cannot be completed submit ends with status 26: the whole receipt is still on standard output and standard error names the file (example: receipt.json)
   --json                     Print the JSON receipt, as it is printed when standard output is not a terminal, instead of the summary of the run, one fact per line, that a terminal gets by default
-  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds (default: 600)
+  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood, so run submit on the bundle again (default: 600)
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

@@ -270,10 +270,20 @@ rules, refuses the development passphrase variable on a public network (a valid
 variable is not consulted and not refused), checks that no witness file
 exists yet, shows on standard error what each
 transaction pays, and only then asks for the passphrase and opens the
-vault. The key must be among the bundle's signers. One file per
-transaction is then written exclusively, `<identity hex>.witness`, in
-`--out DIR` or the directory of the bundle, and its path is printed on
-standard output. A refusal leaves no file behind and ends with status 25:
+vault. The key is compared with the bundle's signers right after it is
+opened, before the signer is announced and before anything is signed: a
+key whose hash is not the payment key hash of any address in `signers`
+is refused, naming its address on the bundle's network and its key hash,
+with status 25 and no witness written:
+
+```
+cwt: the signing key addr_test1vz2xxh8kldpmj8pnkw90wx9gm3faq4z69vm4l8gw9593p8gg0unat (key hash 94635cf6fb43b91c33b38af718a8dc53d0545a2b375f9d0e2d0b109d) is not among the bundle's signers; no witness written
+```
+
+The address is the one `cwt address` prints for that key on the same
+network. One file per transaction is then written exclusively,
+`<identity hex>.witness`, in `--out DIR` or the directory of the bundle,
+and its path is printed on standard output. A refusal leaves no file behind and ends with status 25:
 the files this command wrote before a failure are removed again, and only
 those. When one cannot be removed, standard error names each witness file
 left on disk, and the status is still 25. One window is accepted: if another program replaces a

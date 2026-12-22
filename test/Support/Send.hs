@@ -29,6 +29,8 @@ module Support.Send
     , runTree
     , runTreeWith
     , runTreeSeen
+    , runTreeCounting
+    , runTreeWaiting
     , runTreeLimited
     , runTreeTerminal
     , providerArguments
@@ -85,10 +87,15 @@ import Cardano.Wallet.Tools.Ledger.Payment
     , Recipient (..)
     , buildPayment
     )
+import Cardano.Wallet.Tools.Sign (Signer (..))
+import Cardano.Wallet.Tools.Vault.Payload (signerFromKey)
 import Cardano.Wallet.Tools.Wallet
-    ( WalletCommand
+    ( Waiting
+    , WalletCommand
     , defaultWalletMount
     , runWallet
+    , runWalletSigning
+    , runWalletWaiting
     )
 import Codec.Binary.Bech32 qualified as Bech32
 import Control.Monad (unless)
@@ -99,6 +106,7 @@ import Data.ByteString.Base16 qualified as B16
 import Data.ByteString.Char8 qualified as BC
 import Data.ByteString.Lazy qualified as BSL
 import Data.ByteString.Short qualified as SBS
+import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Lens.Micro ((^.))
@@ -254,6 +262,52 @@ runTreeWith world environment args =
                 ("the tree does not read " <> unwords args <> ": " <> show refusal)
             error "unreachable"
         Right command -> runCommand world command
+
+{- | The same, with the signer of the command counting the signatures it is
+asked for: what the run left, and how many.
+-}
+runTreeCounting :: World -> [String] -> IO (Result, Int)
+runTreeCounting world args =
+    parseWalletWith [] args >>= \case
+        Left refusal -> do
+            expectationFailure
+                ("the tree does not read " <> unwords args <> ": " <> show refusal)
+            error "unreachable"
+        Right command -> do
+            signatures <- newIORef (0 :: Int)
+            let counting key =
+                    Signer $ \body ->
+                        modifyIORef' signatures (+ 1)
+                            >> signTxBody (signerFromKey key) body
+            result <-
+                capture
+                    ( runWalletSigning
+                        counting
+                        defaultWalletMount
+                        (fakeBackend (worldFake world))
+                        command
+                    )
+            (,) result <$> readIORef signatures
+
+{- | The same, the wait for the sent transaction taking its clock and its
+sleep from the record given: a spec hands it a clock it moves itself.
+-}
+runTreeWaiting :: Waiting -> World -> [String] -> IO Result
+runTreeWaiting waiting world args =
+    parseWalletWith [] args >>= \case
+        Left refusal -> do
+            expectationFailure
+                ("the tree does not read " <> unwords args <> ": " <> show refusal)
+            error "unreachable"
+        Right command ->
+            capture
+                ( runWalletWaiting
+                    waiting
+                    signerFromKey
+                    defaultWalletMount
+                    (fakeBackend (worldFake world))
+                    command
+                )
 
 runCommand :: World -> WalletCommand -> IO Result
 runCommand world command =

@@ -333,14 +333,14 @@ Send a signed bundle and print its receipt; running it again sends only the rest
 Options:
   -h, --help                 Show this help text
   FILE                       Path to a bundle JSON file, version 1 or 2
-  --witnesses PATH           A witness file written by sign, or a directory of them (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions) (example: witnesses)
+  --witnesses PATH           A witness file written by sign, or a directory of them, where a file that fits no transaction of the bundle, carries a key none needs, or is for a transaction already on the chain is named on standard error and set aside (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions) (example: witnesses)
   --koios-url URL            Base URL of the Koios API used to read the chain and to submit (example: https://preprod.koios.rest/api/v1)
   --koios-token-file FILE    File holding a Koios bearer token
   --network-time DIR         Directory of pinned network time, for the reads that convert slots and times
   --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
   --receipt FILE             Also write the JSON receipt to FILE, created before anything is sent and not to exist already, and when everything was sent and the copy cannot be completed submit ends with status 26: the whole receipt is still on standard output and standard error names the file (example: receipt.json)
   --json                     Print the JSON receipt, as it is printed when standard output is not a terminal, instead of the summary of the run, one fact per line, that a terminal gets by default
-  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds (default: 600)
+  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood, so run submit on the bundle again (default: 600)
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
@@ -349,14 +349,14 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 | option | environment variable | configuration key | description |
 |---|---|---|---|
 | `FILE` | `CWT_BUNDLE` | `bundle` | Path to a bundle JSON file, version 1 or 2 |
-| `--witnesses PATH` | - | - | A witness file written by sign, or a directory of them (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions); give it once for each. Example: witnesses. |
+| `--witnesses PATH` | - | - | A witness file written by sign, or a directory of them, where a file that fits no transaction of the bundle, carries a key none needs, or is for a transaction already on the chain is named on standard error and set aside (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions); a file given by name must fit; give it once for each. Example: witnesses. |
 | `--koios-url URL` | `CWT_KOIOS_URL` | `koios-url` | Base URL of the Koios API used to read the chain and to submit. Example: https://preprod.koios.rest/api/v1. |
 | `--koios-token-file FILE` | `CWT_KOIOS_TOKEN_FILE` | `koios-token-file` | File holding a Koios bearer token; its contents are never printed |
 | `--network-time DIR` | `CWT_NETWORK_TIME` | `network-time` | Directory of pinned network time, for the reads that convert slots and times; submit does not read it |
 | `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
 | `--receipt FILE` | - | - | Also write the JSON receipt to FILE, created before anything is sent and not to exist already, and when everything was sent and the copy cannot be completed submit ends with status 26: the whole receipt is still on standard output and standard error names the file. Example: receipt.json. |
 | `--json` | - | - | Print the JSON receipt, as it is printed when standard output is not a terminal, instead of the summary of the run, one fact per line, that a terminal gets by default |
-| `--confirm-timeout SECONDS` | `CWT_CONFIRM_TIMEOUT` | `confirm-timeout` | How long an accepted transaction may wait to be seen on the chain, in seconds. Default: 600. |
+| `--confirm-timeout SECONDS` | `CWT_CONFIRM_TIMEOUT` | `confirm-timeout` | How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood, so run submit on the bundle again. Default: 600. |
 | `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
 
 Example:
@@ -391,7 +391,7 @@ Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
 
 Options:
   -h, --help                 Show this help text
-  --to RECIPIENT             Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written (example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX')
+  --to RECIPIENT             Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written, and it pays from plain outputs and outputs holding tokens, leaving alone every output that carries a reference script or a datum (example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX')
   --yes                      Go on without asking on the terminal (default: False)
   --bundle FILE              Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read
   --from ADDRESS             The address of the wallet that pays, whose key hash is the signer of the bundle
@@ -403,7 +403,7 @@ Options:
   --koios-token-file FILE    File holding a Koios bearer token
   --network-time DIR         Directory of pinned network time, for the reads that convert slots and times
   --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds (default: 600)
+  --confirm-timeout SECONDS  How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood, so check the transaction named in the receipt on the chain before sending the payment again (default: 600)
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
@@ -411,7 +411,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 
 | option | environment variable | configuration key | description |
 |---|---|---|---|
-| `--to RECIPIENT` | - | - | Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written. Example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'. |
+| `--to RECIPIENT` | - | - | Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written, and it pays from plain outputs and outputs holding tokens, leaving alone every output that carries a reference script or a datum. Example: 'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'. |
 | `--yes` | - | - | Go on without asking on the terminal; without it and with no terminal send refuses. Default: False. |
 | `--bundle FILE` | - | - | Write a bundle for sign and submit to FILE, which must not exist, and open no vault: version 2 carrying the transactions that produced the inputs, or version 1 when they cannot be read; it needs --from |
 | `--from ADDRESS` | - | - | The address of the wallet that pays, whose key hash is the signer of the bundle |
@@ -424,7 +424,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 | `--koios-token-file FILE` | `CWT_KOIOS_TOKEN_FILE` | `koios-token-file` | File holding a Koios bearer token; its contents are never printed |
 | `--network-time DIR` | `CWT_NETWORK_TIME` | `network-time` | Directory of pinned network time, for the reads that convert slots and times; submit does not read it |
 | `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
-| `--confirm-timeout SECONDS` | `CWT_CONFIRM_TIMEOUT` | `confirm-timeout` | How long an accepted transaction may wait to be seen on the chain, in seconds. Default: 600. |
+| `--confirm-timeout SECONDS` | `CWT_CONFIRM_TIMEOUT` | `confirm-timeout` | How long an accepted transaction may wait to be seen on the chain, in seconds, and the run ends with status 13: the transaction was accepted and not seen on the chain in time, and a failed read of the chain is tried again until --confirm-timeout runs out, and with status 15: the answer to the submission itself failed or was not understood, so check the transaction named in the receipt on the chain before sending the payment again. Default: 600. |
 | `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
 
 Example:
@@ -432,6 +432,20 @@ Example:
 ```sh
 cwt send --to 'addr_test1... 5 ada' --signing-key-vault payment.age --koios-url https://preprod.koios.rest/api/v1 --network-magic 1
 ```
+
+A payment the wallet cannot cover is refused with status 27, and standard error says where the wallet's ada is: the ada and the number of outputs in each group, one line for each group that has an output, then what `send` can spend. `send` spends plain outputs and outputs holding tokens, and leaves alone every output that carries a reference script or a datum, at any amount. For an address that holds 527.9 ada, of which 61.4 ada is in outputs `send` can spend:
+
+```
+cwt: the wallet cannot cover the payment: short by 999939.952119 ada (1.352119 ada of it is the minimum ada of the outputs and the fee)
+cwt: the wallet holds 527.900000 ada in 12 outputs:
+cwt:   plain outputs: 59.100000 ada in 3 outputs
+cwt:   outputs holding tokens: 2.300000 ada in 2 outputs
+cwt:   outputs carrying a reference script: 460.800000 ada in 4 outputs
+cwt:   outputs carrying a datum and no reference script: 5.700000 ada in 3 outputs
+cwt: send can spend 61.400000 ada, in the plain outputs and the outputs holding tokens; it leaves alone the outputs carrying a reference script or a datum
+```
+
+The balance a provider shows for the address includes the outputs `send` leaves alone, so it is more than `send` can spend.
 
 ## Exit statuses
 
@@ -450,7 +464,7 @@ cwt send --to 'addr_test1... 5 ada' --signing-key-vault payment.age --koios-url 
 | 10 | submit refused before anything was sent: the bundle, a witness, the network or the plan is at fault |
 | 11 | submit stopped: the ledger refused a transaction, which the receipt names |
 | 12 | submit could not read the provider, or its network is not known: nothing was sent after the failure |
-| 13 | submit stopped: a transaction was accepted and not seen on the chain in time; it is not sent again in the run |
-| 15 | submit stopped partway: the outcome of a transaction is not known; run it again to resume |
+| 13 | send or submit stopped: a transaction was accepted and not seen on the chain in time; a failed read of the chain is tried again until --confirm-timeout runs out; it is not sent again in the run |
+| 15 | send or submit stopped partway: the answer to the submission itself failed or was not understood, so the outcome of the transaction is not known; for submit, run it on the bundle again; for send to the chain, check the transaction named in the receipt on the chain before sending the payment again |
 | 26 | submit sent everything and the copy of the receipt in the file of --receipt was not completed: standard output holds the whole receipt |
 

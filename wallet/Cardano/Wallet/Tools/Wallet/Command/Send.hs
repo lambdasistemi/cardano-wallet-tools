@@ -28,6 +28,8 @@ module Cardano.Wallet.Tools.Wallet.Command.Send
     , SendTarget (..)
     , sendParser
     , runSend
+    , runSendWith
+    , runSendWaiting
     , sendRefused
     ) where
 
@@ -35,7 +37,9 @@ import Cardano.Crypto.Hash (hashToBytes)
 import Cardano.Ledger.Address (Addr (..))
 import Cardano.Ledger.Api.Tx (mkBasicTx)
 import Cardano.Ledger.Api.Tx.Body (inputsTxBodyL)
+import Cardano.Ledger.Api.Tx.Out (TxOut)
 import Cardano.Ledger.BaseTypes (Network (..))
+import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Hashes (extractHash)
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Cardano.Wallet.Tools.Ledger.Address
@@ -62,9 +66,11 @@ import Cardano.Wallet.Tools.Ledger.Payment
     , PaymentRefusal (..)
     , Recipient (..)
     , buildPayment
+    , holdings
     , paymentSummary
     , renderAda
     , renderAsset
+    , renderHoldings
     )
 import Cardano.Wallet.Tools.Ledger.Recipient
     ( parseAddress
@@ -75,8 +81,10 @@ import Cardano.Wallet.Tools.Ledger.SignBundle
     , renderSignRefusal
     )
 import Cardano.Wallet.Tools.Selection.Strategy (Shortfall (..))
+import Cardano.Wallet.Tools.Sign (Signer)
 import Cardano.Wallet.Tools.Vault.Payload
-    ( signerFromKey
+    ( OpenedKey
+    , signerFromKey
     , verificationKey
     )
 import Cardano.Wallet.Tools.Wallet.Backend
@@ -90,8 +98,11 @@ import Cardano.Wallet.Tools.Wallet.Chain
     , walletOutputs
     )
 import Cardano.Wallet.Tools.Wallet.Command.Submit
-    ( SubmitTerms (..)
-    , submitBundle
+    ( HowToCheck (..)
+    , SubmitTerms (..)
+    , Waiting
+    , realWaiting
+    , submitBundleWaiting
     )
 import Cardano.Wallet.Tools.Wallet.Passphrase (variableRefusal)
 import Cardano.Wallet.Tools.Wallet.Receipt
@@ -209,7 +220,7 @@ sendParser =
                     , reader str
                     , metavar "RECIPIENT"
                     , help
-                        "Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written"
+                        "Who is paid, at least one, once for each: ADDRESS AMOUNT ada (up to six decimals) or lovelace, then any tokens as + QUANTITY POLICY.NAME in hex, and anything send itself refuses ends with status 27: nothing was signed, sent or written, and it pays from plain outputs and outputs holding tokens, leaving alone every output that carries a reference script or a datum"
                     , example "'addr_test1... 5 ada + 3 POLICYHEX.NAMEHEX'"
                     ]
                 )
@@ -224,6 +235,7 @@ sendParser =
         <*> target
         <*> providerSettingsParser
         <*> confirmTimeoutSetting
+            "check the transaction named in the receipt on the chain before sending the payment again"
   where
     target =
         checkMapEither chosen $
@@ -266,6 +278,9 @@ sendParser =
 data End
     = -- | the command's own refusal, with its words
       Refused String
+    | -- | a payment the wallet cannot cover: the refusal, and the lines that
+      -- say where the wallet's ada is
+      RefusedShort String [String]
     | -- | submit's outcome, already told
       Ended ExitCode
 
@@ -275,10 +290,37 @@ variable the program reads.
 -}
 runSend
     :: String -> [String] -> ChainBackend -> SendOptions -> IO ExitCode
-runSend label variables backend options =
+runSend = runSendWith signerFromKey
+
+{- | The same, with the signer made of the opened key by the function given:
+a test hands it one that counts the signatures it is asked for.
+-}
+runSendWith
+    :: (OpenedKey -> Signer IO)
+    -> String
+    -> [String]
+    -> ChainBackend
+    -> SendOptions
+    -> IO ExitCode
+runSendWith = runSendWaiting realWaiting
+
+{- | The same, the wait for the sent transaction taking its clock and its
+sleep from the record given: a test hands it a clock it moves itself.
+-}
+runSendWaiting
+    :: Waiting
+    -> (OpenedKey -> Signer IO)
+    -> String
+    -> [String]
+    -> ChainBackend
+    -> SendOptions
+    -> IO ExitCode
+runSendWaiting waiting signerOf label variables backend options =
     runExceptT run >>= \case
         Right () -> pure ExitSuccess
         Left (Refused why) -> say why >> pure (ExitFailure sendRefused)
+        Left (RefusedShort why held) ->
+            mapM_ say (why : held) >> pure (ExitFailure sendRefused)
         Left (Ended code) -> pure code
   where
     say message = hPutStrLn stderr (label <> ": " <> message)
@@ -333,7 +375,7 @@ runSend label variables backend options =
             ExceptT . fmap (first (readFailed "the protocol parameters")) $
                 protocolParameters provider magic
         payment <-
-            either (refuse . renderRefusal) pure $
+            either (throwE . refusedPayment outputs) pure $
                 buildPayment parameters wallet outputs recipients
         liftIO $
             mapM_
@@ -402,10 +444,11 @@ runSend label variables backend options =
             (ToChain _, Just opened) -> do
                 witnesses <-
                     ExceptT . fmap (first (Refused . renderSignRefusal)) $
-                        bundleWitnesses (signerFromKey opened) bundle
+                        bundleWitnesses (signerOf opened) bundle
                 outcome <-
-                    liftIO . submitBundle backend terms bytes $
-                        map snd witnesses
+                    liftIO
+                        . submitBundleWaiting waiting CheckOnTheChain backend terms bytes
+                        $ map snd witnesses
                 case outcome of
                     Left why -> refuse why
                     Right (_, ExitSuccess) -> liftIO (putStrLn (hexText identity))
@@ -513,7 +556,9 @@ renderRefusal = \case
                 <> T.unpack (renderAsset policy name)
                | ((policy, name), quantity) <- Map.toList (shortfallTokens s)
                ]
-            <> [ "the wallet holds none of " <> T.unpack (renderAsset policy name)
+            <> [ "the wallet holds none of "
+                <> T.unpack (renderAsset policy name)
+                <> " in outputs it can spend"
                | (policy, name) <- Set.toList (shortfallUnknown s)
                ]
 
@@ -596,3 +641,16 @@ oneLine =
         . T.unwords
         . T.words
         . T.map (\c -> if isControl c then ' ' else c)
+
+{- | A payment that was not built: the refusal in words, and for a shortfall
+the lines that say where the wallet's ada is, grouped as the selection sees
+the outputs.
+-}
+refusedPayment
+    :: Map.Map TxIn (TxOut ConwayEra) -> PaymentRefusal -> End
+refusedPayment outputs refusal = case refusal of
+    Insufficient _ ->
+        RefusedShort
+            (renderRefusal refusal)
+            (map T.unpack (renderHoldings (holdings outputs)))
+    _ -> Refused (renderRefusal refusal)

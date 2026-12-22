@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.13.1](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.13.0...v0.13.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **send:** a read that fails after the provider accepted is tried again ([978dc34](https://github.com/lambdasistemi/cardano-wallet-tools/commit/978dc34bcf4bcc4d0847674382d8e4e9b52f0a10))
+* **submit:** a read that fails after the provider accepted is tried again ([16f9c77](https://github.com/lambdasistemi/cardano-wallet-tools/commit/16f9c7708a894e7b8162a28e5ff1a18a28c648ab)), closes [#111](https://github.com/lambdasistemi/cardano-wallet-tools/issues/111)
+* **submit:** the stop for an accepted transaction says what is true ([8702083](https://github.com/lambdasistemi/cardano-wallet-tools/commit/870208324a985f2d0905970d84504278e8418a37)), closes [#111](https://github.com/lambdasistemi/cardano-wallet-tools/issues/111)
+* **submit:** the wait for a sent transaction keeps one deadline ([14b9459](https://github.com/lambdasistemi/cardano-wallet-tools/commit/14b94596dd3a5fabf6cf9e20aea3482c172d4a54))
+
+## [0.13.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.12.1...v0.13.0) (2026-12-22)
+
+
+### Features
+
+* **send:** the shortfall says how much sits in outputs send does not spend ([a9a6152](https://github.com/lambdasistemi/cardano-wallet-tools/commit/a9a61523d5e081b29402b4f2aa5a1242522ef972))
+* **send:** the shortfall says how much sits in outputs send does not spend ([3c55f00](https://github.com/lambdasistemi/cardano-wallet-tools/commit/3c55f00aa57c0e1df954134418b322b1e4ca2640))
+* **submit:** set aside the witness files of a directory that do not fit the bundle ([3e85862](https://github.com/lambdasistemi/cardano-wallet-tools/commit/3e858628602d86bca87c678cbe72b00182764b1f))
+* **submit:** set aside the witness files of a directory that do not fit the bundle ([08a8f9b](https://github.com/lambdasistemi/cardano-wallet-tools/commit/08a8f9bfcaba5fe3e4d00304392c91c8254560c2)), closes [#110](https://github.com/lambdasistemi/cardano-wallet-tools/issues/110)
+
+
+### Bug Fixes
+
+* **submit:** keep duplicate witnesses, set aside those of held transactions, name early ([332bf92](https://github.com/lambdasistemi/cardano-wallet-tools/commit/332bf92517d1ff407271ad416c586e052198a062))
+* **submit:** refuse duplicate witnesses first, and set aside those of held transactions ([e938dc8](https://github.com/lambdasistemi/cardano-wallet-tools/commit/e938dc8869227db67180a9d9c5022e7491d40f30))
+
+## [0.12.1](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.12.0...v0.12.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* check and sign say which rules were applied ([030c964](https://github.com/lambdasistemi/cardano-wallet-tools/commit/030c964e8bc30673ec2147979643235cd3f31fc9))
+* **send:** keep the signature of runSend and name the outputs a token is missing from ([f09aa42](https://github.com/lambdasistemi/cardano-wallet-tools/commit/f09aa42313f9711bc64728cffe3dc4d8b758d565))
+* **send:** send never spends an output carrying a reference script or a datum ([da3e203](https://github.com/lambdasistemi/cardano-wallet-tools/commit/da3e20395e4b82887a3a145adbe476510d52d875))
+* **send:** send never spends an output carrying a reference script or a datum ([4710281](https://github.com/lambdasistemi/cardano-wallet-tools/commit/4710281a125b9cfab7a8e175c5aaf11a7ec90dc0))
+
 ## [0.12.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.11.0...v0.12.0) (2026-12-21)
 
 
