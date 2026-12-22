@@ -14,7 +14,7 @@ module Cardano.Wallet.Tools.Cli.Vault
       SigningKeySource (..)
     , SignerUsed (..)
     , loadSignerFromSource
-    , loadSignerUsed
+    , loadKeyUsed
 
       -- * Sealing
     , VaultSealOptions (..)
@@ -108,21 +108,22 @@ data SignerUsed
 -- | The signer for the source; the refusal, rendered, on failure.
 loadSignerFromSource
     :: SigningKeySource -> IO (Either Text (Signer IO))
-loadSignerFromSource = fmap (fmap fst) . loadSignerUsed
+loadSignerFromSource =
+    fmap (fmap (signerFromKey . fst)) . loadKeyUsed
 
-{- | The signer for the source, and what it was made from. A vault that
+{- | The key for the source, and what it was made from. A vault that
 holds one key refuses an identity that is chosen in it: an option that
 would change nothing is not taken as given.
 -}
-loadSignerUsed
-    :: SigningKeySource -> IO (Either Text (Signer IO, SignerUsed))
-loadSignerUsed = \case
+loadKeyUsed
+    :: SigningKeySource -> IO (Either Text (OpenedKey, SignerUsed))
+loadKeyUsed = \case
     PlaintextKey path -> runExceptT $ do
         keyFile <- readBytes "signing key file" path
         key <-
             except . first (const (notAKey path)) $
                 parseSigningKeyEnvelope keyFile
-        pure (signerFromKey (OpenedPlain key), KeyFileUsed path)
+        pure (OpenedPlain key, KeyFileUsed path)
     VaultKey path source selector -> runExceptT $ do
         vault <- readBytes "vault file" path
         passphrase <-
@@ -131,7 +132,7 @@ loadSignerUsed = \case
         (key, identity) <-
             except . first renderVaultRefusal $
                 openVaultIdentity selector passphrase vault
-        pure (signerFromKey key, VaultUsed path identity)
+        pure (key, VaultUsed path identity)
   where
     notAKey path = "not a payment signing key: " <> T.pack path
 

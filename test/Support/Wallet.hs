@@ -53,6 +53,7 @@ import Cardano.Wallet.Tools.Wallet
     , defaultWalletMount
     , walletParser
     )
+import Cardano.Wallet.Tools.Wallet.Command.SignTx (SignTxOptions (..))
 import Data.Bits ((.&.))
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
@@ -244,6 +245,13 @@ corpusOn unsignedHex =
     , line ["seal"]
     , line ["seal", "--bogus"]
     , line ["sign-tx"]
+    , line
+        [ "sign-tx"
+        , "--signing-key"
+        , golden "payment.skey"
+        , "--expected-key-hash"
+        , "not-a-hash"
+        ]
     , line ["bundle", "check"]
     , line ["create"]
     , line ["address"]
@@ -279,6 +287,12 @@ corpusOn unsignedHex =
     , line ["sign-tx", "--signing-key", "no-such-key.skey"]
     , (line ["sign-tx", "--signing-key", golden "payment.skey"])
         { lineStdin = "not hex\n"
+        }
+    , (line (signTxOn ["--expected-key-hash", wrongHash]))
+        { lineStdin = unsignedHex
+        }
+    , (line ["sign-tx", "--signing-key", golden "wrong-payment.skey"])
+        { lineStdin = unsignedHex
         }
     , passphrase
         [ "seal"
@@ -370,6 +384,18 @@ corpusOn unsignedHex =
     , (line ["sign-tx", "--signing-key", golden "payment.skey"])
         { lineStdin = unsignedHex
         }
+    , (line (signTxOn ["--expected-key-hash", paymentHash]))
+        { lineStdin = unsignedHex
+        }
+    , ( line
+            [ "sign-tx"
+            , "--signing-key"
+            , golden "wrong-payment.skey"
+            , "--allow-unlisted-key"
+            ]
+      )
+        { lineStdin = unsignedHex
+        }
     , ( passphrase
             [ "sign-tx"
             , "--signing-key-vault"
@@ -396,6 +422,11 @@ corpusOn unsignedHex =
         }
     ]
   where
+    signTxOn more = ["sign-tx", "--signing-key", golden "payment.skey"] <> more
+    -- the key hash of golden/payment.skey, as test/fixtures/vault/PROVENANCE.md
+    -- records it from cardano-cli, and a hash that is not any golden key's
+    paymentHash = "f3af2802b3df828e7b2f2c60d6d63cd0d0697dee1d551c6a7087a826"
+    wrongHash = replicate 56 'f'
     sendOn recipient =
         [ "send"
         , "--to"
@@ -514,7 +545,7 @@ settingsOfPath path parser = go path (parserDocs parser)
 sourceOf :: [String] -> IO (Either String SigningKeySource)
 sourceOf args =
     parseWallet ("sign-tx" : args) >>= \case
-        Right (SignTx source) -> pure (Right source)
+        Right (SignTx options) -> pure (Right (signTxKey options))
         Right other -> pure (Left ("another command: " <> show other))
         Left refusal -> pure (Left (show refusal))
 

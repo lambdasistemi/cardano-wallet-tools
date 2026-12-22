@@ -17,6 +17,7 @@ import Cardano.Wallet.Tools.Wallet
     ( WalletCommand (..)
     , defaultWalletMount
     )
+import Cardano.Wallet.Tools.Wallet.Command.SignTx (SignTxOptions (..))
 import Control.Monad (forM, forM_)
 import Data.ByteString qualified as BS
 import Data.List (isInfixOf, nub)
@@ -204,7 +205,7 @@ spec =
     signer environment beforeCommand afterCommand =
         either
             (const Nothing)
-            (\case SignTx s -> Just s; _ -> Nothing)
+            (\case SignTx s -> Just (signTxKey s); _ -> Nothing)
             <$> parseWalletOn
                 defaultWalletMount
                 environment

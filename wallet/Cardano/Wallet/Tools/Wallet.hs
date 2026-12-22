@@ -71,7 +71,6 @@ module Cardano.Wallet.Tools.Wallet
 import Cardano.Wallet.Tools.Cli.Vault
     ( SigningKeySource (..)
     , VaultSealOptions
-    , loadSignerUsed
     , runVaultSeal
     )
 import Cardano.Wallet.Tools.Ledger.Cli.Bundle
@@ -79,9 +78,6 @@ import Cardano.Wallet.Tools.Ledger.Cli.Bundle
     )
 import Cardano.Wallet.Tools.Sign
     ( Signer
-    , attachWitnesses
-    , signTxBody
-    , transactionBodyBytes
     )
 import Cardano.Wallet.Tools.Vault.Payload
     ( OpenedKey
@@ -124,6 +120,11 @@ import Cardano.Wallet.Tools.Wallet.Command.Sign
     , runSign
     , signParser
     )
+import Cardano.Wallet.Tools.Wallet.Command.SignTx
+    ( SignTxOptions
+    , runSignTx
+    , signTxParser
+    )
 import Cardano.Wallet.Tools.Wallet.Command.Submit
     ( SubmitOptions (..)
     , SubmitTerms (..)
@@ -149,12 +150,7 @@ import Cardano.Wallet.Tools.Wallet.Settings
     ( networkMagicSetting
     , signingKeySourceParser
     )
-import Cardano.Wallet.Tools.Wallet.Signer (describeSigner)
-import Control.Monad.IO.Class (liftIO)
-import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT)
-import Data.Bifunctor (first)
-import Data.ByteString qualified as BS
-import Data.ByteString.Base16 qualified as B16
+import Control.Monad.Trans.Except (runExceptT)
 import Data.List (intercalate)
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
@@ -206,7 +202,7 @@ walletSummary =
 -- | One constructor per command; only 'walletParser' builds one.
 data WalletCommand
     = Seal VaultSealOptions
-    | SignTx SigningKeySource
+    | SignTx SignTxOptions
     | BundleCheck BundleCheckCommand
     | Create CreateOptions
     | Address AddressOptions
@@ -228,7 +224,7 @@ walletParser mount =
             , command
                 "sign-tx"
                 "Attach a vkey witness to a transaction: CBOR hex on stdin, signed hex on stdout"
-                (SignTx <$> signingKeySourceParser)
+                (SignTx <$> signTxParser)
             , command
                 "bundle"
                 "Inspect bundles of unsigned transactions"
@@ -346,8 +342,8 @@ runWalletWaiting waiting signerOf mount backend = \case
         runVaultSeal options >>= \case
             Right () -> pure ExitSuccess
             Left refusal -> refuse sealRefused (T.unpack refusal)
-    SignTx source ->
-        runExceptT (signTransaction (mountInvocation mount) source) >>= \case
+    SignTx options ->
+        runExceptT (runSignTx (mountInvocation mount) options) >>= \case
             Right () -> pure ExitSuccess
             Left refusal -> refuse signTxRefused refusal
     BundleCheck options ->
@@ -389,29 +385,6 @@ runWalletWaiting waiting signerOf mount backend = \case
     refuse status message =
         hPutStrLn stderr (mountInvocation mount <> ": " <> message)
             >> pure (ExitFailure status)
-
--- | The transaction on stdin, signed, on stdout; or what refused it.
-signTransaction :: String -> SigningKeySource -> ExceptT String IO ()
-signTransaction label source = do
-    (signer, used) <-
-        ExceptT (first T.unpack <$> loadSignerUsed source)
-    liftIO
-        ( hPutStrLn stderr (label <> ": signing with " <> describeSigner used)
-        )
-    hex <- liftIO BS.getContents
-    txBytes <-
-        except . first ("invalid CBOR hex: " <>) $
-            B16.decode (BS.dropWhileEnd blank hex)
-    body <-
-        except . first (("cannot extract tx body: " <>) . show) $
-            transactionBodyBytes txBytes
-    witness <- liftIO (signTxBody signer body)
-    signed <-
-        except . first (("cannot attach witness: " <>) . show) $
-            attachWitnesses [witness] txBytes
-    liftIO (BS.putStr (B16.encode signed))
-  where
-    blank c = c == 10 || c == 13 || c == 32
 
 -- | The variables of the canonical prefix.
 canonicalPrefix :: String
@@ -480,7 +453,9 @@ walletExamples invocation =
         ( ["sign-tx"]
         ,
             [ invocation
-                <> " sign-tx --signing-key-vault payment.age < tx.hex > signed.hex"
+                <> " sign-tx --signing-key-vault payment.age --expected-key-hash f3af2802b3df828e7b2f2c60d6d63cd0d0697dee1d551c6a7087a826 < tx.hex > signed.hex"
+            , invocation
+                <> " sign-tx --signing-key-vault payment.age --allow-unlisted-key < tx.hex > signed.hex"
             ]
         )
     ,
@@ -576,6 +551,10 @@ cleanup.
 walletNotes :: [([String], String)]
 walletNotes =
     [
+        ( ["sign-tx"]
+        , "`sign-tx` reads only the transaction on standard input, so the one role it can prove for the key is that the key hash is among the body's required signers. A key that is not one is refused with status 21, and nothing is written, unless `--allow-unlisted-key` is given: then it signs and standard error says so. This changes the default: `sign-tx` used to sign any transaction with any key, so a caller that signs a transaction with no required signers adds `--allow-unlisted-key` or lists the key as a required signer. `--expected-key-hash` refuses a key whose hash is another, with or without the flag, and takes 56 hexadecimal characters. Neither flag has a variable or a configuration key."
+        )
+    ,
         ( ["bundle", "check"]
         , "The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error says which rules were applied: for the package that was read, one line that ends its identity part with whether the identity was pinned, and the vocabulary after it, or, with no rule set package, one line that says so. `cwt` does not run the examples of a package.\n\n```\nrule set: <name> <version> <identity>, identity matched, vocabulary <iri> <vocabulary version>\nrule set: <name> <version> <identity>, identity not pinned, vocabulary <iri> <vocabulary version>\nno rules applied\n```"
         )
