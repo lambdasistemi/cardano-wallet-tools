@@ -28,7 +28,7 @@ module Cardano.Wallet.Tools.Wallet.ReadBackSpec (spec) where
 
 import Cardano.Wallet.Tools.Wallet (exitStatuses)
 import Control.Monad (forM_, when)
-import Data.List (isInfixOf, isPrefixOf, tails)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf, tails)
 import Data.Text qualified as T
 import Support.Chain
 import Support.Ledger (hexOf)
@@ -253,21 +253,15 @@ messageNamesWhatWasAccepted advice identity err failed = do
     -- it is the last failed read, and is said to be nothing more
     told `shouldSatisfy` namesLastFailedRead failed
     told `shouldNotSatisfy` isInfixOf "the last read of the chain failed"
+    -- the advice is the whole sentence the command prints, at the end of the
+    -- message: a prefix such as "do not", or any other wording, is not it
+    told
+        `shouldSatisfy` isSuffixOf
+            ("; it is not sent again in this run; " <> adviceSentence advice)
     case advice of
-        RunSubmit -> do
-            told `shouldSatisfy` isInfixOf "run submit on the bundle again"
-            told
-                `shouldSatisfy` isInfixOf "finds the transaction if it has landed"
-            told `shouldSatisfy` isInfixOf "submits the same transaction again"
-            told `shouldSatisfy` isInfixOf "cannot pay twice"
-            told `shouldNotSatisfy` isInfixOf "does not send it twice"
-            told `shouldNotSatisfy` isInfixOf "not run submit"
+        RunSubmit -> pure ()
+        -- send writes no bundle and has no command to run on one
         CheckOnTheChain -> do
-            told
-                `shouldSatisfy` isInfixOf
-                    "check it on the chain before sending the payment again"
-            told `shouldSatisfy` isInfixOf "sending it again may pay twice"
-            -- send writes no bundle and has no command to run on one
             told `shouldNotSatisfy` isInfixOf "submit"
             told `shouldNotSatisfy` isInfixOf "bundle"
 
@@ -296,6 +290,14 @@ messageOf err =
 
 -- | What a message of status 13 tells its reader to do.
 data Advice = RunSubmit | CheckOnTheChain
+
+-- | The sentence each command ends the message of status 13 with.
+adviceSentence :: Advice -> String
+adviceSentence = \case
+    RunSubmit ->
+        "to check it, run submit on the bundle again: it finds the transaction if it has landed, and otherwise submits the same transaction again, which cannot pay twice"
+    CheckOnTheChain ->
+        "check it on the chain before sending the payment again: sending it again may pay twice"
 
 submitReportsWhatWasAccepted :: Spec
 submitReportsWhatWasAccepted =
