@@ -225,11 +225,11 @@ submitStatuses =
         )
     ,
         ( 13
-        , "submit stopped: a transaction was accepted and not seen on the chain in time; it is not sent again in the run"
+        , "send or submit stopped: a transaction was accepted and not seen on the chain in time; a failed read of the chain is tried again until --confirm-timeout runs out; it is not sent again in the run"
         )
     ,
         ( 15
-        , "submit stopped partway: the outcome of a transaction is not known; run it again to resume"
+        , "send or submit stopped partway: the answer to the submission itself failed or was not understood, so the outcome of the transaction is not known; run submit again to resume"
         )
     ,
         ( 26
