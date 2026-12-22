@@ -42,6 +42,7 @@ import Cardano.Wallet.Tools.Ledger.Envelope
 import Cardano.Wallet.Tools.Ledger.Submit
     ( InclusionStatus
     , SubmitRefusal (..)
+    , heldIn
     , matchWitnesses
     , neededKeysToSend
     , renderSubmitRefusal
@@ -173,11 +174,13 @@ setAsideOffline bundle = foldr sorted ([], [])
             (kept, (foundFile found, VerifiesAgainstNone) : aside)
         | otherwise = (found : kept, aside)
 
-{- | Of the files that remain, those of a directory whose key the
-transaction their witness verifies against does not need, set aside; and
-the files that remain. A transaction the chain holds needs no key and
-sets nothing aside. When the inputs cannot be resolved nothing is set
-aside here: the plan refuses them by name.
+{- | Of the files that remain, those of a directory whose witness will not
+be attached, set aside; and the files that remain. A witness is not
+attached when its transaction is already on the chain, or when its key is
+not one that transaction needs. Two files that witness one transaction
+with one key stay, whoever needs the key: the plan refuses them. When the
+inputs cannot be resolved nothing is set aside here: the plan refuses
+them by name.
 -}
 setAsideByNeed
     :: Bundle
@@ -190,11 +193,31 @@ setAsideByNeed bundle resolved statuses found =
         Nothing -> (found, [])
         Just needed -> foldr (sorted needed) ([], []) found
   where
+    held identity =
+        or
+            [ bundleTxIdentity transaction == identity
+                && heldIn statuses transaction
+            | transaction <- toList (bundleTransactions bundle)
+            ]
+    -- how many files witness one transaction with one key
+    copies =
+        Map.fromListWith
+            (+)
+            [ ((identity, witnessKeyHash (foundWitness one)), 1 :: Int)
+            | one <- found
+            , Just identity <- [witnessTransaction bundle (foundWitness one)]
+            ]
     sorted needed one (kept, aside)
         | foundOrigin one == Listed
         , Just identity <- witnessTransaction bundle (foundWitness one)
-        , Just keys <- Map.lookup identity needed
-        , not (witnessKeyHash (foundWitness one) `Set.member` keys) =
+        , let keyHash = witnessKeyHash (foundWitness one)
+        , held identity
+            || ( not
+                    ( keyHash
+                        `Set.member` Map.findWithDefault Set.empty identity needed
+                    )
+                    && Map.lookup (identity, keyHash) copies == Just 1
+               ) =
             (kept, (foundFile one, CarriesUnneededKey) : aside)
         | otherwise = (one : kept, aside)
 

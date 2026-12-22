@@ -30,6 +30,7 @@ module Cardano.Wallet.Tools.Ledger.Submit
     , witnessTransaction
     , witnessKeyHash
     , neededKeysToSend
+    , heldIn
     , planSubmission
 
       -- * Reading the chain for a plan

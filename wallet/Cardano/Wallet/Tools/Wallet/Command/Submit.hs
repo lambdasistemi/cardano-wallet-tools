@@ -117,7 +117,7 @@ import Control.Exception
     ( IOException
     , try
     )
-import Control.Monad (forM, when)
+import Control.Monad (forM, unless, when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except
     ( ExceptT (..)
@@ -129,6 +129,7 @@ import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Foldable (toList)
+import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.List (intercalate, sortOn)
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.List.NonEmpty qualified as NE
@@ -481,11 +482,20 @@ submitChecked
     -> [WitnessFile]
     -> IO (Receipt, ExitCode)
 submitChecked explain announce backend terms bundle bytes found = do
-    told <- either id id <$> runExceptT run
+    said <- newIORef False
+    let announceOnce used aside = do
+            already <- readIORef said
+            writeIORef said True
+            unless already (announce used aside)
+    result <- runExceptT (run announceOnce)
+    -- a run that stopped before the chain was read still names what the
+    -- directory set aside, before the refusal is told
+    announceOnce [] asideOffline
+    let told = either id id result
     pure (receiptOf bytes told, exitOf (endStatus (fst told)))
   where
     (fits, asideOffline) = setAsideOffline bundle found
-    run = do
+    run announceOnce = do
         _ <-
             except
                 ( first
@@ -508,7 +518,7 @@ submitChecked explain announce backend terms bundle bytes found = do
         (statuses, tip, resolved) <- chainFacts provider bundle magic bodies
         let (used, asideByNeed) =
                 setAsideByNeed bundle resolved statuses fits
-        liftIO (announce used (asideOffline <> asideByNeed))
+        () <- liftIO (announceOnce used (asideOffline <> asideByNeed))
         plan <-
             except
                 ( first
