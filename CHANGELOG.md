@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.14.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.13.1...v0.14.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sign-tx:** a key that is not among a transaction's required signers is refused unless --allow-unlisted-key is given
+* **sign-tx:** a key that is not among a transaction's required signers is refused unless --allow-unlisted-key is given
+
+### Features
+
+* **sign-tx:** sign only with the key that was meant ([3f22c47](https://github.com/lambdasistemi/cardano-wallet-tools/commit/3f22c475500ab0093d292696fed751faaba827ec))
+* **sign-tx:** sign only with the key that was meant ([e530821](https://github.com/lambdasistemi/cardano-wallet-tools/commit/e5308212748f2aab20571e2ab98e73b06a41c7d1))
+
+
+### Bug Fixes
+
+* sign checks the opened key against the signers before signing ([396e0db](https://github.com/lambdasistemi/cardano-wallet-tools/commit/396e0dba7de3fdd9c2ad5ddc85437d9e99e89572))
+* **sign:** output rows carry the overlay names input rows carry ([4769da7](https://github.com/lambdasistemi/cardano-wallet-tools/commit/4769da7ca44896a059e152f0aeb3d9a1e042f716))
+* **sign:** output rows carry the overlay names input rows carry ([29b60d7](https://github.com/lambdasistemi/cardano-wallet-tools/commit/29b60d784052ee349c270c5137e2e57cc1e173fe))
+
 ## [0.13.1](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.13.0...v0.13.1) (2026-12-22)
 
 
