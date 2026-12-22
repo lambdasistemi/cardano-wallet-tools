@@ -98,7 +98,8 @@ import Cardano.Wallet.Tools.Wallet.Chain
     , walletOutputs
     )
 import Cardano.Wallet.Tools.Wallet.Command.Submit
-    ( SubmitTerms (..)
+    ( HowToCheck (..)
+    , SubmitTerms (..)
     , Waiting
     , realWaiting
     , submitBundleWaiting
@@ -444,8 +445,9 @@ runSendWaiting waiting signerOf label variables backend options =
                     ExceptT . fmap (first (Refused . renderSignRefusal)) $
                         bundleWitnesses (signerOf opened) bundle
                 outcome <-
-                    liftIO . submitBundleWaiting waiting backend terms bytes $
-                        map snd witnesses
+                    liftIO
+                        . submitBundleWaiting waiting CheckOnTheChain backend terms bytes
+                        $ map snd witnesses
                 case outcome of
                     Left why -> refuse why
                     Right (_, ExitSuccess) -> liftIO (putStrLn (hexText identity))

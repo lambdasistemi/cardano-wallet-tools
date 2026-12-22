@@ -43,6 +43,7 @@ module Cardano.Wallet.Tools.Wallet.Command.Submit
     , SubmitTerms (..)
     , submitParser
     , Waiting (..)
+    , HowToCheck (..)
     , realWaiting
     , pollMicroseconds
     , runSubmit
@@ -246,6 +247,13 @@ data Waiting = Waiting
     , waitSleep :: Int -> IO ()
     }
 
+{- | What the stop for a transaction that was accepted and not seen tells its
+reader to do: @ is run on the bundle again, which finds the
+transaction if it has landed and otherwise submits it again; a @ to the
+chain writes no bundle, so its reader checks the transaction on the chain.
+-}
+data HowToCheck = RunSubmitAgain | CheckOnTheChain
+
 -- | The monotonic clock and 'threadDelay'.
 realWaiting :: Waiting
 realWaiting =
@@ -331,6 +339,7 @@ runSubmitOnWaiting waiting terminal label backend options =
                                         Right files -> do
                                             submitBundleWith
                                                 waiting
+                                                RunSubmitAgain
                                                 (explainRefusal place)
                                                 ( \used aside -> do
                                                     mapM_
@@ -491,19 +500,21 @@ submitBundle
     -> ByteString
     -> [DetachedWitness]
     -> IO (Either String (Receipt, ExitCode))
-submitBundle = submitBundleWaiting realWaiting
+submitBundle = submitBundleWaiting realWaiting RunSubmitAgain
 
 -- | The same, with the clock and the sleep of the wait given.
 submitBundleWaiting
     :: Waiting
+    -> HowToCheck
     -> ChainBackend
     -> SubmitTerms
     -> ByteString
     -> [DetachedWitness]
     -> IO (Either String (Receipt, ExitCode))
-submitBundleWaiting waiting backend terms bytes =
+submitBundleWaiting waiting how backend terms bytes =
     submitBundleWith
         waiting
+        how
         renderSubmitRefusal
         (\_ _ -> pure ())
         backend
@@ -520,6 +531,7 @@ anything is sent.
 -}
 submitBundleWith
     :: Waiting
+    -> HowToCheck
     -> (SubmitRefusal -> String)
     -> ([WitnessFile] -> [(FilePath, Why)] -> IO ())
     -> ChainBackend
@@ -527,13 +539,14 @@ submitBundleWith
     -> ByteString
     -> [WitnessFile]
     -> IO (Either String (Receipt, ExitCode))
-submitBundleWith waiting explain announce backend terms bytes found =
+submitBundleWith waiting how explain announce backend terms bytes found =
     case checkedBundle bytes of
         Left why -> pure (Left why)
         Right bundle ->
             Right
                 <$> submitChecked
                     waiting
+                    how
                     explain
                     announce
                     backend
@@ -544,6 +557,7 @@ submitBundleWith waiting explain announce backend terms bytes found =
 
 submitChecked
     :: Waiting
+    -> HowToCheck
     -> (SubmitRefusal -> String)
     -> ([WitnessFile] -> [(FilePath, Why)] -> IO ())
     -> ChainBackend
@@ -552,7 +566,7 @@ submitChecked
     -> ByteString
     -> [WitnessFile]
     -> IO (Receipt, ExitCode)
-submitChecked waiting explain announce backend terms bundle bytes found = do
+submitChecked waiting how explain announce backend terms bundle bytes found = do
     said <- newIORef False
     let announceOnce used aside = do
             already <- readIORef said
@@ -612,6 +626,7 @@ submitChecked waiting explain announce backend terms bundle bytes found = do
         liftIO
             ( sendInOrder
                 waiting
+                how
                 backend
                 network
                 (termsConfirmSeconds terms)
@@ -786,12 +801,13 @@ the transactions after it are told as not sent.
 -}
 sendInOrder
     :: Waiting
+    -> HowToCheck
     -> ChainBackend
     -> L.Network
     -> Int
     -> [PlanStep]
     -> IO Told
-sendInOrder waiting backend network seconds = go []
+sendInOrder waiting how backend network seconds = go []
   where
     go done [] = pure (Ending 0 "success" Nothing, reverse done)
     go done (PlanFound t point confirmations : rest) =
@@ -858,9 +874,14 @@ sendInOrder waiting backend network seconds = go []
                                     <> " seconds"
                                     <> maybe
                                         ""
-                                        (", the last read of the chain failed: " <>)
+                                        (", the last failed read of the chain: " <>)
                                         failure
-                                    <> "; it is not sent again in this run; to check it, run submit on the bundle again: it finds the transaction on the chain and does not send it twice"
+                                    <> "; it is not sent again in this run; "
+                                    <> case how of
+                                        RunSubmitAgain ->
+                                            "to check it, run submit on the bundle again: it finds the transaction if it has landed, and otherwise submits the same transaction again, which cannot pay twice"
+                                        CheckOnTheChain ->
+                                            "check it on the chain before sending the payment again: sending it again may pay twice"
                                 )
                         Just point ->
                             go (entry t (Confirmed Sent (Just point)) : done) rest
