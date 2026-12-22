@@ -385,9 +385,15 @@ statusesAreDocumented =
                     m `shouldSatisfy` isInfixOf "send"
                     m `shouldSatisfy` isInfixOf "submit"
             said 13 `shouldSatisfy` all (isInfixOf readAgain)
-            said 15 `shouldSatisfy` all (isInfixOf notKnown)
+            -- status 15 is told whole: what it is, then what each command's
+            -- user does
+            said 15
+                `shouldBe` [ "send or submit stopped partway: "
+                                <> notKnown
+                                <> ", so the outcome of the transaction is not known; for submit, run it on the bundle again; for send to the chain, check the transaction named in the receipt on the chain before sending the payment again"
+                           ]
             said 13 `shouldNotSatisfy` any (isInfixOf "first failed read")
-        forM_ ["send", "submit"] $ \command ->
+        forM_ pageAdvice $ \(command, advice) ->
             it ("the page of " <> command <> " says what 13 and 15 cover") $ do
                 run <- viaCwt [command, "--help"] ""
                 runExit run `shouldBe` ExitSuccess
@@ -395,8 +401,30 @@ statusesAreDocumented =
                 page
                     `shouldSatisfy` isInfixOf
                         ("status 13: " <> accepted <> ", and " <> readAgain)
-                page `shouldSatisfy` isInfixOf ("status 15: " <> notKnown)
+                -- the whole sentence of 15, to the end of the option's text
+                page
+                    `shouldSatisfy` isInfixOf
+                        ("status 15: " <> notKnown <> ", so " <> advice <> " (default: 600)")
+        it
+            "an answer that is not known, from send, does not tell the user to run submit" $
+            withWorld
+                defaultHoldings
+                (\f -> f{fsPlans = [Unknown "no answer" False]}) $ \world -> do
+                (code, _, err) <-
+                    runTree
+                        world
+                        (sendLine world [recipientText (ask payee 5000000 [])] ["--yes"])
+                code `shouldBe` ExitFailure 15
+                err `shouldSatisfy` isInfixOf "is not known"
+                err `shouldNotSatisfy` isInfixOf "submit"
   where
+    pageAdvice =
+        [
+            ( "send"
+            , "check the transaction named in the receipt on the chain before sending the payment again"
+            )
+        , ("submit", "run submit on the bundle again")
+        ]
     accepted = "the transaction was accepted and not seen on the chain in time"
     readAgain =
         "a failed read of the chain is tried again until --confirm-timeout runs out"
