@@ -5,7 +5,7 @@ Send a signed bundle and print its receipt; running it again sends only the rest
 Options:
   -h, --help                 Show this help text
   FILE                       Path to a bundle JSON file, version 1 or 2
-  --witnesses PATH           A witness file written by sign, or a directory of them (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions) (example: witnesses)
+  --witnesses PATH           A witness file written by sign, or a directory of them, where a file that fits no transaction of the bundle or carries a key none needs is named on standard error and set aside (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions) (example: witnesses)
   --koios-url URL            Base URL of the Koios API used to read the chain and to submit (example: https://preprod.koios.rest/api/v1)
   --koios-token-file FILE    File holding a Koios bearer token
   --network-time DIR         Directory of pinned network time, for the reads that convert slots and times
