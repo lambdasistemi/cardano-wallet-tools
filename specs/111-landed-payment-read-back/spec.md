@@ -38,6 +38,13 @@ as accepted, with how to check it, under a status that says so.
   and never outlast `--confirm-timeout`. A provider that always fails a read
   ends the run at the timeout, not before and not after.
 
+## Decisions
+
+- The advice of accepted-reported is corrected. Running `submit` on the bundle again finds the transaction if it has landed, and otherwise submits the same transaction again. That cannot pay twice, because its inputs can be spent only once. The phrase "does not send it twice" was not true while the transaction is still pending.
+- `send` paying straight to the chain writes no bundle, so its advice for status 13 and 15 names the transaction and says to check it on the chain before sending the payment again. `submit` keeps the advice above.
+- The message names the last failed read as such. When a later read succeeded without finding the transaction, it does not say that the last read failed.
+- The wait takes its clock and its sleep from a record that production fills with the monotonic clock and `threadDelay`, so the tests run on a clock they move. The wait keeps one deadline, as before: no answer that comes after it is accepted, and nothing more is sent.
+
 ## Out of scope
 
 The choice of chain backend and the provider's own answers (#50); the output
