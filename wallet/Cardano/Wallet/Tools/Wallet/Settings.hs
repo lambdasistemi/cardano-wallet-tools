@@ -553,7 +553,7 @@ witnessPaths =
             , reader str
             , metavar "PATH"
             , help
-                "A witness file written by sign, or a directory of them (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions); give it once for each"
+                "A witness file written by sign, or a directory of them, where a file that fits no transaction of the bundle, carries a key none needs, or is for a transaction already on the chain is named on standard error and set aside (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions); a file given by name must fit; give it once for each"
             , example "witnesses"
             ]
         )

@@ -48,14 +48,12 @@ spec =
                                         ]
                                    )
                     sentIds (scFake s) `shouldReturn` idsOf (scTxs s)
-            refusal
-                "a witness that verifies against no transaction"
+            namedRefusal
+                "a named witness file that verifies against no transaction"
                 ( \s -> do
                     let stray = witnessOverMessage fixedKey "no transaction signs this"
-                    writeWitnessFiles
-                        (scWitnessDir s)
-                        [("stray.witness", stray)]
-                    pure (hexOf (detachedWitnessVKey stray))
+                    writeWitnessFiles (scDir s) [("stray.witness", stray)]
+                    pure (scDir s </> "stray.witness", hexOf (detachedWitnessVKey stray))
                 )
             refusal
                 "a missing witness for the last transaction"
@@ -64,13 +62,16 @@ spec =
                     removeFile (scWitnessDir s </> fst (witnessFor fixedKey lastTx))
                     pure (hexOf (identityOf lastTx))
                 )
-            refusal
-                "a witness for a key no transaction needs"
+            namedRefusal
+                "a named witness file for a key no transaction needs"
                 ( \s -> do
                     writeWitnessFiles
-                        (scWitnessDir s)
+                        (scDir s)
                         [("stranger.witness", witnessOver strangerKey (headOf (scTxs s)))]
-                    pure (hexOf (keyHashBytes strangerKey))
+                    pure
+                        ( scDir s </> "stranger.witness"
+                        , hexOf (keyHashBytes strangerKey)
+                        )
                 )
             refusal
                 "a witness of the needed key given twice"
@@ -136,6 +137,19 @@ spec =
   where
     replace from to = map (\w -> if w == from then to else w)
     fakeSetPlans' s = fakeSetPlans (scFake s)
+    -- one row: a witness file named on its own, besides the folder that
+    -- holds the needed witnesses; the refusal names what it carries
+    namedRefusal label breakIt =
+        it ("refuses " <> label <> " before anything is sent") $
+            withScenarioOf [10000, 10000, 10000] id $ \s -> do
+                (file, named) <- breakIt s
+                (code, _, err) <-
+                    runSubmitArgs
+                        (scFake s)
+                        (submitArgs s <> ["--witnesses", file])
+                code `shouldBe` ExitFailure 10
+                err `shouldSatisfy` isInfixOf named
+                sentIds (scFake s) `shouldReturn` []
     -- one row: break the scenario, learn what the refusal must name, run
     refusal label breakIt =
         it ("refuses " <> label <> " before anything is sent") $
