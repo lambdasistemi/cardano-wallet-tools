@@ -63,6 +63,7 @@ module Cardano.Wallet.Tools.Wallet
     , WalletCommand (..)
     , walletParser
     , runWallet
+    , runWalletSigning
     ) where
 
 import Cardano.Wallet.Tools.Cli.Vault
@@ -75,9 +76,14 @@ import Cardano.Wallet.Tools.Ledger.Cli.Bundle
     ( CheckPassed (..)
     )
 import Cardano.Wallet.Tools.Sign
-    ( attachWitnesses
+    ( Signer
+    , attachWitnesses
     , signTxBody
     , transactionBodyBytes
+    )
+import Cardano.Wallet.Tools.Vault.Payload
+    ( OpenedKey
+    , signerFromKey
     )
 import Cardano.Wallet.Tools.Wallet.Backend
     ( ChainBackend (..)
@@ -107,7 +113,7 @@ import Cardano.Wallet.Tools.Wallet.Command.LocalOverlay
 import Cardano.Wallet.Tools.Wallet.Command.Seal (sealParser)
 import Cardano.Wallet.Tools.Wallet.Command.Send
     ( SendOptions (..)
-    , runSend
+    , runSendWith
     , sendParser
     , sendRefused
     )
@@ -131,7 +137,10 @@ import Cardano.Wallet.Tools.Wallet.Receipt
     , Outcome (..)
     , Point (..)
     , Receipt (..)
+    , renderReceipt
     )
+import Cardano.Wallet.Tools.Wallet.ReceiptExample (receiptExample)
+import Cardano.Wallet.Tools.Wallet.ReceiptSummary (renderSummary)
 import Cardano.Wallet.Tools.Wallet.Settings
     ( networkMagicSetting
     , signingKeySourceParser
@@ -142,8 +151,10 @@ import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT)
 import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as B16
+import Data.List (intercalate)
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import Data.Text.IO qualified as TIO
 import Data.Version (Version)
 import Data.Word (Word32)
@@ -302,7 +313,18 @@ the host decides what an exit status does.
 -}
 runWallet
     :: WalletMount -> ChainBackend -> WalletCommand -> IO ExitCode
-runWallet mount backend = \case
+runWallet = runWalletSigning signerFromKey
+
+{- | The same, with the signer of @send@ made of the opened key given: a test
+hands the command a signer that counts the signatures it is asked for.
+-}
+runWalletSigning
+    :: (OpenedKey -> Signer IO)
+    -> WalletMount
+    -> ChainBackend
+    -> WalletCommand
+    -> IO ExitCode
+runWalletSigning signerOf mount backend = \case
     Seal options ->
         runVaultSeal options >>= \case
             Right () -> pure ExitSuccess
@@ -339,7 +361,8 @@ runWallet mount backend = \case
     Submit options ->
         runSubmit (mountInvocation mount) backend options
     Send options ->
-        runSend
+        runSendWith
+            signerOf
             (mountInvocation mount)
             (passphraseVariables mount)
             backend
@@ -536,7 +559,7 @@ walletNotes :: [([String], String)]
 walletNotes =
     [
         ( ["bundle", "check"]
-        , "The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error names the package that was read, as `rule set: <name> <version> <identity>, vocabulary <iri> <version>`. `cwt` does not run the examples of a package."
+        , "The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error says which rules were applied: for the package that was read, one line that ends its identity part with whether the identity was pinned, and the vocabulary after it, or, with no rule set package, one line that says so. `cwt` does not run the examples of a package.\n\n```\nrule set: <name> <version> <identity>, identity matched, vocabulary <iri> <vocabulary version>\nrule set: <name> <version> <identity>, identity not pinned, vocabulary <iri> <vocabulary version>\nno rules applied\n```"
         )
     ,
         ( ["sign"]
@@ -544,7 +567,15 @@ walletNotes =
         )
     ,
         ( ["sign"]
-        , "The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with `rule set: <name> <version> <identity>`."
+        , "The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with the line that says which rules were applied, and a bundle refused by the rules is preceded, before the violations, by the line of the package that refused it:\n\n```\nrule set: <name> <version> <identity>, identity matched\nrule set: <name> <version> <identity>, identity not pinned\nno rules applied\n```\n\nThe first is for a package whose identity was pinned, the second for one that nothing pinned, the third when no rule set package was given."
+        )
+    ,
+        ( ["send"]
+        , "A payment the wallet cannot cover is refused with status 27, and standard error says where the wallet's ada is: the ada and the number of outputs in each group, one line for each group that has an output, then what `send` can spend. `send` spends plain outputs and outputs holding tokens, and leaves alone every output that carries a reference script or a datum, at any amount. For an address that holds 527.9 ada, of which 61.4 ada is in outputs `send` can spend:\n\n```\ncwt: the wallet cannot cover the payment: short by 999939.952119 ada (1.352119 ada of it is the minimum ada of the outputs and the fee)\ncwt: the wallet holds 527.900000 ada in 12 outputs:\ncwt:   plain outputs: 59.100000 ada in 3 outputs\ncwt:   outputs holding tokens: 2.300000 ada in 2 outputs\ncwt:   outputs carrying a reference script: 460.800000 ada in 4 outputs\ncwt:   outputs carrying a datum and no reference script: 5.700000 ada in 3 outputs\ncwt: send can spend 61.400000 ada, in the plain outputs and the outputs holding tokens; it leaves alone the outputs carrying a reference script or a datum\n```\n\nThe balance a provider shows for the address includes the outputs `send` leaves alone, so it is more than `send` can spend."
+        )
+    ,
+        ( ["submit"]
+        , submitNote
         )
     ]
 
@@ -559,3 +590,28 @@ walletChainBackend = \case
     Send options -> koiosChainBackend (sendProvider options)
     _ ->
         pure (unavailableChainBackend "this command does not use the chain")
+
+{- | What @submit@ prints and when: the summary at a terminal and the JSON
+receipt anywhere else, each shown for one run and rendered by the
+program's own renderers from the same receipt.
+-}
+submitNote :: String
+submitNote =
+    intercalate
+        "\n"
+        [ "`submit` prints the receipt of the run on standard output. When standard output is a terminal and `--json` is not given it prints a summary, one fact per line: the outcome of the run and its reason when it has one, the hash of the bundle file it sent, and a line for each transaction of the bundle, in its order, with its identity, its outcome and, when confirmed, how (sent or found) and its point. For a run that sent the first transaction and found the second on the chain:"
+        , ""
+        , "```console"
+        , shown (renderSummary receiptExample)
+        , "```"
+        , ""
+        , "When standard output is not a terminal, in a pipe or a file, `submit` prints the JSON receipt, one line, which is what a script reads; the same run prints:"
+        , ""
+        , "```json"
+        , shown (renderReceipt receiptExample)
+        , "```"
+        , ""
+        , "`--json` prints the JSON receipt at a terminal too. `--receipt FILE` writes the JSON receipt to the file in every case, and the statuses are the same whatever is printed; when the copy was asked for and could not be completed (status 26 when everything was sent), `submit` prints the JSON receipt at a terminal too, so that nothing is lost. The summary does not carry what the builder claims each transaction does, nor the answer of the ledger to a refused transaction: the JSON receipt does."
+        ]
+  where
+    shown = T.unpack . T.stripEnd . TE.decodeUtf8

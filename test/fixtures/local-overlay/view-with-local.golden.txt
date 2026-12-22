@@ -1,4 +1,4 @@
-rule set: rules-under-test 1.0.0 sha256:c5c0c0dd21cd3d72b5f4fa61a9338983a3b2d7797389cee06b930c7f447c0fba
+rule set: rules-under-test 1.0.0 sha256:c5c0c0dd21cd3d72b5f4fa61a9338983a3b2d7797389cee06b930c7f447c0fba, identity not pinned
 local overlay: @DIR@/local.ttl sha256:@SHA@
 transaction 1 of 1: 724c5951f30790213cab26f71c848c70f9302bffac2e8e0226502fbef7202d77
   fee 1000000 lovelace

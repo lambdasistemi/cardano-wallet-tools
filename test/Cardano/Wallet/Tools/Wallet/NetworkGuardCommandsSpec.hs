@@ -22,7 +22,7 @@ import Data.Word (Word32)
 import Support.Ledger (fixedKey, strangerKey, thirdKey)
 import Support.NetworkGuard
 import Support.Offline (cwtOn, cwtWith, passphraseFile, secretText)
-import Support.Wallet (Run (..))
+import Support.Wallet (Run (..), withoutNoRulesLine)
 import System.Directory (listDirectory)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -136,7 +136,7 @@ spec = describe "network guard" $ do
                             run <- checkOn dir []
                             runExit run `shouldBe` ExitSuccess
                             lines (runOut run) `shouldBe` [summary bundle]
-                            runErr run `shouldBe` ""
+                            withoutNoRulesLine (runErr run) `shouldBe` ""
                     forM_ signerVariants $ \variant ->
                         withBundleDir one $ \dir -> do
                             run <- signOn variant dir

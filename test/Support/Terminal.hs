@@ -23,6 +23,7 @@ module Support.Terminal
     ( Outcome (..)
     , Step
     , onTerminal
+    , onTerminalOn
     , withoutTerminal
     , positions
     , inOrder
@@ -54,6 +55,7 @@ import System.IO
     , hSetBuffering
     , hWaitForInput
     , stderr
+    , stdout
     )
 import System.Posix.IO
     ( OpenMode (ReadWrite, WriteOnly)
@@ -97,7 +99,15 @@ its answer.
 -}
 onTerminal
     :: (Show a, Read a) => [Step] -> IO a -> IO (Outcome a)
-onTerminal steps command = withTempDir "terminal" $ \dir -> do
+onTerminal = onTerminalOn [stderr]
+
+{- | The same, with the terminal put in place of the given streams of the
+command: its standard error, its standard output, or both. Standard output
+is flushed when the command ends.
+-}
+onTerminalOn
+    :: (Show a, Read a) => [Handle] -> [Step] -> IO a -> IO (Outcome a)
+onTerminalOn streams steps command = withTempDir "terminal" $ \dir -> do
     (master, slave) <- openPseudoTerminal
     name <- getSlaveTerminalName master
     masterHandle <- fdToHandle master
@@ -110,7 +120,7 @@ onTerminal steps command = withTempDir "terminal" $ \dir -> do
         void (openFd name ReadWrite defaultFileFlags)
         -- by the handle, whatever descriptor earlier captures left it on
         writing <- openFd name WriteOnly defaultFileFlags >>= fdToHandle
-        hDuplicateTo writing stderr
+        mapM_ (hDuplicateTo writing) streams
         command
     -- the child has its own side; with ours open the terminal never ends
     closeFd slave
@@ -216,6 +226,7 @@ finish file command = do
         Right result -> "ok\n" <> show result
         Left failure -> "failed\n" <> displayException failure
     hFlush stderr
+    hFlush stdout
     exitImmediately ExitSuccess
 
 -- | A child process and what is known of how it ended.

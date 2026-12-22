@@ -1,6 +1,6 @@
 cabal-version:      3.4
 name:               cardano-wallet-tools
-version:            0.11.0.0
+version:            0.12.1.0
 synopsis:           Wallet-side UTxO, coin, and collateral selection
 description:
   Pure, WASM-portable wallet-side selection for Cardano: coin selection
@@ -65,7 +65,8 @@ flag werror
 flag devnet-tools
   description:
     Build the test setup of the devnet acceptance (a token minted to a
-    throwaway wallet); it is not part of the product and is never installed.
+    throwaway wallet, outputs that carry a script or a datum put at one);
+    it is not part of the product and is never installed.
 
   manual:      True
   default:     False
@@ -175,6 +176,8 @@ library wallet
     Cardano.Wallet.Tools.Wallet.Identity
     Cardano.Wallet.Tools.Wallet.Passphrase
     Cardano.Wallet.Tools.Wallet.Receipt
+    Cardano.Wallet.Tools.Wallet.ReceiptExample
+    Cardano.Wallet.Tools.Wallet.ReceiptSummary
     Cardano.Wallet.Tools.Wallet.RulePackage
     Cardano.Wallet.Tools.Wallet.Settings
     Cardano.Wallet.Tools.Wallet.Signer
@@ -254,6 +257,31 @@ executable devnet-mint-token
     , microlens
     , text
 
+executable devnet-seed-outputs
+  import:         warnings, language
+  hs-source-dirs: devnet
+  main-is:        SeedOutputs.hs
+
+  if !flag(devnet-tools)
+    buildable: False
+
+  build-depends:
+    , base
+    , base16-bytestring
+    , bytestring
+    , cardano-crypto-class
+    , cardano-ledger-api
+    , cardano-ledger-conway
+    , cardano-ledger-core
+    , cardano-ledger-mary
+    , cardano-ledger-shelley
+    , cardano-strict-containers
+    , cardano-wallet-tools:ledger
+    , containers
+    , microlens
+    , plutus-core
+    , text
+
 test-suite spec
   import:             warnings, language
   type:               exitcode-stdio-1.0
@@ -305,14 +333,18 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.NetworkGuardSubmitSpec
     Cardano.Wallet.Tools.Wallet.NetworkSettingSpec
     Cardano.Wallet.Tools.Wallet.OverlayLiteralSpec
+    Cardano.Wallet.Tools.Wallet.ReceiptSummarySpec
     Cardano.Wallet.Tools.Wallet.ResolutionSpec
     Cardano.Wallet.Tools.Wallet.RulePackagesSpec
+    Cardano.Wallet.Tools.Wallet.RulesDisclosureSpec
     Cardano.Wallet.Tools.Wallet.RulesSpec
     Cardano.Wallet.Tools.Wallet.SendBundleSpec
     Cardano.Wallet.Tools.Wallet.SendConfirmationSpec
+    Cardano.Wallet.Tools.Wallet.SendHoldingsSpec
     Cardano.Wallet.Tools.Wallet.SendNetworkSpec
     Cardano.Wallet.Tools.Wallet.SendPaymentSpec
     Cardano.Wallet.Tools.Wallet.SendRecipientSpec
+    Cardano.Wallet.Tools.Wallet.SendReferenceScriptSpec
     Cardano.Wallet.Tools.Wallet.SendRefusalsSpec
     Cardano.Wallet.Tools.Wallet.SendV2Spec
     Cardano.Wallet.Tools.Wallet.SettingsSpec
@@ -321,13 +353,16 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.SubmitBoundarySpec
     Cardano.Wallet.Tools.Wallet.SubmitBytesSpec
     Cardano.Wallet.Tools.Wallet.SubmitChecksSpec
+    Cardano.Wallet.Tools.Wallet.SubmitFolderSpec
     Cardano.Wallet.Tools.Wallet.SubmitNetworkSpec
     Cardano.Wallet.Tools.Wallet.SubmitReceiptSpec
     Cardano.Wallet.Tools.Wallet.SubmitRecoverySpec
+    Cardano.Wallet.Tools.Wallet.SubmitSummarySpec
     Cardano.Wallet.Tools.Wallet.SubmitWitnessesSpec
     Cardano.Wallet.Tools.Wallet.TerminalControlSpec
     Cardano.Wallet.Tools.Wallet.UsageErrorSpec
     Cardano.Wallet.Tools.Wallet.WitnessFilesSpec
+    Support.Carriers
     Support.Chain
     Support.Help
     Support.Ledger
@@ -337,6 +372,7 @@ test-suite spec
     Support.NetworkGuard
     Support.Offline
     Support.Payment
+    Support.Receipts
     Support.Resolution
     Support.RuleRuns
     Support.Rules

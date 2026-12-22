@@ -19,7 +19,9 @@ the checker is refused, never passed.
 -}
 module Cardano.Wallet.Tools.Ledger.Rules
     ( -- * What the package says of itself
-      packageLine
+      PinStatus (..)
+    , noRulesLine
+    , packageLine
     , identityLine
     , packageRefusalLine
 
@@ -171,12 +173,30 @@ type ConwayTx = Tx TopTx ConwayEra
 
 -- * What the package says of itself
 
-{- | The line @bundle check@ prints for the package it checked against:
-name, version, identity, and the vocabulary and version it is bound to.
+{- | Whether the identity of a package was checked against a pin the
+signer gave. The loader refuses a package whose identity is not the pin,
+so a package that loaded under a pin has matched it.
 -}
-packageLine :: RuleSetPackage -> Text
-packageLine package =
-    identityLine package
+data PinStatus = IdentityMatched | IdentityNotPinned
+    deriving stock (Eq, Show)
+
+-- | The words after the identity on the line of a package.
+pinStatusText :: PinStatus -> Text
+pinStatusText = \case
+    IdentityMatched -> ", identity matched"
+    IdentityNotPinned -> ", identity not pinned"
+
+-- | The line that says no rule set package was applied.
+noRulesLine :: Text
+noRulesLine = "no rules applied"
+
+{- | The line @bundle check@ prints for the package it checked against:
+name, version, identity, whether the identity was pinned, and the
+vocabulary and version the package is bound to.
+-}
+packageLine :: PinStatus -> RuleSetPackage -> Text
+packageLine pin package =
+    identityLine pin package
         <> ", vocabulary "
         <> visible iri
         <> " "
@@ -185,16 +205,17 @@ packageLine package =
     (iri, version) = packageVocabulary package
 
 {- | The line @sign@ shows for the package it used: name, version and
-identity, whether or not the identity was pinned.
+identity, and whether the identity was pinned.
 -}
-identityLine :: RuleSetPackage -> Text
-identityLine package =
+identityLine :: PinStatus -> RuleSetPackage -> Text
+identityLine pin package =
     "rule set: "
         <> visible (packageName package)
         <> " "
         <> visible (packageVersion package)
         <> " "
         <> renderPackageIdentity (packageId package)
+        <> pinStatusText pin
 
 {- | The one line that says a package directory was refused: the
 directory, then the file and the reason as the loader writes them.

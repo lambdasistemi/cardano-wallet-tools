@@ -11,14 +11,19 @@ of its promise:
 
 1. read the bundle and check it, read the witnesses (the paths of
    @--witnesses@, a directory standing for its @.witness@ files, or else the
-   file @sign@ writes for each transaction beside the bundle), say on
-   standard error which files were used, and pair each witness with the
-   body its signature verifies against. None of this reads the chain.
+   file @sign@ writes for each transaction beside the bundle), and pair each
+   witness with the body its signature verifies against. Two files that
+   witness one transaction with one key are refused here, before any
+   file is named. A file of a directory that verifies against no
+   transaction is set aside. None of this reads the chain.
 2. weigh the network: the one the bundle is for, the one the settings
    select and the one the provider reports must be one.
 3. read the chain once: where each transaction sits, the tip, and the
    inputs of the transactions still to send that no earlier transaction
-   of the bundle produces.
+   of the bundle produces. Then say on standard error which files were
+   used and which set aside (a file of a directory whose key no
+   transaction needs is set aside too, and so is any file for a
+   transaction the chain holds), before anything is sent.
 4. plan: every refusal (a witness nobody needs, a missing one, an input
    found nowhere, an expired body) comes before the first send.
 5. send, in the bundle's order, each transaction the chain does not hold,
@@ -29,13 +34,16 @@ of its promise:
 
 The command keeps no state: a run after a crash finds what landed and
 sends only the rest. Whatever the outcome, the receipt is printed on
-standard output when the bundle could be read.
+standard output when the bundle could be read: a summary of it when
+standard output is a terminal and @--json@ is not given, the JSON receipt
+otherwise. The file of @--receipt@ always holds the JSON.
 -}
 module Cardano.Wallet.Tools.Wallet.Command.Submit
     ( SubmitOptions (..)
     , SubmitTerms (..)
     , submitParser
     , runSubmit
+    , runSubmitOn
     , submitBundle
     , submitStatuses
     ) where
@@ -65,6 +73,7 @@ import Cardano.Wallet.Tools.Ledger.Submit
     , SubmitRefusal
     , bundleResolution
     , decodeOutput
+    , duplicateWitness
     , matchWitnesses
     , planSubmission
     , renderSubmitRefusal
@@ -85,25 +94,33 @@ import Cardano.Wallet.Tools.Wallet.Receipt
     , Receipt (..)
     , renderReceipt
     )
+import Cardano.Wallet.Tools.Wallet.ReceiptSummary (renderSummary)
 import Cardano.Wallet.Tools.Wallet.Settings
     ( bundleFile
     , confirmTimeoutSetting
+    , jsonReceipt
     , providerSettingsParser
     , receiptFile
     , witnessPaths
     )
 import Cardano.Wallet.Tools.Wallet.SubmitWitnesses
-    ( explainRefusal
+    ( Origin (..)
+    , Why
+    , WitnessFile (..)
+    , explainRefusal
     , filesUsed
     , placeOf
     , readWitnessFiles
+    , renderSetAside
+    , setAsideByNeed
+    , setAsideOffline
     )
 import Control.Concurrent (threadDelay)
 import Control.Exception
     ( IOException
     , try
     )
-import Control.Monad (forM, when)
+import Control.Monad (forM, unless, when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except
     ( ExceptT (..)
@@ -115,11 +132,13 @@ import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Foldable (toList)
-import Data.List (intercalate)
+import Data.IORef (newIORef, readIORef, writeIORef)
+import Data.List (intercalate, sortOn)
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (isNothing)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -136,7 +155,15 @@ import Lockness.Submit
 import OptEnvConf (Parser)
 import System.Directory (doesPathExist)
 import System.Exit (ExitCode (..))
-import System.IO (Handle, hClose, hPutStrLn, stderr)
+import System.IO
+    ( Handle
+    , hClose
+    , hFlush
+    , hIsTerminalDevice
+    , hPutStrLn
+    , stderr
+    , stdout
+    )
 import System.IO.Error (isAlreadyExistsError)
 import System.Posix.IO
     ( OpenMode (WriteOnly)
@@ -155,6 +182,7 @@ data SubmitOptions = SubmitOptions
     , submitWitnessPaths :: [FilePath]
     , submitProvider :: ProviderSettings
     , submitReceiptPath :: Maybe FilePath
+    , submitJson :: Bool
     , submitConfirmSeconds :: Int
     }
     deriving stock (Eq, Show)
@@ -167,6 +195,7 @@ submitParser =
         <*> witnessPaths
         <*> providerSettingsParser
         <*> receiptFile
+        <*> jsonReceipt
         <*> confirmTimeoutSetting
 
 {- | The statuses of @submit@ and what each says. Singular's numbers where
@@ -225,7 +254,16 @@ receipt on standard output and, when asked, into its file, say why it
 stopped on standard error, and end with the status of the run.
 -}
 runSubmit :: String -> ChainBackend -> SubmitOptions -> IO ExitCode
-runSubmit label backend options =
+runSubmit label backend options = do
+    terminal <- hIsTerminalDevice stdout
+    runSubmitOn terminal label backend options
+
+{- | The same, told whether standard output is a terminal: the seam the
+command calls with what it detected.
+-}
+runSubmitOn
+    :: Bool -> String -> ChainBackend -> SubmitOptions -> IO ExitCode
+runSubmitOn terminal label backend options =
     receiptPathFree (submitReceiptPath options) >>= \case
         Left message -> refusedPlainly message
         Right () ->
@@ -245,15 +283,20 @@ runSubmit label backend options =
                                                 , ExitFailure 10
                                                 )
                                         Right files -> do
-                                            mapM_
-                                                (say . ("witness file: " <>))
-                                                (filesUsed bundle files)
                                             submitBundleWith
                                                 (explainRefusal place)
+                                                ( \used aside -> do
+                                                    mapM_
+                                                        (say . ("witness file: " <>))
+                                                        (filesUsed bundle used)
+                                                    mapM_
+                                                        (say . renderSetAside)
+                                                        (sortOn fst aside)
+                                                )
                                                 backend
                                                 terms
                                                 bytes
-                                                (map snd files)
+                                                files
                                                 >>= \case
                                                     Right done -> pure done
                                                     Left message ->
@@ -261,10 +304,21 @@ runSubmit label backend options =
                                                             ( refusalReceipt bundle bytes message
                                                             , ExitFailure 10
                                                             )
-                                let rendered = renderReceipt receipt
-                                BS.putStr rendered
-                                copied <- maybe (pure True) (writeReceipt rendered) file
-                                mapM_ (say . T.unpack) (receiptReason receipt)
+                                let json = renderReceipt receipt
+                                notCopied <- maybe (pure Nothing) (writeReceipt json) file
+                                let copied = isNothing notCopied
+                                -- the summary is for a person who needs nothing else
+                                -- from standard output: a copy that was asked for and
+                                -- not completed leaves the whole JSON receipt there,
+                                -- before anything is said of it on standard error
+                                BS.putStr
+                                    ( if terminal && not (submitJson options) && copied
+                                        then renderSummary receipt
+                                        else json
+                                    )
+                                hFlush stdout
+                                mapM_ sayAfterwards notCopied
+                                mapM_ (sayAfterwards . T.unpack) (receiptReason receipt)
                                 pure
                                     ( if copied || code /= ExitSuccess
                                         then code
@@ -279,12 +333,18 @@ runSubmit label backend options =
             }
     say message = hPutStrLn stderr (label <> ": " <> message)
     refusedPlainly message = say message >> pure (ExitFailure 10)
+    -- standard output holds the receipt by now: a diagnostic that cannot be
+    -- written changes neither it nor the status
+    sayAfterwards message =
+        try (say message) >>= \case
+            Right () -> pure ()
+            Left (_ :: IOException) -> pure ()
+    -- what could not be said of a copy that was not completed
     writeReceipt bytes (path, handle) =
         try (BS.hPut handle bytes >> hClose handle) >>= \case
-            Right () -> pure True
-            Left (_ :: IOException) -> do
-                say ("the receipt copy could not be completed: " <> path)
-                pure False
+            Right () -> pure Nothing
+            Left (_ :: IOException) ->
+                pure (Just ("the receipt copy could not be completed: " <> path))
 
 -- | A receipt of a run that refused before it read the chain.
 refusalReceipt :: Bundle -> ByteString -> String -> Receipt
@@ -384,42 +444,73 @@ submitBundle
     -> ByteString
     -> [DetachedWitness]
     -> IO (Either String (Receipt, ExitCode))
-submitBundle = submitBundleWith renderSubmitRefusal
+submitBundle backend terms bytes =
+    submitBundleWith
+        renderSubmitRefusal
+        (\_ _ -> pure ())
+        backend
+        terms
+        bytes
+        . map (WitnessFile "" Named)
 
 {- | The same, with the refusal of the plan worded by the caller: the command
-says where it looked for the witnesses.
+says where it looked for the witnesses. The witnesses come with the files
+they were read from; a file a directory listed is set aside when its
+witness cannot be used with the bundle, and the caller is told which files
+were used and which set aside, once the chain has been read and before
+anything is sent.
 -}
 submitBundleWith
     :: (SubmitRefusal -> String)
+    -> ([WitnessFile] -> [(FilePath, Why)] -> IO ())
     -> ChainBackend
     -> SubmitTerms
     -> ByteString
-    -> [DetachedWitness]
+    -> [WitnessFile]
     -> IO (Either String (Receipt, ExitCode))
-submitBundleWith explain backend terms bytes witnesses =
+submitBundleWith explain announce backend terms bytes found =
     case checkedBundle bytes of
         Left why -> pure (Left why)
         Right bundle ->
-            Right <$> submitChecked explain backend terms bundle bytes witnesses
+            Right
+                <$> submitChecked explain announce backend terms bundle bytes found
 
 submitChecked
     :: (SubmitRefusal -> String)
+    -> ([WitnessFile] -> [(FilePath, Why)] -> IO ())
     -> ChainBackend
     -> SubmitTerms
     -> Bundle
     -> ByteString
-    -> [DetachedWitness]
+    -> [WitnessFile]
     -> IO (Receipt, ExitCode)
-submitChecked explain backend terms bundle bytes witnesses = do
-    told <- either id id <$> runExceptT run
+submitChecked explain announce backend terms bundle bytes found = do
+    said <- newIORef False
+    let announceOnce used aside = do
+            already <- readIORef said
+            writeIORef said True
+            unless already (announce used aside)
+    result <-
+        case duplicateWitness bundle (map foundWitness found) of
+            -- two files of one transaction with one key: refused before
+            -- anything is announced
+            Just refusal -> do
+                writeIORef said True
+                pure (Left (refused (explain refusal)))
+            Nothing -> runExceptT (run announceOnce)
+    -- a run that stopped before the chain was read still names what the
+    -- directory set aside, before the refusal is told
+    announceOnce [] asideOffline
+    let told = either id id result
     pure (receiptOf bytes told, exitOf (endStatus (fst told)))
   where
-    run = do
+    (fits, asideOffline) = setAsideOffline bundle found
+    run announceOnce = do
         _ <-
             except
                 ( first
                     (refused . explain)
-                    (matchWitnesses bundle witnesses)
+                    (matchWitnesses bundle (map foundWitness fits))
                 )
         agreeOnNetwork provider bundle magic
         bodies <-
@@ -435,11 +526,20 @@ submitChecked explain backend terms bundle bytes witnesses = do
                     )
                     (decodeTransactionEnvelope (bundleTxEnvelope t))
         (statuses, tip, resolved) <- chainFacts provider bundle magic bodies
+        let (used, asideByNeed) =
+                setAsideByNeed bundle resolved statuses fits
+        () <- liftIO (announceOnce used (asideOffline <> asideByNeed))
         plan <-
             except
                 ( first
                     (refused . explain)
-                    (planSubmission bundle witnesses resolved statuses tip)
+                    ( planSubmission
+                        bundle
+                        (map foundWitness used)
+                        resolved
+                        statuses
+                        tip
+                    )
                 )
         liftIO
             ( sendInOrder

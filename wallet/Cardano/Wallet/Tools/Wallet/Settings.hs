@@ -46,6 +46,7 @@ module Cardano.Wallet.Tools.Wallet.Settings
     , providerSettingsParser
     , witnessPaths
     , receiptFile
+    , jsonReceipt
     , confirmTimeoutSetting
     ) where
 
@@ -65,6 +66,7 @@ import Cardano.Wallet.Tools.Wallet.Passphrase
     )
 import Crypto.Age.Scrypt (WorkFactor (..), mkWorkFactor)
 import Data.Bifunctor (first)
+import Data.Maybe (fromMaybe)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Word (Word32)
@@ -551,7 +553,7 @@ witnessPaths =
             , reader str
             , metavar "PATH"
             , help
-                "A witness file written by sign, or a directory of them (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions); give it once for each"
+                "A witness file written by sign, or a directory of them, where a file that fits no transaction of the bundle, carries a key none needs, or is for a transaction already on the chain is named on standard error and set aside (default: <transaction identity>.witness in the directory of the bundle, for each of its transactions); a file given by name must fit; give it once for each"
             , example "witnesses"
             ]
         )
@@ -607,3 +609,20 @@ confirmTimeoutSetting =
             , help
                 "How long an accepted transaction may wait to be seen on the chain, in seconds"
             ]
+
+{- | @--json@: print the JSON receipt where a summary would be printed, at a
+terminal. A flag only, and no variable and no key of the configuration file:
+no setting of this module is a switch, and what a command prints is said by
+the command line that asks for it, not by a profile.
+-}
+jsonReceipt :: Parser Bool
+jsonReceipt =
+    fromMaybe False
+        <$> optional
+            ( setting
+                [ switch True
+                , long "json"
+                , help
+                    "Print the JSON receipt, as it is printed when standard output is not a terminal, instead of the summary of the run, one fact per line, that a terminal gets by default"
+                ]
+            )

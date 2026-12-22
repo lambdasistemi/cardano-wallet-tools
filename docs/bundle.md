@@ -489,15 +489,39 @@ uses the package only when the directory has exactly that identity. A pin
 with no package named is refused as a usage error, before anything is
 read.
 
-Whether or not an identity is pinned, `cwt` says which package it used:
+Whether or not an identity is pinned, `cwt` says which rules it applied. With
+a package, the line names it and says whether its identity was checked
+against a pin. `bundle check` prints:
 
 ```text
-rule set: <name> <version> sha256:<64 hex digits>, vocabulary <iri> <version>
+rule set: <name> <version> <identity>, identity matched, vocabulary <iri> <vocabulary version>
+rule set: <name> <version> <identity>, identity not pinned, vocabulary <iri> <vocabulary version>
 ```
 
-`bundle check` prints that line on standard error, whatever the bundle's
-outcome, once the package is read. `sign` prints it first among the lines it
-shows before it asks for the passphrase, without the vocabulary.
+`<identity>` is `sha256:` and 64 lowercase hex digits. The first line is for a
+package whose identity was pinned, with the flag, the variable or the key of
+the configuration file: it has the identity pinned, since a package with
+another identity is refused, as below. The second is for a package that
+nothing pinned. `bundle check` prints the line on standard error, whatever
+the bundle's outcome, once the package is read. `sign` prints it first among
+the lines it shows before it asks for the passphrase, without the
+vocabulary, and also prints it, before the violation lines, when the rules
+refuse the bundle:
+
+```text
+rule set: <name> <version> <identity>, identity matched
+rule set: <name> <version> <identity>, identity not pinned
+```
+
+With no rule set package, the one line of both commands, on standard error
+(`bundle check` prints it where it would print the `rule set:` line, `sign`
+first among the lines before the passphrase), is:
+
+```text
+no rules applied
+```
+
+The summary of `bundle check` on standard output is the same in every case.
 
 A package that is refused, or that has another identity than the pin,
 gives one line on standard error, with the directory and the loader's

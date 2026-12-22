@@ -23,6 +23,7 @@ module Support.Wallet
     , viaCwt
     , viaHost
     , failed
+    , withoutNoRulesLine
 
       -- * Comparing the two programs
     , hostPrefix
@@ -95,6 +96,21 @@ data Run = Run
 
 failed :: Run -> Bool
 failed run = runExit run /= ExitSuccess
+
+{- | What a run without a rule set package says on standard error besides
+the line that says no rules were applied. That line must be the first and
+must be there once; when it is not, the text comes back marked as what it
+is not, so that no assertion on the rest can take it for the line.
+-}
+withoutNoRulesLine :: String -> String
+withoutNoRulesLine err = case lines err of
+    first : rest
+        | first == disclosure && disclosure `notElem` rest -> unlines rest
+    _ ->
+        "<the first line is not the one that says no rules were applied, or it is repeated>\n"
+            <> err
+  where
+    disclosure = "no rules applied"
 
 -- | The two programs the tree is mounted in.
 data Program = Cwt | Host
