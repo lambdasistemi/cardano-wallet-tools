@@ -14,10 +14,15 @@ with the message that says so, the last failure and how to check; status
 The fake chain fails the reads that come after the first submission, and
 only those, so the reads before the send still succeed. Each failure says
 its own number, so a message that carries the first failure and not the
-last is told apart. The time of every read is taken by the fake chain, on
-the monotonic clock, and the waits are judged on those times: the wait
-cannot be injected, it is 0.5 seconds in the command, so the smallest
-timeout, one second, is used.
+last is told apart.
+
+The waits are judged on a clock the spec moves itself, handed to the
+command as the clock and the sleep of its wait: nothing is waited for. The
+fake chain stamps every submission and every read with that clock, and what
+the command asked to sleep is read back, so the pause after a failed read,
+the last read that fits before the deadline and the moment the run stops
+are compared with numbers written here, not with another run of the same
+command.
 -}
 module Cardano.Wallet.Tools.Wallet.ReadBackSpec (spec) where
 
@@ -25,7 +30,6 @@ import Cardano.Wallet.Tools.Wallet (exitStatuses)
 import Control.Monad (forM_)
 import Data.List (isInfixOf)
 import Data.Text qualified as T
-import GHC.Clock (getMonotonicTime)
 import Support.Chain
 import Support.Ledger (hexOf)
 import Support.Payment (payee)
@@ -41,9 +45,9 @@ spec =
         $ do
             submitRetriesAFailedRead
             sendRetriesAFailedRead
-            beforeAll todaysSpacing $ do
-                submitReportsWhatWasAccepted
-                sendReportsWhatWasAccepted
+            theWaitIsBounded
+            submitReportsWhatWasAccepted
+            sendReportsWhatWasAccepted
             statusesAreDocumented
 
 -- | The ways a read fails, with how each is told.
@@ -55,9 +59,17 @@ failing :: ReadFailure -> Maybe Int -> FakeSetup -> FakeSetup
 failing how limit f =
     f{fsInclusionFault = Just (InclusionFailsAfterSend how limit)}
 
--- | The smallest timeout there is, in seconds.
-timeoutSeconds :: Double
-timeoutSeconds = 1
+-- | A chain that stamps what it answers with the clock of the spec.
+stamped :: FakeClock -> FakeSetup -> FakeSetup
+stamped clock f = f{fsClock = fakeClockNow clock}
+
+-- | The pause between two reads of the chain, in microseconds: today's.
+pause :: Int
+pause = 500000
+
+-- | @--confirm-timeout 1@, in microseconds.
+timeoutMicroseconds :: Int
+timeoutMicroseconds = 1000000
 
 timeoutArguments :: [String]
 timeoutArguments = ["--confirm-timeout", "1"]
@@ -71,16 +83,25 @@ submitRetriesAFailedRead =
                     <> name
                     <> " once after the provider accepted is tried again and the transaction is confirmed"
                 )
-                $ withScenarioOf [10000, 10000, 10000] (failing how (Just 1))
-                $ \s -> do
-                    fakeSetPlans (scFake s) (replicate 3 (Accept 0))
-                    (code, out, _) <- runSubmit s
-                    sentIds (scFake s) `shouldReturn` idsOf (scTxs s)
-                    receipt <- receiptOf out
-                    map snd (outcomesOf receipt) `shouldBe` replicate 3 "confirmed"
-                    -- the failed read happened, and was followed by another
-                    inclusionReadsAfterSend (scFake s) `shouldReturn` 4
-                    code `shouldBe` ExitSuccess
+                $ do
+                    clock <- newFakeClock
+                    withScenarioOf
+                        [10000, 10000, 10000]
+                        (failing how (Just 1) . stamped clock)
+                        $ \s -> do
+                            fakeSetPlans (scFake s) (replicate 3 (Accept 0))
+                            (code, out, _) <-
+                                runSubmitWaiting
+                                    (fakeWaiting clock)
+                                    (scFake s)
+                                    (submitArgs s)
+                            sentIds (scFake s) `shouldReturn` idsOf (scTxs s)
+                            receipt <- receiptOf out
+                            map snd (outcomesOf receipt)
+                                `shouldBe` replicate 3 "confirmed"
+                            -- the failed read happened, and another followed
+                            inclusionReadsAfterSend (scFake s) `shouldReturn` 4
+                            code `shouldBe` ExitSuccess
 
 sendRetriesAFailedRead :: Spec
 sendRetriesAFailedRead =
@@ -91,66 +112,69 @@ sendRetriesAFailedRead =
                     <> name
                     <> " once after the provider accepted is tried again and the payment is confirmed: standard output is the transaction id"
                 )
-                $ withWorld defaultHoldings (failing how (Just 1))
-                $ \world -> do
-                    (code, out, _) <-
-                        runTree
-                            world
-                            ( sendLine
-                                world
-                                [recipientText (ask payee 5000000 [])]
-                                ["--yes"]
-                            )
-                    ids <- submissions world
-                    length ids `shouldBe` 1
-                    lines out `shouldBe` map hexOf ids
-                    inclusionReadsAfterSend (worldFake world) `shouldReturn` 2
-                    code `shouldBe` ExitSuccess
+                $ do
+                    clock <- newFakeClock
+                    withWorld
+                        defaultHoldings
+                        (failing how (Just 1) . stamped clock)
+                        $ \world -> do
+                            (code, out, _) <-
+                                runTreeWaiting
+                                    (fakeWaiting clock)
+                                    world
+                                    ( sendLine
+                                        world
+                                        [recipientText (ask payee 5000000 [])]
+                                        ["--yes"]
+                                    )
+                            ids <- submissions world
+                            length ids `shouldBe` 1
+                            lines out `shouldBe` map hexOf ids
+                            inclusionReadsAfterSend (worldFake world)
+                                `shouldReturn` 2
+                            code `shouldBe` ExitSuccess
 
-{- | How long today's wait for a transaction that is not seen yet is
-between two reads: measured on the fake chain, for a transaction that is
-accepted and never seen, so what a failing provider is held to is today's
-wait and not a number written here. The control: it must read more than
-once, or nothing can be said of the spacing.
+{- | What the clock, the sleeps and the reads after the first submission
+say of a wait that ran out of its one second: a pause of 0.5 seconds after
+every read that did not show the transaction, whatever that read did, the
+reads at 0 and at 0.5 seconds and none at or after the deadline, and the
+run stopped at the deadline: not before, not a pause later. A pause of
+0.25 seconds, a gap of 0.6 seconds, a stop at 1.2 seconds or an early stop
+is each another list or another number.
 -}
-todaysSpacing :: IO Double
-todaysSpacing = withScenarioOf [10000, 10000, 10000] id $ \s -> do
-    fakeSetPlans (scFake s) [AcceptNeverLands]
-    (code, _, _) <-
-        runSubmitArgs (scFake s) (submitArgs s <> timeoutArguments)
-    code `shouldBe` ExitFailure 13
-    gaps <- readGaps (scFake s)
-    gaps `shouldSatisfy` (not . null)
-    pure (sum gaps / fromIntegral (length gaps))
-
--- | The time between one read after the first submission and the next.
-readGaps :: Fake -> IO [Double]
-readGaps fake = do
-    reads' <- fakeReadTimes fake
-    pure (zipWith (-) (drop 1 reads') reads')
-
-{- | What the reads after the first submission and the end of the run say of
-the wait: it reads again, at the spacing of today's wait, no read begins
-after the timeout, and the run ends at the timeout, not before and not
-after the wait that was under way.
--}
-waitWasBounded :: Double -> Fake -> Double -> IO ()
-waitWasBounded spacing fake ended = do
+waitWasBounded :: FakeClock -> Fake -> Expectation
+waitWasBounded clock fake = do
     submitted <- fakeSubmitTimes fake
     reads' <- fakeReadTimes fake
-    gaps <- readGaps fake
+    sleeps <- fakeSleeps clock
+    ended <- fakeClockNow clock
     case submitted of
         [] -> expectationFailure "nothing was submitted"
         first : _ -> do
-            -- read again and again, not once and not never
-            length reads' `shouldSatisfy` (>= 2)
-            -- spaced as today's wait is
-            forM_ gaps $ \gap -> abs (gap - spacing) `shouldSatisfy` (< 0.2)
-            -- no read begins after the timeout
-            forM_ reads' $ \at -> (at - first) `shouldSatisfy` (< timeoutSeconds)
-            -- the run ends at the timeout, not before and not a wait later
-            (ended - first) `shouldSatisfy` (>= timeoutSeconds)
-            (ended - first) `shouldSatisfy` (< timeoutSeconds + 0.4)
+            sleeps `shouldBe` [pause, pause]
+            map (subtract first) reads' `shouldBe` [0, pause]
+            (ended - first) `shouldBe` timeoutMicroseconds
+
+{- | The wait is the same whether the chain does not show the transaction yet
+or fails the read: the control is today's wait for a transaction that is
+accepted and not seen, which the numbers above describe too.
+-}
+theWaitIsBounded :: Spec
+theWaitIsBounded =
+    describe "the wait for a transaction that is accepted and not seen"
+        $ it
+            "pauses 0.5 seconds after each read, reads at 0 and 0.5 seconds, and stops at the deadline of one second"
+        $ do
+            clock <- newFakeClock
+            withScenarioOf [10000, 10000, 10000] (stamped clock) $ \s -> do
+                fakeSetPlans (scFake s) [AcceptNeverLands]
+                (code, _, _) <-
+                    runSubmitWaiting
+                        (fakeWaiting clock)
+                        (scFake s)
+                        (submitArgs s <> timeoutArguments)
+                code `shouldBe` ExitFailure 13
+                waitWasBounded clock (scFake s)
 
 {- | The message of a stop with status 13 on standard error: the
 transaction, that it was accepted, the last failure and not only the
@@ -169,61 +193,70 @@ messageNamesWhatWasAccepted identity err failed = do
     told `shouldNotSatisfy` isInfixOf "not run submit"
     told `shouldNotSatisfy` isInfixOf "sends it twice"
 
-submitReportsWhatWasAccepted :: SpecWith Double
+submitReportsWhatWasAccepted :: Spec
 submitReportsWhatWasAccepted =
     describe "submit, when every read fails until the time runs out" $
         forM_ failures $ \(name, how) ->
             it
                 ( "reads that "
                     <> name
-                    <> " end the run at the timeout with status 13, accepted and not seen, naming the last failure and how to check"
+                    <> " end the run at the deadline with status 13, accepted and not seen, naming the last failure and how to check"
                 )
-                $ \spacing ->
-                    withScenarioOf [10000, 10000, 10000] (failing how Nothing) $ \s -> do
-                        fakeSetPlans (scFake s) (replicate 3 (Accept 0))
-                        (code, out, err) <-
-                            runSubmitArgs
-                                (scFake s)
-                                (submitArgs s <> timeoutArguments)
-                        ended <- getMonotonicTime
-                        waitWasBounded spacing (scFake s) ended
-                        failed <- inclusionReadsAfterSend (scFake s)
-                        forM_ (take 1 (scTxs s)) $ \tx ->
-                            messageNamesWhatWasAccepted
-                                (T.unpack (idText tx))
-                                err
-                                failed
-                        sentIds (scFake s) `shouldReturn` take 1 (idsOf (scTxs s))
-                        receipt <- receiptOf out
-                        map snd (outcomesOf receipt)
-                            `shouldBe` ["sent-unknown", "not-sent", "not-sent"]
-                        code `shouldBe` ExitFailure 13
+                $ do
+                    clock <- newFakeClock
+                    withScenarioOf
+                        [10000, 10000, 10000]
+                        (failing how Nothing . stamped clock)
+                        $ \s -> do
+                            fakeSetPlans (scFake s) (replicate 3 (Accept 0))
+                            (code, out, err) <-
+                                runSubmitWaiting
+                                    (fakeWaiting clock)
+                                    (scFake s)
+                                    (submitArgs s <> timeoutArguments)
+                            waitWasBounded clock (scFake s)
+                            failed <- inclusionReadsAfterSend (scFake s)
+                            forM_ (take 1 (scTxs s)) $ \tx ->
+                                messageNamesWhatWasAccepted
+                                    (T.unpack (idText tx))
+                                    err
+                                    failed
+                            sentIds (scFake s)
+                                `shouldReturn` take 1 (idsOf (scTxs s))
+                            receipt <- receiptOf out
+                            map snd (outcomesOf receipt)
+                                `shouldBe` ["sent-unknown", "not-sent", "not-sent"]
+                            code `shouldBe` ExitFailure 13
 
-sendReportsWhatWasAccepted :: SpecWith Double
+sendReportsWhatWasAccepted :: Spec
 sendReportsWhatWasAccepted =
     describe "send, when every read fails until the time runs out"
         $ it
-            "ends at the timeout with status 13, accepted and not seen, naming the last failure and how to check"
-        $ \spacing ->
-            withWorld defaultHoldings (failing ReadRefused Nothing) $ \world -> do
-                (code, out, err) <-
-                    runTree
-                        world
-                        ( sendLine
+            "ends at the deadline with status 13, accepted and not seen, naming the last failure and how to check"
+        $ do
+            clock <- newFakeClock
+            withWorld
+                defaultHoldings
+                (failing ReadRefused Nothing . stamped clock)
+                $ \world -> do
+                    (code, out, err) <-
+                        runTreeWaiting
+                            (fakeWaiting clock)
                             world
-                            [recipientText (ask payee 5000000 [])]
-                            ("--yes" : timeoutArguments)
-                        )
-                ended <- getMonotonicTime
-                ids <- submissions world
-                length ids `shouldBe` 1
-                waitWasBounded spacing (worldFake world) ended
-                failed <- inclusionReadsAfterSend (worldFake world)
-                forM_ ids $ \identity ->
-                    messageNamesWhatWasAccepted (hexOf identity) err failed
-                receipt <- receiptOf out
-                map snd (outcomesOf receipt) `shouldBe` ["sent-unknown"]
-                code `shouldBe` ExitFailure 13
+                            ( sendLine
+                                world
+                                [recipientText (ask payee 5000000 [])]
+                                ("--yes" : timeoutArguments)
+                            )
+                    ids <- submissions world
+                    length ids `shouldBe` 1
+                    waitWasBounded clock (worldFake world)
+                    failed <- inclusionReadsAfterSend (worldFake world)
+                    forM_ ids $ \identity ->
+                        messageNamesWhatWasAccepted (hexOf identity) err failed
+                    receipt <- receiptOf out
+                    map snd (outcomesOf receipt) `shouldBe` ["sent-unknown"]
+                    code `shouldBe` ExitFailure 13
 
 {- | What 13 and 15 cover is said by the table of statuses and by the pages
 of both commands, as the same two sentences, and the table says it for
@@ -249,7 +282,8 @@ statusesAreDocumented =
                 runExit run `shouldBe` ExitSuccess
                 let page = unwords (lines (runOut run))
                 page
-                    `shouldSatisfy` isInfixOf ("status 13: " <> accepted <> "; " <> readAgain)
+                    `shouldSatisfy` isInfixOf
+                        ("status 13: " <> accepted <> "; " <> readAgain)
                 page `shouldSatisfy` isInfixOf ("status 15: " <> notKnown)
   where
     accepted = "the transaction was accepted and not seen on the chain in time"

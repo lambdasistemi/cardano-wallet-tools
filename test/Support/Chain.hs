@@ -50,6 +50,9 @@ module Support.Chain
       -- * Running the command
     , runSubmit
     , runSubmitArgs
+    , runSubmitWaiting
+    , FakeClock (..)
+    , newFakeClock
     , runSubmitWith
     , runSubmitOnTerminal
     , runSubmitOnTerminalWith
@@ -92,12 +95,15 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     , witnessEnvelope
     )
 import Cardano.Wallet.Tools.Sign (DetachedWitness (..))
+import Cardano.Wallet.Tools.Vault.Payload (signerFromKey)
 import Cardano.Wallet.Tools.Wallet
     ( ChainBackend (..)
+    , Waiting (..)
     , WalletCommand (Submit)
     , WalletMount (..)
     , defaultWalletMount
     , runWallet
+    , runWalletWaiting
     , unavailableChainBackend
     )
 import Cardano.Wallet.Tools.Wallet.Command.Submit (runSubmitOn)
@@ -128,7 +134,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Word (Word32, Word64)
-import GHC.Clock (getMonotonicTime)
+import GHC.Clock (getMonotonicTimeNSec)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 import Lens.Micro ((^.))
 import Lockness.Seam.Objects
@@ -250,6 +256,9 @@ data FakeSetup = FakeSetup
     -- ^ when set, the transactions read throws this as an I/O error
     -- ^ the transactions the chain serves whole; none, and it serves no
     -- transactions read at all
+    , fsClock :: IO Int
+    -- ^ the time, in microseconds, the chain stamps each submission and
+    -- each inclusion read with: the monotonic clock, or a clock a spec moves
     , fsAfterSubmission :: Int -> IO ()
     -- ^ run after each submission is logged, told how many there are
     , fsMistagged :: [Operation]
@@ -277,6 +286,7 @@ setup =
         , fsTransactions = []
         , fsTransactionsThrow = Nothing
         , fsMistagged = []
+        , fsClock = monotonicMicroseconds
         , fsAfterSubmission = const (pure ())
         }
 
@@ -337,11 +347,11 @@ data Fake = Fake
     -- ^ the identities the chain holds now
     , fakeSetPlans :: [Plan] -> IO ()
     -- ^ replace the answers to the submissions still to come
-    , fakeSubmitTimes :: IO [Double]
-    -- ^ when each submission came, on the monotonic clock, in seconds
-    , fakeReadTimes :: IO [Double]
-    -- ^ when each inclusion read after the first submission came, in
-    -- seconds on the same clock; those that failed too
+    , fakeSubmitTimes :: IO [Int]
+    -- ^ when each submission came, by the clock of the chain
+    , fakeReadTimes :: IO [Int]
+    -- ^ when each inclusion read after the first submission came, by the
+    -- same clock; those that failed too
     }
 
 data World = World
@@ -370,8 +380,8 @@ newFake FakeSetup{..} = do
                 , wSent = []
                 }
     failedReads <- newIORef (0 :: Int)
-    submitClock <- newIORef ([] :: [Double])
-    readClock <- newIORef ([] :: [Double])
+    submitClock <- newIORef ([] :: [Int])
+    readClock <- newIORef ([] :: [Int])
     let outputs =
             Map.fromList
                 [ (txInputOf reference, serialize' (eraProtVerHigh @ConwayEra) out)
@@ -492,7 +502,7 @@ newFake FakeSetup{..} = do
                     let ids = [i | TxId i <- toList (inclusionTxIds request)]
                     sent <- wSent <$> readIORef ref
                     unless (null sent) $ do
-                        now <- getMonotonicTime
+                        now <- fsClock
                         modifyIORef' readClock (<> [now])
                     when
                         (fsInclusionFault == Just InclusionBlocksAfterSend && not (null sent))
@@ -540,7 +550,7 @@ newFake FakeSetup{..} = do
             Submitter $ \(SignedTransaction bytes) -> do
                 let identity = identityOf (txFromCbor bytes)
                 world <- readIORef ref
-                getMonotonicTime >>= \now -> modifyIORef' submitClock (<> [now])
+                fsClock >>= \now -> modifyIORef' submitClock (<> [now])
                 modifyIORef'
                     ref
                     ( \w ->
@@ -795,6 +805,62 @@ runSubmitWith wrap fake args =
         Right command ->
             capture
                 (wrap (runWallet defaultWalletMount (fakeBackend fake) command))
+
+{- | The same, the wait for the sent transaction taking its clock and its
+sleep from the record given: a spec hands it a clock it moves itself.
+-}
+runSubmitWaiting
+    :: Waiting -> Fake -> [String] -> IO (ExitCode, String, String)
+runSubmitWaiting waiting fake args =
+    parseWallet args >>= \case
+        Left refusal -> do
+            expectationFailure
+                ("the tree does not read " <> unwords args <> ": " <> show refusal)
+            error "unreachable"
+        Right command ->
+            capture
+                ( runWalletWaiting
+                    waiting
+                    signerFromKey
+                    defaultWalletMount
+                    (fakeBackend fake)
+                    command
+                )
+
+{- | A clock a spec moves itself: it starts at zero, a sleep moves it by what
+was asked and is kept, so what the command asked for is read back and
+nothing is waited for.
+-}
+data FakeClock = FakeClock
+    { fakeClockNow :: IO Int
+    -- ^ the time, in microseconds
+    , fakeWaiting :: Waiting
+    -- ^ the clock and the sleep, as the command takes them
+    , fakeSleeps :: IO [Int]
+    -- ^ every sleep that was asked for, in microseconds, oldest first
+    }
+
+newFakeClock :: IO FakeClock
+newFakeClock = do
+    now <- newIORef 0
+    asked <- newIORef []
+    pure
+        FakeClock
+            { fakeClockNow = readIORef now
+            , fakeWaiting =
+                Waiting
+                    { waitClock = readIORef now
+                    , waitSleep = \n -> do
+                        modifyIORef' asked (<> [n])
+                        modifyIORef' now (+ n)
+                    }
+            , fakeSleeps = readIORef asked
+            }
+
+-- | The monotonic clock, in microseconds.
+monotonicMicroseconds :: IO Int
+monotonicMicroseconds =
+    (`div` 1000) . fromIntegral <$> getMonotonicTimeNSec
 
 {- | The same, with the command told that standard output is a terminal
 (or is not): the seam the command calls with what it detected. Standard
