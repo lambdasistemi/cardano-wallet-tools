@@ -837,8 +837,10 @@ sendInOrder waiting backend network seconds = go []
                     unknown "the provider named another transaction than the one sent"
                 | otherwise -> do
                     started <- waitClock waiting
-                    confirmed (started + seconds * 1000000) identity >>= \case
-                        Nothing ->
+                    lastFailure <- newIORef Nothing
+                    confirmed lastFailure (started + seconds * 1000000) identity >>= \case
+                        Nothing -> do
+                            failure <- readIORef lastFailure
                             stop
                                 SentUnknown
                                 13
@@ -846,18 +848,14 @@ sendInOrder waiting backend network seconds = go []
                                 ( name
                                     <> " was accepted and not seen on the chain within "
                                     <> show seconds
-                                    <> " seconds; it is not sent again in this run"
+                                    <> " seconds"
+                                    <> maybe
+                                        ""
+                                        (", the last read of the chain failed: " <>)
+                                        failure
+                                    <> "; it is not sent again in this run; to check it, run submit on the bundle again: it finds the transaction on the chain and does not send it twice"
                                 )
-                        Just (Left why) ->
-                            stop
-                                SentUnknown
-                                15
-                                "partial"
-                                ( name
-                                    <> " was accepted, but the chain could not be read to see it: "
-                                    <> why
-                                )
-                        Just (Right point) ->
+                        Just point ->
                             go (entry t (Confirmed Sent (Just point)) : done) rest
     entry t outcome =
         Entry (bundleTxIdentity t) outcome (bundleTxEffects t)
@@ -870,21 +868,28 @@ sendInOrder waiting backend network seconds = go []
         Genesis -> Point 0 BS.empty confirmations
     -- ask until the chain shows the transaction or the deadline, on the clock
     -- of the wait, passes: no read begins at or after it, and a read that is
-    -- still blocked at it is given up. Nothing is the deadline.
-    confirmed deadline identity = do
+    -- still blocked at it is given up. Nothing is the deadline. A read that
+    -- fails is asked again as one that shows nothing yet is, after the same
+    -- pause, and what it failed with is kept for the message of a wait that
+    -- runs out.
+    confirmed lastFailure deadline identity = do
         now <- waitClock waiting
         if now >= deadline
             then pure Nothing
             else
                 timeout (deadline - now) (readOnce identity) >>= \case
                     Nothing -> pure Nothing
-                    Just (Just answer) -> pure (Just answer)
-                    Just Nothing -> do
+                    Just (Right (Just point)) -> pure (Just point)
+                    Just answer -> do
+                        either
+                            (writeIORef lastFailure . Just)
+                            (const (pure ()))
+                            answer
                         later <- waitClock waiting
                         waitSleep
                             waiting
                             (max 0 (min pollMicroseconds (deadline - later)))
-                        confirmed deadline identity
+                        confirmed lastFailure deadline identity
     -- one read: what it failed with, the point where the transaction is, or
     -- nothing yet
     readOnce identity =
@@ -894,9 +899,9 @@ sendInOrder waiting backend network seconds = go []
                 (L.InclusionRequest network L.AtTip (L.TxId identity :| []))
             )
             >>= \case
-                Left e -> pure (Just (Left (show e)))
-                Right (Left refusal) -> pure (Just (Left (show refusal)))
+                Left e -> pure (Left (show e))
+                Right (Left refusal) -> pure (Left (show refusal))
                 Right (Right answer) -> case NE.head (L.answerValue answer) of
                     L.Included (L.ChainPoint slot (L.BlockHash hash)) confirmations ->
-                        pure (Just (Right (Point slot hash confirmations)))
-                    L.NotFound -> pure Nothing
+                        pure (Right (Just (Point slot hash confirmations)))
+                    L.NotFound -> pure (Right Nothing)
