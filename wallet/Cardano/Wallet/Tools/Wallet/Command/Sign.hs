@@ -7,14 +7,16 @@ The offline signer. The rule set, when there is one, is read, then the
 bundle is read and checked, the rules are applied to every transaction,
 the network and the passphrase variable are weighed, every witness path is checked free, and
 what each transaction pays is shown, all before a passphrase is asked.
-Then the vault is opened, the key must be one of the bundle's signers,
-and the witnesses are written exclusively, one file per transaction,
+Then the vault is opened and the key is compared with the bundle's
+signers at once, before anything is announced or signed, and the
+witnesses are written exclusively, one file per transaction,
 named by its identity. A refusal leaves no file behind.
 -}
 module Cardano.Wallet.Tools.Wallet.Command.Sign
     ( SignOptions (..)
     , signParser
     , runSign
+    , runSignWith
     ) where
 
 import Cardano.Wallet.Tools.Ledger.Address (keyHashOfVerificationKey)
@@ -45,11 +47,14 @@ import Cardano.Wallet.Tools.Ledger.Rules
     )
 import Cardano.Wallet.Tools.Ledger.SignBundle
     ( bundleWitnesses
+    , checkSignerListed
     , renderSignRefusal
     , signerView
     )
+import Cardano.Wallet.Tools.Sign (Signer)
 import Cardano.Wallet.Tools.Vault.Payload
-    ( signerFromKey
+    ( OpenedKey
+    , signerFromKey
     , verificationKey
     )
 import Cardano.Wallet.Tools.Wallet.Passphrase (variableRefusal)
@@ -135,7 +140,19 @@ signer's view and the signer that was used; the label starts its lines.
 -}
 runSign
     :: String -> [String] -> SignOptions -> IO (Either Text [FilePath])
-runSign label variables options = runExceptT $ do
+runSign = runSignWith signerFromKey
+
+{- | 'runSign' with the signer that the opened key becomes given: the only
+place a signature is computed, so a test can pass one that counts its
+calls.
+-}
+runSignWith
+    :: (OpenedKey -> Signer IO)
+    -> String
+    -> [String]
+    -> SignOptions
+    -> IO (Either Text [FilePath])
+runSignWith signerOf label variables options = runExceptT $ do
     applied <- ExceptT (loadRules (signRules options))
     local <- traverse (ExceptT . loadLocal) (signLocalOverlay options)
     let package = snd <$> applied
@@ -192,6 +209,8 @@ runSign label variables options = runExceptT $ do
         signerView shown local bundle
             <> concatMap renderTransactionReport reports
     (key, used) <- ExceptT (openSigner resolved)
+    except . first (T.pack . renderSignRefusal) $
+        checkSignerListed bundle (verificationKey key)
     forM_ local $ \overlay ->
         except $
             maybe
@@ -202,7 +221,7 @@ runSign label variables options = runExceptT $ do
         (hPutStrLn stderr (label <> ": signing with " <> describeSigner used))
     witnesses <-
         ExceptT . fmap (first (T.pack . renderSignRefusal)) $
-            bundleWitnesses (signerFromKey key) bundle
+            bundleWitnesses (signerOf key) bundle
     ExceptT . writeWitnessFiles directory $
         zip
             planned

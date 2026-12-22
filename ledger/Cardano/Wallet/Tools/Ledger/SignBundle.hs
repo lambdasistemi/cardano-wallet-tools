@@ -19,6 +19,7 @@ module Cardano.Wallet.Tools.Ledger.SignBundle
 
       -- * Witnesses
     , bundleWitnesses
+    , checkSignerListed
     , SignRefusal (..)
     , renderSignRefusal
     ) where
@@ -37,7 +38,8 @@ import Cardano.Ledger.Core (TopTx, TxBody, eraProtVerHigh)
 import Cardano.Ledger.Mary.Value (MaryValue (..))
 import Cardano.Tx.RuleSet (RuleSetPackage)
 import Cardano.Wallet.Tools.Ledger.Address
-    ( keyHashOfVerificationKey
+    ( enterpriseAddress
+    , keyHashOfVerificationKey
     )
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
@@ -91,8 +93,8 @@ data SignRefusal
     = -- | the offline checks of the bundle failed
       SignBundleRefused BundleRefusal
     | -- | the key that signs is not among the bundle's signers, carrying
-      -- its key hash
-      SignKeyNotASigner ByteString
+      -- its address on the bundle's network and its key hash
+      SignKeyNotASigner Text ByteString
     | -- | a transaction whose envelope does not decode, carrying its identity
       SignUndecodable ByteString
     | -- | the signer produced a key that is no verification key
@@ -103,10 +105,12 @@ data SignRefusal
 renderSignRefusal :: SignRefusal -> String
 renderSignRefusal = \case
     SignBundleRefused refusal -> renderBundleRefusal refusal
-    SignKeyNotASigner keyHash ->
-        "the signing key (key hash "
+    SignKeyNotASigner address keyHash ->
+        "the signing key "
+            <> Text.unpack address
+            <> " (key hash "
             <> hexText keyHash
-            <> ") is not among the bundle's signers"
+            <> ") is not among the bundle's signers; no witness written"
     SignUndecodable identity ->
         "the transaction "
             <> hexText identity
@@ -205,7 +209,6 @@ bundleWitnesses signer bundle = case bundleRefusals bundle of
         signed <- traverse sign (toList (bundleTransactions bundle))
         pure (sequenceA signed >>= traverse membership)
   where
-    covered = signerKeyHashes (bundleSigners bundle)
     sign tx = case decodeTransactionEnvelope (bundleTxEnvelope tx) of
         Left _ -> pure (Left (SignUndecodable (bundleTxIdentity tx)))
         Right transaction -> do
@@ -216,8 +219,22 @@ bundleWitnesses signer bundle = case bundleRefusals bundle of
                         (transaction ^. bodyTxL)
             pure (Right (bundleTxIdentity tx, witness))
     membership (identity, witness) =
-        case keyHashOfVerificationKey (detachedWitnessVKey witness) of
-            Nothing -> Left SignNoVerificationKey
-            Just keyHash
-                | keyHash `elem` covered -> Right (identity, witness)
-                | otherwise -> Left (SignKeyNotASigner keyHash)
+        (identity, witness)
+            <$ checkSignerListed bundle (detachedWitnessVKey witness)
+
+{- | The verification key is the payment key of one of the bundle's
+signers, or the refusal naming the key by its address on the bundle's
+network and its key hash. It is the one comparison of a key with the
+signers: the check right after the key is opened and the check on every
+witness are this function.
+-}
+checkSignerListed :: Bundle -> ByteString -> Either SignRefusal ()
+checkSignerListed bundle vkey =
+    case ( keyHashOfVerificationKey vkey
+         , enterpriseAddress (bundleNetworkMagic bundle) vkey
+         ) of
+        (Just keyHash, Just address)
+            | keyHash `elem` signerKeyHashes (bundleSigners bundle) ->
+                Right ()
+            | otherwise -> Left (SignKeyNotASigner address keyHash)
+        _ -> Left SignNoVerificationKey
