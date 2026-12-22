@@ -189,3 +189,14 @@ The `--sha256` is `1dnilifg6z6l4k33favqlnx6xzyabkb29i0dgiawi2fkwyz29s5k`, from
 gives `0fcl75bphcj36l19n5vrg125jwjfxzn4s8y1kd1cmakp96dcgsr5` for the commit of
 `v0.6.6.0`, the value the file held before, so the method is the one the file
 uses.
+
+## The pin moved to v0.7.1.0 (`LedgerPinSpec`)
+
+`cabal.project` pins the library at the commit of its tag `v0.7.1.0`:
+`28d369ba45b5734553d34fd278c48a682a011733`, from
+`git ls-remote` of its origin, which names the same commit for `v0.7.1.0^{}`.
+The `--sha256` is `0zfhpa5wr7171wlrx54rv7pz94njsz1inwvx4ald1qvcccs4lvy4`, from
+`nix flake prefetch` of that commit converted to base 32; the same command
+gives `1dnilifg6z6l4k33favqlnx6xzyabkb29i0dgiawi2fkwyz29s5k` for the commit of
+`v0.7.0.0`, the value the file held before, so the method is the one the file
+uses.
