@@ -392,7 +392,7 @@ statusesAreDocumented =
                 let page = unwords (lines (runOut run))
                 page
                     `shouldSatisfy` isInfixOf
-                        ("status 13: " <> accepted <> "; " <> readAgain)
+                        ("status 13: " <> accepted <> ", and " <> readAgain)
                 page `shouldSatisfy` isInfixOf ("status 15: " <> notKnown)
   where
     accepted = "the transaction was accepted and not seen on the chain in time"
