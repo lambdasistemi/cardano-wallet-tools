@@ -42,6 +42,13 @@ bundle needs is enough, whatever else it holds.
 - **docs** — the help of `--witnesses` and docs/wallet.md say what a
   directory may hold and that the extra files are named and set aside.
 
+## Decisions
+
+- Duplicates are checked first. Two files that witness the same transaction with the same key are refused over every witness read, held or pending, needed key or not, before anything is announced.
+- A witness for a transaction already on the chain, named or listed, is set aside with a third reason, "is for a transaction already on the chain". The two reasons of set-aside-named apply to transactions still to send. Without the third reason, a resumed `submit` would call such a file used, or give a false reason.
+- "Used" keeps its meaning on main: a file read and paired with the body it verifies against. A file set aside is never announced as used. Both lists are decided once the chain is read, because the third reason needs it. A run that stops before the chain answers (the networks disagree, the provider is unavailable) names the set-aside files and the failure, not the paired ones.
+- A file that cannot be read or decoded refuses before any witness is classified, so no set-aside file is named on that path. Nothing is sent.
+
 ## Out of scope
 
 The output of `submit` (#99); a signing record beside each witness (#92);
