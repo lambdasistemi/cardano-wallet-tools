@@ -25,6 +25,7 @@ import Cardano.Wallet.Tools.Vault.Passphrase (PassphraseSource (..))
 import Cardano.Wallet.Tools.Vault.Payload (IdentitySelector (..))
 import Cardano.Wallet.Tools.Vault.Scrypt (vaultWorkFactorCap)
 import Cardano.Wallet.Tools.Wallet (WalletCommand (..))
+import Cardano.Wallet.Tools.Wallet.Command.SignTx (SignTxOptions (..))
 import Control.Monad (forM_, void)
 import Data.Bits ((.&.))
 import Data.ByteString (ByteString)
@@ -114,13 +115,17 @@ parsing = do
         it "takes the key source from the environment, the flag first" $ do
             parseWalletWith [("CWT_SIGNING_KEY", "env.skey")] ["sign-tx"]
                 >>= ( `shouldSatisfy`
-                        either (const False) (== SignTx (PlaintextKey "env.skey"))
+                        either
+                            (const False)
+                            (== SignTx (SignTxOptions (PlaintextKey "env.skey") Nothing False))
                     )
             parseWalletWith
                 [("CWT_SIGNING_KEY", "env.skey")]
                 ["sign-tx", "--signing-key", "flag.skey"]
                 >>= ( `shouldSatisfy`
-                        either (const False) (== SignTx (PlaintextKey "flag.skey"))
+                        either
+                            (const False)
+                            (== SignTx (SignTxOptions (PlaintextKey "flag.skey") Nothing False))
                     )
 
     describe "seal" $ do
