@@ -29,6 +29,10 @@ module Cardano.Wallet.Tools.Ledger.SignView
     , addressSpelling
     , assetsText
     , outputScriptLines
+
+      -- * The names an overlay gives
+    , labelText
+    , overlayNames
     ) where
 
 import Cardano.Crypto.Hash (hashToBytes)

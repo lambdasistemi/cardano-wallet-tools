@@ -36,7 +36,7 @@ import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Core (TopTx, TxBody, eraProtVerHigh)
 import Cardano.Ledger.Mary.Value (MaryValue (..))
-import Cardano.Tx.RuleSet (RuleSetPackage)
+import Cardano.Tx.RuleSet (RuleSetPackage, packageOverlay)
 import Cardano.Wallet.Tools.Ledger.Address
     ( enterpriseAddress
     , keyHashOfVerificationKey
@@ -72,8 +72,10 @@ import Cardano.Wallet.Tools.Ledger.Rules
 import Cardano.Wallet.Tools.Ledger.SignView
     ( addressSpelling
     , assetsText
+    , labelText
     , outputDatumLines
     , outputScriptLines
+    , overlayNames
     , transactionSections
     )
 import Cardano.Wallet.Tools.Sign
@@ -84,6 +86,7 @@ import Cardano.Wallet.Tools.Sign
 import Data.ByteString (ByteString)
 import Data.Either (fromRight)
 import Data.Foldable (toList)
+import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Lens.Micro ((^.))
@@ -122,9 +125,10 @@ standard error: the rule set package that is applied, with whether its
 identity was pinned, or the line that says no rules are applied; the
 signer's own overlay joined to it, when there is one; then, for each
 transaction in order, its identity, its fee, the treasury donation when it
-has one, and each output as the decoded body pays it, then its asset-flow rows, named
-by the rule set's overlay when there is one. When the rows cannot be
-rendered, one line says why.
+has one, and each output as the decoded body pays it, with the label the
+overlay gives its address when it names it, as an input row does, then its
+asset-flow rows, named by the rule set's overlay when there is one. When the
+rows cannot be rendered, one line says why.
 -}
 signerView
     :: Maybe (PinStatus, RuleSetPackage)
@@ -149,6 +153,7 @@ signerView applied local bundle =
         )
             : decoded tx
                 <> flow tx
+    names = maybe Map.empty overlayNames (rules >>= packageOverlay)
     resolution = fromRight noResolution (resolveBundle bundle)
     flow tx =
         ( case assetFlowLines rules resolution tx of
@@ -167,6 +172,7 @@ signerView applied local bundle =
                                 <> Text.pack (show index)
                                 <> ": "
                                 <> addressSpelling (out ^. addrTxOutL)
+                                <> labelText names (out ^. addrTxOutL)
                                 <> " "
                                 <> Text.pack (show lovelace)
                                 <> " lovelace, "
