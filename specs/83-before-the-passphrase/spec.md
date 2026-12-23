@@ -108,6 +108,10 @@ before you sign:
   `cannot open the vault PATH: the passphrase does not open it`,
   `cannot open the vault PATH: the passphrase is right and the file is damaged`,
   `cannot open the vault PATH: it holds no payment signing key this program reads`.
+  When an identity of the vault was taken, chosen with `--vault-identity` or the
+  only one, and it is that identity that holds none, the refusal is
+  ``vault identity `L` holds no payment signing key this program reads``, and
+  nothing is said of the vault as a whole.
   The second is said only when the file key was unwrapped. A damaged passphrase
   stanza cannot be told from a wrong passphrase and gets the first, which is
   true of both. This replaces the one refusal of specs/19-vault-v1.
