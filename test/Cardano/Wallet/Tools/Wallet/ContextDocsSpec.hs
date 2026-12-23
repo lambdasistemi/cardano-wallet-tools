@@ -106,10 +106,10 @@ signStep stage command shown = do
     result <- cwtAt stage [] arguments
     identity <- identityOf' (stageLayer stage)
     let said = map (atPage stage identity) (lines (runErr result))
-        (before, from) = break (== shown) said
+        (earlier, from) = break (== shown) said
     runExit result `shouldBe` ExitFailure 25
     from `shouldSatisfy` (not . null)
-    before `shouldSatisfy` any ("rule set: " `isPrefixOf`)
+    earlier `shouldSatisfy` any ("rule set: " `isPrefixOf`)
 
 -- | A line the program printed, as the page writes it.
 atPage :: Stage -> String -> String -> String
