@@ -34,7 +34,6 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     )
 import Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( joinedLocal
-    , markedLocal
     , refuseForeignPayers
     , refuseMalformed
     , refuseRedefinitions
@@ -50,6 +49,7 @@ import Cardano.Wallet.Tools.Ledger.SignBundle
     , checkSignerListed
     , renderSignRefusal
     , signerView
+    , signingEntry
     )
 import Cardano.Wallet.Tools.Sign (Signer)
 import Cardano.Wallet.Tools.Vault.Payload
@@ -158,7 +158,6 @@ runSignWith signerOf label variables options = runExceptT $ do
     local <- traverse (ExceptT . loadLocal) (signLocalOverlay options)
     let package = snd <$> applied
         rules = maybe id joinedLocal local <$> package
-        shown = fmap (maybe id markedLocal local) <$> applied
     forM_ ((,) <$> package <*> local) $
         except . uncurry refuseRedefinitions
     forM_ local (except . refuseMalformed)
@@ -207,7 +206,7 @@ runSignWith signerOf label variables options = runExceptT $ do
         when taken . throwE $
             "the witness file already exists: " <> T.pack path
     liftIO . mapM_ writeViewLine $
-        signerView shown local bundle
+        signerView applied local bundle
             <> concatMap renderTransactionReport reports
     (key, used) <- ExceptT (openSigner resolved)
     except . first (T.pack . renderSignRefusal) $
@@ -218,8 +217,10 @@ runSignWith signerOf label variables options = runExceptT $ do
                 (Left "the signing key is not an Ed25519 key")
                 (\hash -> refuseForeignPayers [hash] overlay)
                 (keyHashOfVerificationKey (verificationKey key))
-    liftIO
-        (hPutStrLn stderr (label <> ": signing with " <> describeSigner used))
+    let entry = signingEntry bundle (verificationKey key)
+        signing = label <> ": signing with " <> describeSigner used
+    liftIO . hPutStrLn stderr $
+        signing <> foldMap ((", " <>) . T.unpack) entry
     witnesses <-
         ExceptT . fmap (first (T.pack . renderSignRefusal)) $
             bundleWitnesses (signerOf key) bundle

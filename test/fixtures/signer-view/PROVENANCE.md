@@ -242,3 +242,47 @@ opened with the net flow, one file per golden, taken with
 They are not regenerated. The spec compares them with the rows of the golden
 files of today, and the treasury rows are also where the recorded spelling of
 the treasury's addresses is read from.
+
+## The views with names and the signer list
+
+`treasury-view.golden.txt` and `vendor-view.golden.txt` changed, and
+`treasury-own-view.golden.txt` and `vendor-own-view.golden.txt` were added,
+for the names beside every address and key. The four were written before the
+program could produce them, by applying the layout of the requirement to what
+the program wrote at commit `47d9687`; the specs compare the whole of standard
+error with them.
+
+`treasury-own.ttl` and `vendor-own.ttl` are own keys files: `signer.payer` and
+the enterprise address, both on the payment key hash of one listed signer of
+the bundle (the third of the treasury bundle, the first of the vendor bundle).
+The spec compares their entities with `Support.LocalOverlay.payerOverlay` of
+the hash and address it decodes from the bundle.
+
+`vendor-own-view.golden.txt` is the view under the package
+`Support.LocalOverlay.inertPackage` writes, which the spec builds in a
+temporary directory: an own keys file needs a rule set.
+
+## `machine-rows-treasury-own-view.txt`, `machine-rows-vendor-own-view.txt`
+
+The tab-separated rows of the two views with an own keys file, from a `cwt`
+built from commit `47d9687` (the build tree differed from it only under
+`specs/`). Run in the repository root, the vault any file, descriptor 900
+closed:
+
+    cwt sign test/fixtures/signer-view/treasury-bundle.json \
+        --signing-key-vault <a file> --network-magic 764824073 \
+        --passphrase-fd 900 \
+        --rules test/fixtures/signer-view/internal-movement \
+        --local-overlay test/fixtures/signer-view/treasury-own.ttl \
+        2>&1 | grep -P '\t' \
+        > test/fixtures/signer-view/machine-rows-treasury-own-view.txt
+
+    cwt sign test/fixtures/signer-view/vendor-bundle.json \
+        --signing-key-vault <a file> --network-magic 764824073 \
+        --passphrase-fd 900 \
+        --rules <the directory inertPackage wrote> \
+        --local-overlay test/fixtures/signer-view/vendor-own.ttl \
+        2>&1 | grep -P '\t' \
+        > test/fixtures/signer-view/machine-rows-vendor-own-view.txt
+
+They are not regenerated.

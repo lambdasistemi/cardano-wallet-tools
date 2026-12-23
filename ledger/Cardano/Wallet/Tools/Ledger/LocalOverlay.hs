@@ -19,6 +19,7 @@ module Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( -- * Reading one
       LocalOverlay
     , loadLocalOverlay
+    , localStatements
     , refuseRedefinitions
     , refuseMalformed
 

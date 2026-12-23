@@ -31,13 +31,11 @@ module Cardano.Wallet.Tools.Ledger.SignView
     , outputDatumLines
 
       -- * Spelling shared with the payments
-    , addressSpelling
-    , assetsText
+    , outputText
     , outputScriptLines
 
-      -- * The names an overlay gives
-    , labelText
-    , overlayNames
+      -- * The inputs the graph cannot hold
+    , byronInputLines
     ) where
 
 import Cardano.Crypto.Hash (hashToBytes)
@@ -46,8 +44,6 @@ import Cardano.Ledger.Address
     , AccountId (..)
     , Addr (..)
     , Withdrawals (..)
-    , serialiseAccountAddress
-    , serialiseAddr
     )
 import Cardano.Ledger.Api.Scripts.Data
     ( Datum (..)
@@ -97,7 +93,6 @@ import Cardano.Ledger.Api.Tx.Wits
     )
 import Cardano.Ledger.BaseTypes
     ( EpochNo (..)
-    , Network (..)
     , SlotNo (..)
     , StrictMaybe (..)
     , TxIx (..)
@@ -146,6 +141,7 @@ import Cardano.Ledger.Mary.Value
     , MaryValue (..)
     , MultiAsset (..)
     , PolicyID (..)
+    , flattenMultiAsset
     )
 import Cardano.Ledger.Plutus.Data (Data)
 import Cardano.Ledger.Plutus.ExUnits (ExUnits (..))
@@ -158,14 +154,7 @@ import Cardano.Tx.Graph.Emit.Blueprint
     , decodeDatumForOutput
     , decodeRedeemerForPurpose
     )
-import Cardano.Tx.RuleSet (PackageOverlay (..), RuleSetPackage (..))
-import Cardano.Tx.Shacl
-    ( Literal (..)
-    , Term (Iri, Lit)
-    , Triple (..)
-    )
-import Cardano.Tx.Shacl.Rdf (rdfType)
-import Cardano.Wallet.Tools.Ledger.Address (addressText)
+import Cardano.Tx.RuleSet (RuleSetPackage (..))
 import Cardano.Wallet.Tools.Ledger.Amount
     ( adaText
     , groupedText
@@ -174,6 +163,19 @@ import Cardano.Wallet.Tools.Ledger.Amount
     )
 import Cardano.Wallet.Tools.Ledger.Bundle (BundleTransaction (..))
 import Cardano.Wallet.Tools.Ledger.Envelope (hexText)
+import Cardano.Wallet.Tools.Ledger.Names
+    ( Names
+    , accountNamed
+    , addressNamed
+    , credentialNamed
+    , ownerNamed
+    , policyLabel
+    , poolNamed
+    , requiredSignerNamed
+    , rewardsNamed
+    , scriptLabel
+    , spentLabel
+    )
 import Cardano.Wallet.Tools.Ledger.NetFlow
     ( Amounts (..)
     , NetFlow (..)
@@ -188,18 +190,16 @@ import Cardano.Wallet.Tools.Ledger.Resolution
     , resolvedOutputs
     )
 import Cardano.Wallet.Tools.Ledger.Rules (visible)
-import Codec.Binary.Bech32 qualified as Bech32
 import Data.Bits (shiftL, shiftR, testBit, xor, (.&.), (.|.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Base16 qualified as B16
 import Data.ByteString.Lazy qualified as BL
 import Data.ByteString.Short qualified as SBS
 import Data.Foldable (toList)
-import Data.List (nub, sort, sortOn)
+import Data.List (sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe, isJust, listToMaybe)
+import Data.Maybe (isJust, listToMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -209,13 +209,6 @@ import Data.Word (Word32, Word64, Word8)
 import Lens.Micro ((^.))
 
 type ConwayTx = Tx TopTx ConwayEra
-
--- | An address as bech32 text, or as @byron:@ and hex for a Byron address.
-addressSpelling :: Addr -> Text
-addressSpelling address = case address of
-    Addr{} -> addressText address
-    AddrBootstrap{} ->
-        "byron:" <> T.pack (hexText (serialiseAddr address))
 
 -- | The number of assets of a value, spelled as the payments spell it.
 assetsText :: MaryValue -> Text
@@ -233,13 +226,13 @@ carries nothing to resolve them with, or one of them is not resolved, one
 line says that it cannot be computed.
 -}
 netFlowLines
-    :: Maybe RuleSetPackage
+    :: Names
     -> Maybe Resolution
     -- ^ nothing for a bundle that carries no producers, as in version 1
     -> BundleTransaction
     -> ConwayTx
     -> [Text]
-netFlowLines rules resolution entry tx =
+netFlowLines names resolution entry tx =
     case resolution >>= flowWith of
         Nothing ->
             [ "  net flow by owner: cannot be computed, the bundle does not carry the outputs this transaction spends"
@@ -250,7 +243,6 @@ netFlowLines rules resolution entry tx =
         netFlow
             (resolvedOutputs known (bundleTxIdentity entry))
             (tx ^. bodyTxL)
-    names = maybe Map.empty overlayNames (rules >>= packageOverlay)
 
 -- | The rows of a flow, and the note on tokens when one of them names one.
 flowRows :: Names -> NetFlow -> [Text]
@@ -309,26 +301,18 @@ ownerRows names flow =
             | out > 0 && back > 0 = unitsText (back - out) <> amounts
             | otherwise = unitsText (back - out)
 
-{- | An owner as a row names it: the overlay's labels of its payment
-credential, or its first address in full; the number of its addresses when
-it has more than one. A reward account is the rewards of its stake label
-or of its stake address.
+{- | An owner as a row names it: the name of its payment credential, or its
+first address when it has none; the number of its addresses when it has
+more than one. A reward account is the rewards of its stake credential.
 -}
 ownerName :: Names -> OwnerFlow -> Text
 ownerName names flow = case owner flow of
-    ByronOwner address -> addressSpelling address
-    RewardOwner account@(AccountAddress _ (AccountId credential)) ->
-        "rewards of "
-            <> fromMaybe
-                (accountText account)
-                (labelsBare names (stakeKey credential))
+    ByronOwner address -> addressNamed names address
+    RewardOwner account -> rewardsNamed names account
     PaymentOwner _ -> foldMap named (listToMaybe (addresses flow))
   where
     named first =
-        fromMaybe
-            (addressSpelling first)
-            (paymentCredential first >>= labelsBare names)
-            <> several (length (addresses flow))
+        ownerNamed names first <> several (length (addresses flow))
     several n
         | n > 1 = " (" <> showT n <> " addresses)"
         | otherwise = ""
@@ -474,15 +458,16 @@ validityLines magic tx =
 
 {- | The sections of a transaction, in the order the signer reads them:
 what the lines say is computed from the decoded transaction, the bundle's
-resolution of the references it makes, and the overlay of the rule set.
+resolution of the references it makes, and the names of the view.
 -}
 transactionSections
     :: Maybe RuleSetPackage
+    -> Names
     -> Resolution
     -> BundleTransaction
     -> ConwayTx
     -> [Text]
-transactionSections rules resolution entry tx =
+transactionSections rules names resolution entry tx =
     metadataSection tx
         <> requiredSignersSection
         <> referencesSection "inputs" (toList (body ^. inputsTxBodyL))
@@ -491,9 +476,7 @@ transactionSections rules resolution entry tx =
             (toList (body ^. collateralInputsTxBodyL))
         <> totalCollateralSection body
         <> collateralReturnSection
-        <> referencesSection
-            "reference inputs"
-            (toList (body ^. referenceInputsTxBodyL))
+        <> referenceInputsSection
         <> certificatesSection names (toList (body ^. certsTxBodyL))
         <> withdrawalsSection names (body ^. withdrawalsTxBodyL)
         <> witnessScriptsSection names tx
@@ -505,12 +488,17 @@ transactionSections rules resolution entry tx =
             (tx ^. witsTxL . rdmrsTxWitsL)
   where
     body = tx ^. bodyTxL
-    names = maybe Map.empty overlayNames (rules >>= packageOverlay)
     resolved = resolvedOutputs resolution (bundleTxIdentity entry)
-    referencesSection name refs = case refs of
+    referencesSection name = referencesUnder name ""
+    referenceInputsSection =
+        referencesUnder
+            "reference inputs"
+            " (read, not spent)"
+            (toList (body ^. referenceInputsTxBodyL))
+    referencesUnder name said refs = case refs of
         [] -> ["  " <> name <> ": none"]
         _ ->
-            ("  " <> name <> ": " <> count refs)
+            ("  " <> name <> ": " <> count refs <> said)
                 : [ "    " <> referenceText ref <> row ref
                   | ref <- refs
                   ]
@@ -526,31 +514,24 @@ transactionSections rules resolution entry tx =
             signers ->
                 ("  required signers: " <> count signers)
                     : [ "    "
-                        <> hexBytes bytes
-                        <> keyLabelText names bytes
+                        <> requiredSignerNamed names (hashToBytes hash)
                       | KeyHash hash <- signers
-                      , let bytes = hashToBytes hash
                       ]
     collateralReturnSection = case body ^. collateralReturnTxBodyL of
         SNothing -> ["  collateral return: none"]
         SJust out ->
             ("  collateral return: " <> outputText names out)
                 : ( outputDatumLines rules tx out
-                        <> referenceScriptLines names out
+                        <> outputScriptLines names out
                   )
 
 {- | The row under an output, or under the collateral return, that carries
-a reference script: the script's hash, the label of an overlay entity that
-declares the hash, its language and its size in bytes as the ledger counts
-it. An output with no reference script has no row.
+a reference script: the script's hash, its name when it has one, its
+language and its size in bytes as the ledger counts it. An output with no
+reference script has no row.
 -}
-outputScriptLines :: Maybe RuleSetPackage -> TxOut ConwayEra -> [Text]
-outputScriptLines rules =
-    referenceScriptLines
-        (maybe Map.empty overlayNames (rules >>= packageOverlay))
-
-referenceScriptLines :: Names -> TxOut ConwayEra -> [Text]
-referenceScriptLines names out = case out ^. referenceScriptTxOutL of
+outputScriptLines :: Names -> TxOut ConwayEra -> [Text]
+outputScriptLines names out = case out ^. referenceScriptTxOutL of
     SNothing -> []
     SJust script ->
         [ "    reference script: "
@@ -560,11 +541,11 @@ referenceScriptLines names out = case out ^. referenceScriptTxOutL of
             <> " bytes"
         ]
 
--- | A script by its hash, the label an overlay gives the hash, and its language.
+-- | A script by its hash, its name when it has one, and its language.
 scriptText :: Names -> Script ConwayEra -> Text
 scriptText names script =
     hexBytes bytes
-        <> strictLabelsText (scriptLabels names bytes)
+        <> scriptLabel names bytes
         <> " "
         <> languageText script
   where
@@ -583,32 +564,9 @@ languageText = \case
     PlutusScript (ConwayPlutusV2 _) -> "Plutus V2"
     PlutusScript (ConwayPlutusV3 _) -> "Plutus V3"
 
-{- | The labels of the entities that declare the hash of a script, whatever
-the use the overlay says the script is for: an address, a stake address, a
-DRep, a committee member or a policy. A key of the same bytes names nothing.
--}
-scriptLabels :: Names -> ByteString -> Maybe [Text]
-scriptLabels names bytes =
-    case sort . nub $
-        concat
-            [ Map.findWithDefault [] (kind, bytes) names
-            | kind <- scriptKinds
-            ] of
-        [] -> Nothing
-        labels -> Just labels
-  where
-    scriptKinds =
-        [ "PaymentScript"
-        , "StakeScript"
-        , "DRepScript"
-        , "CommitteeColdScript"
-        , "CommitteeHotScript"
-        , "Policy"
-        ]
-
 {- | The certificates of the body, in the order of the body, each with its
 index (the one a redeemer's @certifying@ points at), its kind, the credential
-or pool it is about with the label an overlay gives it, and the deposit,
+or pool it is about with its name, and the deposit,
 refund, pool or DRep it carries.
 -}
 certificatesSection :: Names -> [TxCert ConwayEra] -> [Text]
@@ -636,10 +594,10 @@ certificateParts names = \case
     -- by their synonyms and the last alternative of the constructor is
     -- the one nothing reaches
     RegPoolTxCert params ->
-        ("pool registration", " " <> poolText names (sppId params))
+        ("pool registration", " " <> poolNamed names (sppId params))
     RetirePoolTxCert pool (EpochNo epoch) ->
         ( "pool retirement"
-        , " " <> poolText names pool <> ", epoch " <> showT epoch
+        , " " <> poolNamed names pool <> ", epoch " <> showT epoch
         )
     ConwayTxCertPool _ -> ("pool certificate", "")
     ConwayTxCertDeleg cert -> case cert of
@@ -672,34 +630,34 @@ certificateParts names = \case
         ConwayRegDRep credential deposit _ ->
             ( "DRep registration"
             , " "
-                <> credentialText names drepKinds credential
+                <> credentialNamed names drepKinds credential
                 <> ", deposit "
                 <> adaAmount deposit
             )
         ConwayUnRegDRep credential refund ->
             ( "DRep deregistration"
             , " "
-                <> credentialText names drepKinds credential
+                <> credentialNamed names drepKinds credential
                 <> ", refund "
                 <> adaAmount refund
             )
         ConwayUpdateDRep credential _ ->
             ( "DRep update"
-            , " " <> credentialText names drepKinds credential
+            , " " <> credentialNamed names drepKinds credential
             )
         ConwayAuthCommitteeHotKey cold hot ->
             ( "committee hot key authorization"
             , " cold "
-                <> credentialText names coldKinds cold
+                <> credentialNamed names coldKinds cold
                 <> ", hot "
-                <> credentialText names hotKinds hot
+                <> credentialNamed names hotKinds hot
             )
         ConwayResignCommitteeColdKey cold _ ->
             ( "committee cold key resignation"
-            , " " <> credentialText names coldKinds cold
+            , " " <> credentialNamed names coldKinds cold
             )
   where
-    staking = credentialText names ("StakeKey", "StakeScript")
+    staking = credentialNamed names ("StakeKey", "StakeScript")
     drepKinds = ("DRepKey", "DRepScript")
     coldKinds = ("CommitteeColdKey", "CommitteeColdScript")
     hotKinds = ("CommitteeHotKey", "CommitteeHotScript")
@@ -707,46 +665,24 @@ certificateParts names = \case
         SNothing -> Nothing
         SJust x -> Just x
     delegateeText = \case
-        DelegStake pool -> "to pool " <> poolText names pool
+        DelegStake pool -> "to pool " <> poolNamed names pool
         DelegVote drep -> "to DRep " <> drepText drep
         DelegStakeVote pool drep ->
-            "to pool " <> poolText names pool <> ", to DRep " <> drepText drep
+            "to pool " <> poolNamed names pool <> ", to DRep " <> drepText drep
     drepText = \case
         DRepKeyHash hash ->
-            credentialText names drepKinds (KeyHashObj hash)
+            credentialNamed names drepKinds (KeyHashObj hash)
         DRepScriptHash hash ->
-            credentialText names drepKinds (ScriptHashObj hash)
+            credentialNamed names drepKinds (ScriptHashObj hash)
         DRepAlwaysAbstain -> "always abstain"
         DRepAlwaysNoConfidence -> "always no confidence"
-
--- | A pool by its id, with the label an overlay gives it.
-poolText :: Names -> KeyHash r -> Text
-poolText names (KeyHash hash) =
-    hexBytes bytes
-        <> strictLabelsText (Map.lookup ("PoolId", bytes) names)
-  where
-    bytes = hashToBytes hash
-
-{- | A credential as @key@ or @script@ and its hash, with the label of an
-entity that declares the bytes under the kind of that use.
--}
-credentialText :: Names -> (Text, Text) -> Credential r -> Text
-credentialText names (keyKind, scriptKind) = \case
-    KeyHashObj (KeyHash hash) -> spelled "key " keyKind (hashToBytes hash)
-    ScriptHashObj (ScriptHash hash) ->
-        spelled "script " scriptKind (hashToBytes hash)
-  where
-    spelled word kind bytes =
-        word
-            <> hexBytes bytes
-            <> strictLabelsText (Map.lookup (kind, bytes) names)
 
 -- | An amount of lovelace as a row shows it, in ADA.
 adaAmount :: Coin -> Text
 adaAmount amount = adaText amount <> " ADA"
 
-{- | The withdrawals of the body, each by its reward address, the label an
-overlay gives the stake credential of the address, and the amount taken.
+{- | The withdrawals of the body, each by its reward address, the name of
+the stake credential of the address, and the amount taken.
 -}
 withdrawalsSection :: Names -> Withdrawals -> [Text]
 withdrawalsSection names (Withdrawals entries) =
@@ -755,23 +691,13 @@ withdrawalsSection names (Withdrawals entries) =
         rows ->
             ("  withdrawals: " <> count rows)
                 : [ "    "
-                    <> accountText account
-                    <> accountLabel account
+                    <> accountNamed names account
                     <> " "
                     <> adaAmount amount
                   | (account, amount) <- rows
                   ]
-  where
-    accountLabel (AccountAddress _ (AccountId credential)) =
-        strictLabelsText (Map.lookup (stakeKey credential) names)
 
--- | The kind and the bytes under which an overlay declares a stake credential.
-stakeKey :: Credential r -> (Text, ByteString)
-stakeKey = \case
-    KeyHashObj (KeyHash hash) -> ("StakeKey", hashToBytes hash)
-    ScriptHashObj (ScriptHash hash) -> ("StakeScript", hashToBytes hash)
-
-{- | The scripts of the witness set, each by hash, label and language, in
+{- | The scripts of the witness set, each by hash, name and language, in
 the order of their hashes. The hash is the one the ledger computes for the
 script, not the key the witness set files it under.
 -}
@@ -788,14 +714,15 @@ item the redeemer points at, found in the body by the index the ledger
 gives it, the data and the execution units. They are not checked against
 the script integrity hash, and the line says so.
 
-With a rule set package a line says more of what it drives: the label an
-overlay gives the payment credential of a spent input, a policy or the
-credential of a reward account, the word @unresolved@ for an input the
-bundle does not resolve, the kind of a certificate, the voter. And when
+A reward account is followed by its name, as on every row. With a rule
+set package a line says more of what it drives: the name of the address
+of a spent input or of a policy when there is one, the word @unresolved@
+for an input the bundle does not resolve, the kind of a certificate, the
+voter. And when
 the blueprint of the script the ledger runs for the purpose decodes the
 data, the data is shown by the names of the blueprint's fields, as a typed
 datum is; data it does not decode is shown as carried, followed by a line
-saying so. With no rule set a line is what it always was.
+saying so.
 -}
 redeemersSection
     :: Maybe RuleSetPackage
@@ -865,7 +792,7 @@ redeemersSection rules names resolved body redeemers =
                     Driven
                         ( "spend "
                             <> referenceText ref
-                            <> detail (strictLabelText names (out ^. addrTxOutL))
+                            <> detail (spentLabel names (out ^. addrTxOutL))
                         )
                         ( (,) Spend
                             <$> paymentScript (out ^. addrTxOutL)
@@ -876,21 +803,14 @@ redeemersSection rules names resolved body redeemers =
                 Driven
                     ( "mint "
                         <> hexBytes (hashToBytes bytes)
-                        <> detail
-                            ( strictLabelsText
-                                (Map.lookup ("Policy", hashToBytes bytes) names)
-                            )
+                        <> detail (policyLabel names (hashToBytes bytes))
                     )
                     (Just (Mint, hash))
         ConwayRewarding (AsIx ix) -> case nth ix accounts of
             Nothing -> index "reward index" ix
             Just account@(AccountAddress _ (AccountId credential)) ->
                 Driven
-                    ( "reward "
-                        <> accountText account
-                        <> detail
-                            (strictLabelsText (Map.lookup (stakeKey credential) names))
-                    )
+                    ("reward " <> accountNamed names account)
                     ((,) Reward <$> credentialScript credential)
         ConwayCertifying (AsIx ix) -> case nth ix certificates of
             Nothing -> index "certifying" ix
@@ -951,33 +871,20 @@ guardrailScript = \case
     TreasuryWithdrawals _ (SJust hash) -> Just hash
     _ -> Nothing
 
-{- | A voter by its kind and its credential, with the label an overlay gives
-the credential, as the certificates spell the same credentials.
+{- | A voter by its kind and its credential, with the credential's name, as
+the certificates spell the same credentials.
 -}
 voterText :: Names -> Voter -> Text
 voterText names = \case
     CommitteeVoter credential ->
         "committee hot "
-            <> credentialText
+            <> credentialNamed
                 names
                 ("CommitteeHotKey", "CommitteeHotScript")
                 credential
     DRepVoter credential ->
-        "DRep " <> credentialText names ("DRepKey", "DRepScript") credential
-    StakePoolVoter pool -> "stake pool " <> poolText names pool
-
--- | A reward account as bech32 text, with the prefix of its network.
-accountText :: AccountAddress -> Text
-accountText account = case Bech32.humanReadablePartFromText prefix of
-    Right hrp ->
-        Bech32.encodeLenient
-            hrp
-            (Bech32.dataPartFromBytes (serialiseAccountAddress account))
-    Left _ -> error "Ledger.SignView: the prefix is not a bech32 prefix"
-  where
-    prefix = case aaNetworkId account of
-        Mainnet -> "stake"
-        Testnet -> "stake_test"
+        "DRep " <> credentialNamed names ("DRepKey", "DRepScript") credential
+    StakePoolVoter pool -> "stake pool " <> poolNamed names pool
 
 {- | Plutus data as it was carried, spelled from its encoding: a
 constructor with its tag and its fields in brackets, a list in brackets,
@@ -1088,21 +995,51 @@ referenceText (TxIn (TxId hash) (TxIx ix)) =
         <> "#"
         <> showT ix
 
-{- | An output as a row spells it: its address, the label of the overlay
-entity that declares the address's payment credential when there is one,
-its ADA and its number of assets.
+{- | An output as a row spells it: its address with its name and mark, its
+ADA and its number of assets.
 -}
 outputText :: Names -> TxOut ConwayEra -> Text
 outputText names out =
-    addressSpelling address
-        <> labelText names address
+    addressNamed names (out ^. addrTxOutL)
         <> " "
         <> adaAmount amount
         <> ", "
         <> assetsText value
   where
-    address = out ^. addrTxOutL
     value@(MaryValue amount _) = out ^. valueTxOutL
+
+{- | The lines that stand for the inputs of a transaction whose outputs the
+graph cannot hold: for each, the reference, the Byron address as the view
+spells it for an output, and what the output holds, from the resolution.
+They do not depend on the graph of the transaction being buildable.
+-}
+byronInputLines
+    :: Names -> Resolution -> BundleTransaction -> [Text]
+byronInputLines names resolution transaction =
+    [ "input "
+        <> referenceText ref
+        <> ": Byron address "
+        <> addressNamed names address
+        <> ", "
+        <> T.intercalate ", " (held out)
+    | (ref, out) <-
+        Map.toList
+            (resolvedOutputs resolution (bundleTxIdentity transaction))
+    , let address = out ^. addrTxOutL
+    , AddrBootstrap{} <- [address]
+    ]
+  where
+    held out =
+        let MaryValue lovelace assets = out ^. valueTxOutL
+        in  adaAmount lovelace
+                : [ showT amount
+                    <> " "
+                    <> hexBytes (hashToBytes hash)
+                    <> "."
+                    <> hexBytes (SBS.fromShort name)
+                  | (PolicyID (ScriptHash hash), AssetName name, amount) <-
+                        flattenMultiAsset assets
+                  ]
 
 {- | The lines under an output that say what its datum is, each indented
 below the row of the output: nothing for an output with no datum; for an
@@ -1176,103 +1113,6 @@ typedText datum value = case (constructorIndex datum, value) of
         OpenBytes hex -> "0x" <> plain hex
     -- a tab would move the columns of the line it is in
     plain = T.map (\c -> if c == '\t' then ' ' else c) . visible
-
--- * Names
-
-{- | What an overlay declares: for the kind and the bytes of an identifier,
-the labels of the entities that declare it. Keyed on kind and bytes, never
-on the name of the identifier's node.
--}
-type Names = Map (Text, ByteString) [Text]
-
--- | The labels of the entities that declare each identifier of the overlay.
-overlayNames :: PackageOverlay -> Names
-overlayNames overlay =
-    Map.map (sort . nub) . Map.fromListWith (<>) $
-        [ ((leaf, bytes), labels)
-        | entity <- entities
-        , let labels = literals entity (rdfs "label")
-        , not (null labels)
-        , identifier <- objects entity (cardano "hasIdentifier")
-        , [leaf] <- [literals identifier (cardano "leafType")]
-        , [hex] <- [literals identifier (cardano "bytesHex")]
-        , Right bytes <- [B16.decode (TE.encodeUtf8 hex)]
-        ]
-  where
-    statements = overlayTriples overlay
-    entities =
-        nub
-            [ s
-            | Triple s p o <- statements
-            , p == rdfType
-            , o == Iri (cardano "Entity")
-            ]
-    objects subject predicate =
-        [ o
-        | Triple s p o <- statements
-        , s == subject
-        , p == Iri predicate
-        ]
-    literals subject predicate =
-        nub [literalLexical found | Lit found <- objects subject predicate]
-    cardano =
-        ( "https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#" <>
-        )
-    rdfs = ("http://www.w3.org/2000/01/rdf-schema#" <>)
-
--- | The kind and bytes of the payment credential of an address.
-paymentCredential :: Addr -> Maybe (Text, ByteString)
-paymentCredential = \case
-    Addr _ (KeyHashObj (KeyHash hash)) _ ->
-        Just ("PaymentKey", hashToBytes hash)
-    Addr _ (ScriptHashObj (ScriptHash hash)) _ ->
-        Just ("PaymentScript", hashToBytes hash)
-    AddrBootstrap{} -> Nothing
-
--- | The label of the entity that declares a payment key, in parentheses.
-keyLabelText :: Names -> ByteString -> Text
-keyLabelText names bytes =
-    labelsText (Map.lookup ("PaymentKey", bytes) names)
-
-labelsText :: Maybe [Text] -> Text
-labelsText = labelsTextWith visible
-
-{- | The labels of a new row: control and format characters are replaced,
-the tab too, which the filter of the older rows keeps.
--}
-strictLabelsText :: Maybe [Text] -> Text
-strictLabelsText = labelsTextWith strictVisible
-
--- | The terminal-safe filter of the new rows, which replaces the tab too.
-strictVisible :: Text -> Text
-strictVisible = T.map noTab . visible
-  where
-    noTab c = if c == '\t' then ' ' else c
-
-{- | The labels of the entities that declare an identifier, joined, as a
-new row writes them and without parentheses.
--}
-labelsBare :: Names -> (Text, ByteString) -> Maybe Text
-labelsBare names identifier = case Map.lookup identifier names of
-    Just labels@(_ : _) ->
-        Just (T.intercalate ", " (map strictVisible labels))
-    _ -> Nothing
-
-labelsTextWith :: (Text -> Text) -> Maybe [Text] -> Text
-labelsTextWith filtered = \case
-    Just labels@(_ : _) ->
-        " (" <> T.intercalate ", " (map filtered labels) <> ")"
-    _ -> ""
-
--- | The label an address's payment credential has in the overlay, in parentheses.
-labelText :: Names -> Addr -> Text
-labelText names address =
-    labelsText (paymentCredential address >>= (`Map.lookup` names))
-
--- | The same label as a new row writes it: the filter of the new rows.
-strictLabelText :: Names -> Addr -> Text
-strictLabelText names address =
-    strictLabelsText (paymentCredential address >>= (`Map.lookup` names))
 
 -- * Metadata
 

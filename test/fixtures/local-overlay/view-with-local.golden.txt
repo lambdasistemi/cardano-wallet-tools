@@ -1,12 +1,15 @@
 network: Development network (magic 42)
 rule set: rules-under-test 1.0.0 sha256:c5c0c0dd21cd3d72b5f4fa61a9338983a3b2d7797389cee06b930c7f447c0fba, identity not pinned
 local overlay: @DIR@/local.ttl sha256:@SHA@
+names: from the rule set package, or from your local overlay when marked [mine]; unnamed: neither names it
+bundle signers listed: 1
+  1: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (signer.payer [mine])
 transaction 1 of 1: 724c5951f30790213cab26f71c848c70f9302bffac2e8e0226502fbef7202d77
   net flow by owner: cannot be computed, the bundle does not carry the outputs this transaction spends
   valid from: any time
   valid until: before slot 5000 (exclusive; the date cannot be established offline on a development network)
   fee 1.000000 ADA
-  output 0: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck [local], signer.payer [local]) 20.000000 ADA, 0 assets
+  output 0: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (signer.payer [mine]) [bundle signer 1] 20.000000 ADA, 0 assets
   output 1: addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua (ckeri.application) 2,000.000000 ADA, 0 assets
   metadata: none
   required signers: none
@@ -24,4 +27,4 @@ transaction 1 of 1: 724c5951f30790213cab26f71c848c70f9302bffac2e8e0226502fbef720
   input	724c5951f30790213cab26f71c848c70f9302bffac2e8e0226502fbef7202d77	6666666666666666666666666666666666666666666666666666666666666631#0	-	-	<unresolved>	<unresolved>	unresolved
   output	724c5951f30790213cab26f71c848c70f9302bffac2e8e0226502fbef7202d77	0	ada	-	20000000	addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck [local])	body
   output	724c5951f30790213cab26f71c848c70f9302bffac2e8e0226502fbef7202d77	1	ada	-	2000000000	addr_test1wqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcmxg9ua (ckeri.application)	body
-cwt: signing with vault @DIR@/fixed.age, no identity
+cwt: signing with vault @DIR@/fixed.age, no identity, bundle signer 1
