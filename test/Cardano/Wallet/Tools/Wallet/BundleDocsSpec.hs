@@ -84,12 +84,33 @@ spec = do
         -- the donation is described where the view is
         mapM_
             saysInView
-            [ "`donation N lovelace`"
+            [ "`donation N ADA`"
             , "right after the fee line"
             , "treasury donation"
             , "leaves the transaction like the fee"
-            , "does not add up a balance"
             ]
+        -- the first lines are described where the view is, with what they
+        -- are computed from and what they do not prove
+        mapM_
+            saysInView
+            [ "`network: Mainnet · real ADA`"
+            , "only by the magic the bundle declares"
+            , "`net flow by owner:`"
+            , "from the decoded body and the outputs"
+            , "`(fee payer)`"
+            , "`does not balance:"
+            , "cannot be computed"
+            , "`valid from:`"
+            , "`valid until:`"
+            , "neither the name nor a decimal scale is verified"
+            , "one second"
+            , "takes the collateral instead"
+            , "written as UTF-8"
+            , "keep raw lovelace"
+            ]
+        it "no longer says the view adds up no balance" $
+            viewSection
+                `shouldNotSatisfy` isInfixOf "does not add up a balance"
         -- the redeemer lines are described where the view is
         mapM_
             saysInView
@@ -99,7 +120,7 @@ spec = do
             , "the voter"
             , "typed by the names the blueprint gives its fields"
             , "`redeemer does not match the blueprint of its script`"
-            , "byte-identical to what they were before"
+            , "Without a rule set a redeemer line names nothing"
             ]
         let documentedBlock marker =
                 lines

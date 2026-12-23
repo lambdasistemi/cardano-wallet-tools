@@ -121,11 +121,14 @@ library ledger
   hs-source-dirs:  ledger
   exposed-modules:
     Cardano.Wallet.Tools.Ledger.Address
+    Cardano.Wallet.Tools.Ledger.Amount
     Cardano.Wallet.Tools.Ledger.Bundle
     Cardano.Wallet.Tools.Ledger.Bundle.Types
     Cardano.Wallet.Tools.Ledger.Cli.Bundle
     Cardano.Wallet.Tools.Ledger.Envelope
     Cardano.Wallet.Tools.Ledger.LocalOverlay
+    Cardano.Wallet.Tools.Ledger.NetFlow
+    Cardano.Wallet.Tools.Ledger.NetworkTime
     Cardano.Wallet.Tools.Ledger.Payment
     Cardano.Wallet.Tools.Ledger.Recipient
     Cardano.Wallet.Tools.Ledger.RequiredSigners
@@ -153,6 +156,7 @@ library ledger
     , containers
     , microlens
     , text
+    , time
     , tx-rdf-core
     , tx-rdf-rules
 
@@ -297,8 +301,10 @@ test-suite spec
     Cardano.Wallet.Tools.Ledger.EnvelopeSpec
     Cardano.Wallet.Tools.Ledger.NetworkGuardSpec
     Cardano.Wallet.Tools.Ledger.PaymentSpec
+    Cardano.Wallet.Tools.Ledger.SignViewDatesSpec
     Cardano.Wallet.Tools.Ledger.SignViewDatumSpec
     Cardano.Wallet.Tools.Ledger.SignViewDonationSpec
+    Cardano.Wallet.Tools.Ledger.SignViewFlowSpec
     Cardano.Wallet.Tools.Ledger.SignViewRedeemerSpec
     Cardano.Wallet.Tools.Ledger.SignViewScriptsSpec
     Cardano.Wallet.Tools.Ledger.SignViewSpec
@@ -356,6 +362,8 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.SignKeyMembershipSpec
     Cardano.Wallet.Tools.Wallet.SignOutputNamesSpec
     Cardano.Wallet.Tools.Wallet.SignTxKeyGuardSpec
+    Cardano.Wallet.Tools.Wallet.SignViewFixturesSpec
+    Cardano.Wallet.Tools.Wallet.SignViewLocaleSpec
     Cardano.Wallet.Tools.Wallet.SubmitBoundarySpec
     Cardano.Wallet.Tools.Wallet.SubmitBytesSpec
     Cardano.Wallet.Tools.Wallet.SubmitChecksSpec
@@ -385,6 +393,7 @@ test-suite spec
     Support.Selection
     Support.Send
     Support.SignView
+    Support.SignViewFlow
     Support.SignViewRedeemers
     Support.SignViewScripts
     Support.Terminal

@@ -92,6 +92,7 @@ import Data.List.NonEmpty (toList)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import Data.Text.IO qualified as TIO
 import Data.Word (Word32)
 import OptEnvConf (Parser, checkMapEither, optional)
@@ -205,7 +206,7 @@ runSignWith signerOf label variables options = runExceptT $ do
         taken <- lift (pathTaken path)
         when taken . throwE $
             "the witness file already exists: " <> T.pack path
-    liftIO . mapM_ (TIO.hPutStrLn stderr) $
+    liftIO . mapM_ writeViewLine $
         signerView shown local bundle
             <> concatMap renderTransactionReport reports
     (key, used) <- ExceptT (openSigner resolved)
@@ -229,6 +230,14 @@ runSignWith signerOf label variables options = runExceptT $ do
   where
     unreadable = "cannot read the bundle file: " <> T.pack (signBundlePath options)
     refusalLines = T.pack . foldr1 (\a b -> a <> "\n" <> label <> ": " <> b)
+
+{- | A line of the view on standard error, as UTF-8 bytes. The view writes
+names and labels that may be outside ASCII, which the encoding of the C
+locale cannot write; the process would stop there, with the view cut short.
+-}
+writeViewLine :: Text -> IO ()
+writeViewLine line =
+    BS.hPut stderr (TE.encodeUtf8 (line <> "\n"))
 
 -- | Whether anything is at the path, a symbolic link included.
 pathTaken :: FilePath -> IO Bool

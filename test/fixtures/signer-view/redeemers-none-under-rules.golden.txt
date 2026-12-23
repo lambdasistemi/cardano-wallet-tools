@@ -1,23 +1,37 @@
 transaction 1 of 1: 59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609e118
-  fee 1000000 lovelace
-  output 0: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck 2000000000 lovelace, 0 assets
+  net flow by owner:
+    -11.000000 ADA  Alpha Spend
+    -12.000000 ADA  addr_test1wz329g4z52329g4z52329g4z52329g4z52329g4z52329gsng56un
+    -0.000001 ADA  rewards of Alpha Stake
+    -0.000002 ADA  rewards of stake_test17rpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9ssxwrtu4
+    +2,000.000000 ADA  addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck
+    +2.000483 ADA  deposits held by the ledger
+    -2.000000 ADA  deposits returned by the ledger
+    minted token b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1.: +1 units
+    minted token b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2.: +1 units
+    does not balance: -1,978.000480 ADA unaccounted, the ledger would refuse it
+    does not balance: +1 units of token b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1. unaccounted, the ledger would refuse it
+    does not balance: +1 units of token b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2. unaccounted, the ledger would refuse it
+    token names are as the token writes them and units are raw: neither the name nor a decimal scale is verified
+  valid from: any time
+  valid until: before slot 5000 (exclusive; the date cannot be established offline on a development network)
+  fee 1.000000 ADA
+  output 0: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck 2,000.000000 ADA, 0 assets
   metadata: none
   required signers: none
-  invalid before: none
-  invalid hereafter: slot 5000
   inputs: 2
-    fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#0 addr_test1wzs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rggqxgwml (Alpha Spend) 11000000 lovelace, 0 assets
-    fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#1 addr_test1wz329g4z52329g4z52329g4z52329g4z52329g4z52329gsng56un 12000000 lovelace, 0 assets
+    fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#0 addr_test1wzs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rggqxgwml (Alpha Spend) 11.000000 ADA, 0 assets
+    fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#1 addr_test1wz329g4z52329g4z52329g4z52329g4z52329g4z52329gsng56un 12.000000 ADA, 0 assets
   collateral inputs: none
   total collateral: none
   collateral return: none
   reference inputs: none
   certificates: 2
     0: delegation script d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1, to pool 34343434343434343434343434343434343434343434343434343434
-    1: deregistration script d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2, refund 2000000 lovelace
+    1: deregistration script d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2, refund 2.000000 ADA
   withdrawals: 2
-    stake_test17rqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qursg4qllme (Alpha Stake) 1 lovelace
-    stake_test17rpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9ssxwrtu4 2 lovelace
+    stake_test17rqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qursg4qllme (Alpha Stake) 0.000001 ADA
+    stake_test17rpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9ssxwrtu4 0.000002 ADA
   witness scripts: none
   redeemers: none
   fee	59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609e118	-	ada	-	1000000	-	body

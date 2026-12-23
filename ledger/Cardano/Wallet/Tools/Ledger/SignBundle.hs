@@ -6,9 +6,10 @@ License     : Apache-2.0
 
 The two halves of signing a bundle that need the ledger and no file. The
 signer's view is computed from the decoded bodies, never from what the
-bundle says: each transaction's identity, its fee and each output's
-address, lovelace and number of assets, then the rows of its asset-flow
-view. What the builder says about its transactions is not shown. The witnesses are one raw pair of key and
+bundle says: the network, then each transaction's identity, the net flow
+by owner, its validity bounds, its fee and each output's address, ADA and
+number of assets, then the rows of its asset-flow view. What the builder
+says about its transactions is not shown. The witnesses are one raw pair of key and
 signature per transaction, signed over the body hash of the transaction
 as the ledger decodes it; a key that is not among the bundle's signers
 signs nothing that is returned.
@@ -41,6 +42,7 @@ import Cardano.Wallet.Tools.Ledger.Address
     ( enterpriseAddress
     , keyHashOfVerificationKey
     )
+import Cardano.Wallet.Tools.Ledger.Amount (adaText)
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , BundleRefusal
@@ -57,6 +59,7 @@ import Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( LocalOverlay
     , localLine
     )
+import Cardano.Wallet.Tools.Ledger.NetworkTime (networkName)
 import Cardano.Wallet.Tools.Ledger.Resolution
     ( noResolution
     , resolveBundle
@@ -73,10 +76,12 @@ import Cardano.Wallet.Tools.Ledger.SignView
     ( addressSpelling
     , assetsText
     , labelText
+    , netFlowLines
     , outputDatumLines
     , outputScriptLines
     , overlayNames
     , transactionSections
+    , validityLines
     )
 import Cardano.Wallet.Tools.Sign
     ( DetachedWitness (..)
@@ -121,14 +126,15 @@ renderSignRefusal = \case
     SignNoVerificationKey -> "the signer gave no verification key"
 
 {- | The lines a signer reads before asking for the passphrase, on
-standard error: the rule set package that is applied, with whether its
-identity was pinned, or the line that says no rules are applied; the
-signer's own overlay joined to it, when there is one; then, for each
-transaction in order, its identity, its fee, the treasury donation when it
-has one, and each output as the decoded body pays it, with the label the
+standard error: the network of the bundle; the rule set package that is
+applied, with whether its identity was pinned, or the line that says no
+rules are applied; the signer's own overlay joined to it, when there is
+one; then, for each transaction in order, its identity, the net flow by
+owner, its validity bounds, its fee, the treasury donation when it has
+one, and each output as the decoded body pays it, with the label the
 overlay gives its address when it names it, as an input row does, then its
-asset-flow rows, named by the rule set's overlay when there is one. When the
-rows cannot be rendered, one line says why.
+asset-flow rows, named by the rule set's overlay when there is one. When
+the rows cannot be rendered, one line says why.
 -}
 signerView
     :: Maybe (PinStatus, RuleSetPackage)
@@ -136,7 +142,9 @@ signerView
     -> Bundle
     -> [Text]
 signerView applied local bundle =
-    [maybe noRulesLine (uncurry identityLine) applied]
+    [ "network: " <> networkName (bundleNetworkMagic bundle)
+    , maybe noRulesLine (uncurry identityLine) applied
+    ]
         <> foldMap (pure . localLine) local
         <> concat (zipWith one [1 :: Int ..] transactions)
   where
@@ -155,6 +163,9 @@ signerView applied local bundle =
                 <> flow tx
     names = maybe Map.empty overlayNames (rules >>= packageOverlay)
     resolution = fromRight noResolution (resolveBundle bundle)
+    -- a bundle without producers resolves nothing, so it has no flow even
+    -- for a transaction that has no input to resolve
+    carried = resolution <$ bundleProducers bundle
     flow tx =
         ( case assetFlowLines rules resolution tx of
             Left why ->
@@ -166,7 +177,9 @@ signerView applied local bundle =
         Left why -> ["  cannot be decoded: " <> Text.pack why]
         Right transaction ->
             let body = transaction ^. bodyTxL
-            in  feeLines body
+            in  netFlowLines rules carried tx transaction
+                    <> validityLines (bundleNetworkMagic bundle) transaction
+                    <> feeLines body
                     <> concat
                         [ ( "  output "
                                 <> Text.pack (show index)
@@ -174,8 +187,8 @@ signerView applied local bundle =
                                 <> addressSpelling (out ^. addrTxOutL)
                                 <> labelText names (out ^. addrTxOutL)
                                 <> " "
-                                <> Text.pack (show lovelace)
-                                <> " lovelace, "
+                                <> adaText amount
+                                <> " ADA, "
                                 <> assetsText (out ^. valueTxOutL)
                           )
                             : ( outputDatumLines rules transaction out
@@ -183,7 +196,7 @@ signerView applied local bundle =
                               )
                         | (index, out) <-
                             zip [0 :: Int ..] (toList (body ^. outputsTxBodyL))
-                        , let MaryValue (Coin lovelace) _ = out ^. valueTxOutL
+                        , let MaryValue amount _ = out ^. valueTxOutL
                         ]
                     <> transactionSections rules resolution tx transaction
 
@@ -192,13 +205,12 @@ signerView applied local bundle =
 -}
 feeLines :: TxBody TopTx ConwayEra -> [Text]
 feeLines body =
-    ("  fee " <> Text.pack (show fee) <> " lovelace")
-        : [ "  donation " <> Text.pack (show donated) <> " lovelace"
-          | donated /= 0
+    ("  fee " <> adaText (body ^. feeTxBodyL) <> " ADA")
+        : [ "  donation " <> adaText donated <> " ADA"
+          | donated /= Coin 0
           ]
   where
-    Coin fee = body ^. feeTxBodyL
-    Coin donated = body ^. treasuryDonationTxBodyL
+    donated = body ^. treasuryDonationTxBodyL
 
 {- | The witness of every transaction of the bundle, in order, with the
 identity it is for: the bundle is checked, each body is signed over the

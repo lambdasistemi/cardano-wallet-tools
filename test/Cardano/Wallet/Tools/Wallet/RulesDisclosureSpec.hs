@@ -48,6 +48,10 @@ spec =
 noRulesLine :: String
 noRulesLine = "no rules applied"
 
+-- | The line @cwt sign@ opens with, for the bundles of these specs.
+networkLine :: String
+networkLine = "network: Development network (magic 42)"
+
 -- | What a pin adds to the identity of the package on a line.
 matched, notPinned :: String
 matched = ", identity matched"
@@ -199,9 +203,9 @@ checkSaysNoRules =
 signSaysNoRulesBeforeUnlock :: Spec
 signSaysNoRulesBeforeUnlock =
     describe
-        "sign-says-no-rules-before-unlock: sign with no package says so first, before the key is opened"
+        "sign-says-no-rules-before-unlock: sign with no package says so right after the network line, before the key is opened"
         $ do
-            it "is the first line, before the passphrase is asked for" $
+            it "follows the network line, before the passphrase is asked for" $
                 withStage allKeep $ \dir -> do
                     run <-
                         signWith
@@ -215,9 +219,9 @@ signSaysNoRulesBeforeUnlock =
                             []
                     -- the passphrase cannot be read: the view is all there is
                     refusedToSign dir run
-                    take 1 (errLines run) `shouldBe` [noRulesLine]
+                    take 2 (errLines run) `shouldBe` [networkLine, noRulesLine]
                     positionOf "cannot read the passphrase" run
-                        `shouldSatisfy` maybe False (> 0)
+                        `shouldSatisfy` maybe False (> 1)
             it
                 "is out while the program waits for the passphrase, before it is read"
                 $ withStage allKeep
@@ -238,10 +242,10 @@ signSaysNoRulesBeforeUnlock =
                             , "3"
                             ]
                     waiting `shouldBe` True
-                    take 1 (lines printed) `shouldBe` [noRulesLine]
+                    take 2 (lines printed) `shouldBe` [networkLine, noRulesLine]
                     printed `shouldSatisfy` (not . isInfixOf "signing with")
             it
-                "the same wait, with a package, shows the package line first (control)"
+                "the same wait, with a package, shows the package line in its place (control)"
                 $ withStage allKeep
                 $ \dir -> do
                     rules <- writeRuleSet (dir </> "set") paymentRules
@@ -259,9 +263,11 @@ signSaysNoRulesBeforeUnlock =
                             , "3"
                             ]
                     waiting `shouldBe` True
-                    take 1 (lines printed)
+                    take 2 (lines printed)
                         `shouldSatisfy` \case
-                            [line] -> "rule set: " `isPrefixOf` line
+                            [network, line] ->
+                                network == networkLine
+                                    && "rule set: " `isPrefixOf` line
                             _ -> False
                     printed `shouldSatisfy` (not . isInfixOf noRulesLine)
             it "is out before a key file that cannot be opened is refused" $
@@ -273,21 +279,24 @@ signSaysNoRulesBeforeUnlock =
                             ["--signing-key", dir </> "absent.skey"]
                             []
                     refusedToSign dir run
-                    take 1 (errLines run) `shouldBe` [noRulesLine]
-                    length (errLines run) `shouldSatisfy` (> 1)
+                    take 2 (errLines run) `shouldBe` [networkLine, noRulesLine]
+                    -- and the refusal of the key file comes after them
+                    positionOf "absent.skey" run
+                        `shouldSatisfy` maybe False (> 1)
             forM_ [("a vault", vaultArgs), ("a key file", keyFileArgs)] $
                 \(label, signer) ->
                     it
-                        ("is the first line and before the signer is named, with " <> label)
+                        ( "follows the network line and comes before the signer, with " <> label
+                        )
                         $ withStage allKeep
                         $ \dir -> do
                             run <- signWith [] dir (signer dir) []
                             signed dir 3 run
-                            take 1 (errLines run) `shouldBe` [noRulesLine]
+                            take 2 (errLines run) `shouldBe` [networkLine, noRulesLine]
                             length (filter (== noRulesLine) (errLines run))
                                 `shouldBe` 1
                             let signing = positionOf "signing with" run
-                            signing `shouldSatisfy` maybe False (> 0)
+                            signing `shouldSatisfy` maybe False (> 1)
                             runOut run `shouldSatisfy` (not . isInfixOf noRulesLine)
             it "is absent when a package was applied, pinned or not" $
                 withStage allKeep $ \dir -> do
@@ -334,7 +343,8 @@ packageLineSaysPin =
                     run <- signWithRules [] [] rules dir
                     signed dir 3 run
                     ruleSetLines run `shouldBe` [signLineOf facts notPinned]
-                    take 1 (errLines run) `shouldBe` [signLineOf facts notPinned]
+                    take 2 (errLines run)
+                        `shouldBe` [networkLine, signLineOf facts notPinned]
             it "sign, pinned from the flag, the variable and the key" $
                 withStage allKeep $ \dir -> do
                     rules <- writeRuleSet (dir </> "set") paymentRules
@@ -344,7 +354,8 @@ packageLineSaysPin =
                         run <- signWithRules environment flags rules dir
                         signed dir 3 run
                         ruleSetLines run `shouldBe` [signLineOf facts matched]
-                        take 1 (errLines run) `shouldBe` [signLineOf facts matched]
+                        take 2 (errLines run)
+                            `shouldBe` [networkLine, signLineOf facts matched]
             it
                 "a pin that does not match is refused with the loader's reason and no such line"
                 $ withStage allKeep
@@ -579,9 +590,16 @@ docsQuoteTheBinary =
                     let quoted = nub (map (instantiated facts) (quotedLines text))
                     -- the page quotes each of the five lines, and no other
                     sort quoted `shouldBe` sort expected
-                    -- and the five lines are the first of what the commands print
-                    let printed =
+                    -- and the five lines are the first of what check prints, and
+                    -- the ones right after the network line of what sign prints
+                    let signs = [unpinnedSign, pinnedSign]
+                        printed =
                             [ concat (take 1 (errLines run))
-                            | run <- [none, unpinnedCheck, pinnedCheck, unpinnedSign, pinnedSign]
+                            | run <- [none, unpinnedCheck, pinnedCheck]
                             ]
+                                <> [ concat (take 1 (drop 1 (errLines run)))
+                                   | run <- signs
+                                   ]
+                    map (take 1 . errLines) signs
+                        `shouldBe` [[networkLine], [networkLine]]
                     printed `shouldBe` expected

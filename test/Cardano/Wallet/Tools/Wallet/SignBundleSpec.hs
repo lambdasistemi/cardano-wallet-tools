@@ -68,6 +68,7 @@ import Support.Ledger
 import Support.Offline
 import Support.Rules (assetFlowRows)
 import Support.SignView
+import Support.SignViewFlow (adaFigure)
 import Support.Vault (publicOf, withTempDir)
 import Support.Wallet
 import System.Directory
@@ -386,15 +387,17 @@ seen = describe "the network, and what the signer sees" $ do
                     text = unlines block
                     others = [u | u <- txs, btxIdentity u /= btxIdentity t]
                 headOfLines block `shouldSatisfy` isInfixOf (hexOf (btxIdentity t))
-                text `shouldSatisfy` isInfixOf ("fee " <> show fee <> " lovelace")
+                text
+                    `shouldSatisfy` isInfixOf
+                        ("fee " <> adaFigure (fromIntegral fee) <> " ADA")
                 forM_ outputs $ \(address, lovelace, assets) ->
                     text
                         `shouldSatisfy` isInfixOf
                             ( ": "
                                 <> T.unpack address
                                 <> " "
-                                <> show lovelace
-                                <> " lovelace, "
+                                <> adaFigure (fromIntegral lovelace)
+                                <> " ADA, "
                                 <> show assets
                                 <> " asset"
                             )
@@ -440,7 +443,9 @@ seen = describe "the network, and what the signer sees" $ do
                 err = runErr run
             forM_ outputs $ \(address, lovelace, _) -> do
                 err `shouldSatisfy` isInfixOf (T.unpack address)
-                err `shouldSatisfy` isInfixOf (show lovelace <> " lovelace")
+                err
+                    `shouldSatisfy` isInfixOf
+                        (adaFigure (fromIntegral lovelace) <> " ADA")
             -- what the builder says about its transaction is not shown
             err `shouldSatisfy` (not . isInfixOf "qlyingaddress")
 
@@ -614,10 +619,12 @@ treasury = beforeAll treasuryRun $
                                     , "    f3ab64b0f97dcf0f91232754603283df5d75a1201337432c04d23e2e"
                                     ]
         it
-            "states the validity interval: no lower bound, invalid hereafter slot 206668799"
+            "states the validity interval: no lower bound, the deadline as a date"
             $ \run -> do
-                viewLines run `shouldContain` ["  invalid before: none"]
-                viewLines run `shouldContain` ["  invalid hereafter: slot 206668799"]
+                viewLines run `shouldContain` ["  valid from: any time"]
+                viewLines run
+                    `shouldContain` [ "  valid until: before 2026-12-25 21:44:50 UTC (slot 206668799, exclusive)"
+                                    ]
         it "lists the 4 reference inputs, in the ledger's order" $
             \run -> do
                 tx <- treasuryTransaction
@@ -644,10 +651,10 @@ treasury = beforeAll treasuryRun $
                                     row
                                 && not ("(" `isInfixOf` row)
                         _ -> False
-                viewLines run `shouldContain` ["  total collateral: 2171684 lovelace"]
+                viewLines run `shouldContain` ["  total collateral: 2.171684 ADA"]
                 sectionOf "collateral return" (viewLines run)
                     `shouldSatisfy` \case
-                        [row] -> isInfixOf " 399986143455 lovelace" row
+                        [row] -> isInfixOf " 399,986.143455 ADA" row
                         _ -> False
         it "names the inputs the overlay names, and only those" $
             \run -> do
@@ -767,8 +774,9 @@ viewSections :: [String]
 viewSections =
     [ "metadata"
     , "required signers"
-    , "invalid before"
-    , "invalid hereafter"
+    , "net flow by owner"
+    , "valid from"
+    , "valid until"
     , "inputs"
     , "collateral inputs"
     , "total collateral"

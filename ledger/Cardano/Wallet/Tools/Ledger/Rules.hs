@@ -70,7 +70,6 @@ import Cardano.Ledger.Api.Tx.Wits
     , mkBasicTxWits
     )
 import Cardano.Ledger.BaseTypes (StrictMaybe (..), TxIx (..))
-import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Core (TxLevel (TopTx))
 import Cardano.Ledger.Credential (Credential (..))
@@ -127,6 +126,7 @@ import Cardano.Tx.Shacl
 import Cardano.Tx.Shacl.Rdf (rdfType)
 import Cardano.Tx.View (ViewName (..), renderView, renderViewError)
 import Cardano.Tx.View.AssetFlow (parseTxIdHex)
+import Cardano.Wallet.Tools.Ledger.Amount (adaText)
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , BundleTransaction (..)
@@ -901,8 +901,8 @@ byronInputLines resolution transaction =
     ]
   where
     held out =
-        let MaryValue (Coin lovelace) assets = out ^. valueTxOutL
-        in  (T.pack (show lovelace) <> " lovelace")
+        let MaryValue lovelace assets = out ^. valueTxOutL
+        in  (adaText lovelace <> " ADA")
                 : [ T.pack (show amount)
                     <> " "
                     <> T.pack (hexText (hashToBytes hash))

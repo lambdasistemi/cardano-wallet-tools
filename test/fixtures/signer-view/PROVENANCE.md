@@ -212,3 +212,33 @@ The `--sha256` is `19cbs780g8gb33z1cyj2rghwbqpvlywlxb3fz4g1cmifcxxbaxcc`, from
 gives `0zfhpa5wr7171wlrx54rv7pz94njsz1inwvx4ald1qvcccs4lvy4` for the commit of
 `v0.7.1.0`, the value the file held before, so the method is the one the file
 uses.
+
+## `vendor-bundle.json`
+
+A copy of the epic 95 fixture `vendor-payment.bundle.json`, byte for byte: a
+version 2 bundle of one mainnet transaction (six producers, two signers), a
+vendor payment in which one owner gives ADA and tokens to another and a third
+pays the fee. sha256
+`80c5900ee34b8bbc78dfe522dfeef710523c2f077f955e277f462e4c4140ddc9`.
+
+## `vendor-view.golden.txt`
+
+The standard error of
+
+    cwt sign vendor-bundle.json --signing-key-vault <a file> \
+        --network-magic 764824073 --passphrase-fd 900
+
+up to the refusal on the passphrase (status 25), with no rule set. No key is
+read. The spec compares the whole of standard error with this file, read as
+UTF-8, and computes the figures of the first lines from the ledger's decoding.
+
+## `machine-rows-*.txt`
+
+The tab-separated rows of each recorded view as they were before the view
+opened with the net flow, one file per golden, taken with
+
+    git show 4769da7:<golden> | grep -P '\t'
+
+They are not regenerated. The spec compares them with the rows of the golden
+files of today, and the treasury rows are also where the recorded spelling of
+the treasury's addresses is read from.
