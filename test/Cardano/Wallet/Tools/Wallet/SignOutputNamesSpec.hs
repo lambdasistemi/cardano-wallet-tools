@@ -22,6 +22,7 @@ import Data.ByteString qualified as BS
 import Data.List (isPrefixOf)
 import Data.Text (Text)
 import Data.Text qualified as T
+import Support.BeforeSigning (asBefore, withoutBlock)
 import Support.Ledger
 import Support.LocalOverlay
 import Support.Offline (outputsSeen)
@@ -309,7 +310,8 @@ otherLines =
             expected <- readFile treasuryGoldenFile
             runExit run `shouldBe` ExitFailure 25
             runOut run `shouldBe` ""
-            filter notOutputRow (errorLines run)
+            view <- asBefore (runErr run)
+            filter notOutputRow (lines view)
                 `shouldBe` filter notOutputRow (lines expected)
         it
             "the view with the local overlay, but its output rows, is the golden"
@@ -322,7 +324,8 @@ otherLines =
                     signedWith dir rules (["--out", dir </> "out"] <> localArg local)
                 expected <- golden "view-with-local.golden.txt"
                 runExit run `shouldBe` ExitSuccess
-                filter notOutputRow (lines (normalised dir digest (runErr run)))
+                view <- withoutBlock (normalised dir digest (runErr run))
+                filter notOutputRow (lines view)
                     `shouldBe` filter notOutputRow (lines expected)
 
 -- | The first of a list that has one.

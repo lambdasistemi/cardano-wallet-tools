@@ -27,6 +27,7 @@ import Data.List
     )
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
+import Support.BeforeSigning (asBefore)
 import Support.Context
 import Support.Ledger
 import Support.LocalOverlay (applicationPackage)
@@ -1302,7 +1303,7 @@ namesFromTheLayer = describe "a name self.ttl gives on the view" $ do
                     <> extra
                 )
         runExit result `shouldBe` ExitFailure 25
-        pure (lines (runErr result))
+        lines <$> asBefore (runErr result)
     underLayer stage identity = map $ \line' ->
         if line' == "context: none in use"
             then contextOf stage identity

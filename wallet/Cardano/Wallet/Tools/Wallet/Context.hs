@@ -15,6 +15,7 @@ module Cardano.Wallet.Tools.Wallet.Context
       ContextSettings (..)
     , layerDirectory
     , layerPresent
+    , absolutePath
     , baselineDirectory
     , keepsBaselinesApart
 
@@ -72,12 +73,21 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
-import System.Directory (canonicalizePath)
+import System.Directory (canonicalizePath, makeAbsolute)
 import System.FilePath
-    ( splitDirectories
+    ( dropTrailingPathSeparator
+    , normalise
+    , splitDirectories
     , takeDirectory
     , (</>)
     )
+
+{- | The absolute path a layer records for a path as it is given: nothing
+of it is resolved, so a link stays the link.
+-}
+absolutePath :: FilePath -> IO FilePath
+absolutePath path =
+    dropTrailingPathSeparator . normalise <$> makeAbsolute path
 
 -- | What the settings say about the layer.
 data ContextSettings = ContextSettings

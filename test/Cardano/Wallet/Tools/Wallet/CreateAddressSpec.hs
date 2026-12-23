@@ -317,7 +317,12 @@ spec =
                                 ]
                         runExit run `shouldBe` ExitFailure 24
                         runOut run `shouldBe` ""
-                        runErr run `shouldSatisfy` isInfixOf "cannot open vault"
+                        runErr run
+                            `shouldSatisfy` isInfixOf
+                                ( "cannot open the vault "
+                                    <> vault
+                                    <> ": the passphrase does not open it"
+                                )
                 it "refuses a vault that is not there with its own status" $
                     withTempDir "address" $ \dir -> do
                         run <-

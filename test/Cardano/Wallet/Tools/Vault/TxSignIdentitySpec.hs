@@ -186,33 +186,37 @@ addrXsk = describe "tx-sign addr_xsk" $ do
                                 && signatureVerifies vkey (bodyHash body) signature
                                 && not (signatureVerifies vkey body signature)
 
-    it "refuses key material that is not a 96-byte addr_xsk, as not a key" $ do
-        g <- golden "xsk"
-        (stored, bytes) <- storedXsk (goldenLabel g) (goldenPayload g)
-        xsk <- hrp "addr_xsk"
-        xvk <- hrp "addr_xvk"
-        let reencoded part body =
-                Bech32.encodeLenient part (Bech32.dataPartFromBytes body)
-            variants :: [(String, Text)]
-            variants =
-                [ ("a damaged checksum", damaged stored)
-                , ("another human-readable part", reencoded xvk bytes)
-                , ("a key without its chain code", reencoded xsk (BS.take 64 bytes))
-                , ("a key with a longer tail", reencoded xsk (bytes <> "x"))
-                , ("not bech32", "this is not bech32")
-                , ("nothing", "")
+    it
+        "refuses key material that is not a 96-byte addr_xsk, naming the identity"
+        $ do
+            g <- golden "xsk"
+            (stored, bytes) <- storedXsk (goldenLabel g) (goldenPayload g)
+            xsk <- hrp "addr_xsk"
+            xvk <- hrp "addr_xvk"
+            let reencoded part body =
+                    Bech32.encodeLenient part (Bech32.dataPartFromBytes body)
+                variants :: [(String, Text)]
+                variants =
+                    [ ("a damaged checksum", damaged stored)
+                    , ("another human-readable part", reencoded xvk bytes)
+                    , ("a key without its chain code", reencoded xsk (BS.take 64 bytes))
+                    , ("a key with a longer tail", reencoded xsk (bytes <> "x"))
+                    , ("not bech32", "this is not bech32")
+                    , ("nothing", "")
+                    ]
+                decoded bech32 =
+                    void . decodeVaultPayload (byLabel g) $
+                        payloadWithSourceField
+                            (goldenLabel g)
+                            "bech32"
+                            (String bech32)
+                            (goldenPayload g)
+            decoded stored `shouldBe` Right ()
+            let named =
+                    Left (PayloadIdentityHoldsNoKey (goldenLabel g))
+            [ what | (what, bech32) <- variants, decoded bech32 /= named
                 ]
-            decoded bech32 =
-                void . decodeVaultPayload (byLabel g) $
-                    payloadWithSourceField
-                        (goldenLabel g)
-                        "bech32"
-                        (String bech32)
-                        (goldenPayload g)
-        decoded stored `shouldBe` Right ()
-        [ what | (what, bech32) <- variants, decoded bech32 /= Left PayloadNotASigningKey
-            ]
-            `shouldBe` []
+                `shouldBe` []
 
     it "shows no byte of the key" $ do
         g <- golden "xsk"

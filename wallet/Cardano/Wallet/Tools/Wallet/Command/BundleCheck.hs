@@ -93,7 +93,7 @@ runBundleCheckCommand
     -> BundleCheckCommand
     -> IO (Either [String] CheckPassed)
 runBundleCheckCommand invocation command = runExceptT $ do
-    Applied applied _ file _ overlay <-
+    Applied applied _ file _ overlay _ <-
         refusal . ExceptT $
             prepareRules
                 disclose

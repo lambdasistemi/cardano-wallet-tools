@@ -24,6 +24,7 @@ module Cardano.Wallet.Tools.Ledger.SignBundle
     , signingEntry
     , SignRefusal (..)
     , renderSignRefusal
+    , renderNoMatchingSigner
     ) where
 
 import Cardano.Ledger.Api.Tx (bodyTxL)
@@ -126,6 +127,20 @@ renderSignRefusal = \case
             <> hexText identity
             <> " does not decode to a Conway transaction"
     SignNoVerificationKey -> "the signer gave no verification key"
+
+{- | The refusal as @sign@ words it, before any signature: a key that is no
+signer says so first, and that nothing was written. Every other refusal
+reads as 'renderSignRefusal' has it.
+-}
+renderNoMatchingSigner :: SignRefusal -> String
+renderNoMatchingSigner = \case
+    SignKeyNotASigner address keyHash ->
+        "No matching signer. No witness written. The signing key "
+            <> Text.unpack address
+            <> " (key hash "
+            <> hexText keyHash
+            <> ") is not among the bundle's signers"
+    other -> renderSignRefusal other
 
 {- | The lines a signer reads before asking for the passphrase, on
 standard error: the network of the bundle; the rule set package that is

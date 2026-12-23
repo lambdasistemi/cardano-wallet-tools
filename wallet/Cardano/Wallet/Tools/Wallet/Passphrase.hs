@@ -20,6 +20,7 @@ module Cardano.Wallet.Tools.Wallet.Passphrase
     , ReadFrom
     , passphraseSourceFor
     , readPassphraseFrom
+    , readOpeningPassphraseFrom
 
       -- * Refusals
     , DevelopmentRefusal (..)
@@ -32,11 +33,13 @@ import Cardano.Wallet.Tools.Vault.Passphrase
     , PassphraseRefusal
     , PassphraseSource (..)
     , mkPassphrase
+    , readOpeningPassphrase
     , readPassphrase
     )
 import Control.Monad (filterM)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
+import Data.Text (Text)
 import Data.Word (Word32)
 import System.Environment (lookupEnv)
 
@@ -122,6 +125,15 @@ readPassphraseFrom
     -> IO (Either PassphraseRefusal Passphrase)
 readPassphraseFrom confirmation = \case
     FromSource source -> readPassphrase confirmation source
+    FromVariable value -> pure (mkPassphrase value)
+
+-- | Read the passphrase that opens a vault, a terminal asked with the prompt.
+readOpeningPassphraseFrom
+    :: Text
+    -> ReadFrom
+    -> IO (Either PassphraseRefusal Passphrase)
+readOpeningPassphraseFrom prompt = \case
+    FromSource source -> readOpeningPassphrase prompt source
     FromVariable value -> pure (mkPassphrase value)
 
 {- | The refusal as a line, naming the variable that was read: the first of

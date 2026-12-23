@@ -1,24 +1,24 @@
 # Tasks — 83
 
-- [ ] facts-above-the-prompt
-- [ ] no-rules-warned
-- [ ] pin-state-said
-- [ ] expected-key-shown
-- [ ] expected-is-never-proof
-- [ ] unknown-key-said
-- [ ] record-matched-exactly
-- [ ] unlisted-expected-key-refused
-- [ ] opened-key-is-the-expected-one
-- [ ] opened-key-checks-kept
-- [ ] plain-key-checked-first
-- [ ] prompt-names-what-is-signed
-- [ ] refusing-refuses
-- [ ] descriptor-runs-say-the-same
-- [ ] not-a-vault-before-asking
-- [ ] one-cause-each
-- [ ] no-witness-said
-- [ ] other-commands-kept
-- [ ] order-on-a-terminal
-- [ ] statuses-and-machine-rows-kept
-- [ ] nothing-secret-printed
-- [ ] docs-tell-the-session
+- [x] facts-above-the-prompt
+- [x] no-rules-warned
+- [x] pin-state-said
+- [x] expected-key-shown
+- [x] expected-is-never-proof
+- [x] unknown-key-said
+- [x] record-matched-exactly
+- [x] unlisted-expected-key-refused
+- [x] opened-key-is-the-expected-one
+- [x] opened-key-checks-kept
+- [x] plain-key-checked-first
+- [x] prompt-names-what-is-signed
+- [x] refusing-refuses
+- [x] descriptor-runs-say-the-same
+- [x] not-a-vault-before-asking
+- [x] one-cause-each
+- [x] no-witness-said
+- [x] other-commands-kept
+- [x] order-on-a-terminal
+- [x] statuses-and-machine-rows-kept
+- [x] nothing-secret-printed
+- [x] docs-tell-the-session

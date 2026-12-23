@@ -12,7 +12,7 @@ module Cardano.Wallet.Tools.Wallet.SignViewLocaleSpec (spec) where
 import Cardano.Ledger.Api.Tx.AuxData (Metadatum (..))
 import Cardano.Wallet.Tools.Ledger.Bundle (encodeBundle)
 import Data.ByteString qualified as BS
-import Data.List (isInfixOf)
+import Data.List (isInfixOf, stripPrefix)
 import Data.Text qualified as T
 import Support.Ledger (bundleOf)
 import Support.SignView
@@ -20,7 +20,7 @@ import Support.Vault (withTempDir)
 import Support.Wallet (Run (..), childEnvironment)
 import System.Environment (getEnvironment)
 import System.Exit (ExitCode (..))
-import System.FilePath ((</>))
+import System.FilePath (takeFileName, (</>))
 import System.Process
     ( CreateProcess (..)
     , proc
@@ -57,11 +57,12 @@ spec = describe "cwt sign under a locale that writes ASCII only" $ do
                         treasuryBundleFile
             narrow <- run cLocale
             wide <- run utf8Locale
+            lines (runErr narrow) `shouldContain` ["before you sign:"]
             take 1 (lines (runErr narrow))
                 `shouldBe` ["network: Mainnet · real ADA"]
             runExit narrow `shouldBe` ExitFailure 25
             runExit narrow `shouldBe` runExit wide
-            runErr narrow `shouldBe` runErr wide
+            wherever (runErr narrow) `shouldBe` wherever (runErr wide)
             runOut narrow `shouldBe` ""
     it
         "prints text outside ASCII that the transaction carries, and ends as under UTF-8"
@@ -76,5 +77,18 @@ spec = describe "cwt sign under a locale that writes ASCII only" $ do
             wide <- run utf8Locale
             runExit wide `shouldBe` ExitFailure 25
             runErr wide `shouldSatisfy` isInfixOf note'
-            runErr narrow `shouldBe` runErr wide
+            wherever (runErr narrow) `shouldBe` wherever (runErr wide)
             runExit narrow `shouldBe` runExit wide
+
+{- | What was written, the vault named without its directory, every
+newline where it was: each run stages the vault in a directory of its
+own, which the block names.
+-}
+wherever :: String -> String
+wherever text = case break (== '\n') text of
+    (first', newline : rest) -> nameOnly first' <> (newline : wherever rest)
+    (final, []) -> nameOnly final
+  where
+    nameOnly line' = case stripPrefix "  vault: " line' of
+        Just path -> "  vault: " <> takeFileName path
+        Nothing -> line'

@@ -19,7 +19,8 @@ import Cardano.Wallet.Tools.Sign
     )
 import Cardano.Wallet.Tools.Vault.File
     ( VaultRefusal (..)
-    , renderVaultRefusal
+    , VaultUnopened (..)
+    , renderOpeningRefusal
     )
 import Cardano.Wallet.Tools.Vault.Passphrase (PassphraseSource (..))
 import Cardano.Wallet.Tools.Vault.Payload (IdentitySelector (..))
@@ -190,13 +191,13 @@ handlers = do
                 mode <- fileMode <$> getFileStatus out
                 (mode .&. 0o777) `shouldBe` 0o600
 
-        it "refuses a wrong passphrase with the opening refusal" $
+        it "says of a wrong passphrase that it does not open the vault" $
             withTempDir "cli" $ \dir -> do
                 let out = dir </> "payment.age"
                 sealTo out "cwt cli passphrase" ["--work-factor", "10"]
                     `shouldReturn` Right ()
                 outcome <- loadFrom out "another passphrase" Nothing
-                outcome `shouldBe` Left (renderVaultRefusal VaultNotOpened)
+                outcome `shouldBe` Left (notTheRight out)
 
     describe "signing key file" $ do
         it "signs with a plaintext cardano-cli key" $ do
@@ -315,7 +316,7 @@ handlers = do
                         ]
                     ]
                     (loadFrom out "a wrong passphrase" Nothing)
-                    `shouldReturn` Left (renderVaultRefusal VaultNotOpened)
+                    `shouldReturn` Left (notTheRight out)
 
     describe "no message holds the passphrase" $
         it "whatever the passphrase, no refusal repeats it" $
@@ -352,9 +353,9 @@ capAtTheCommandLine = describe "work factor cap" $ do
             witnessOf signer "body"
                 >>= (`shouldSatisfy` ((== vkey) . detachedWitnessVKey))
             above <- loadFrom at19 "pass" Nothing
-            above `shouldBe` Left (renderVaultRefusal VaultNotOpened)
+            above `shouldBe` Left (aboveTheCap at19)
 
-    it "answers a wrong passphrase and an above-cap vault alike" $
+    it "tells a wrong passphrase from an above-cap vault" $
         withTempDir "cap" $ \dir -> do
             skey <- readFixture "payment.skey"
             let above = dir </> "above.age"
@@ -363,8 +364,8 @@ capAtTheCommandLine = describe "work factor cap" $ do
             BS.writeFile within' =<< encryptAtFactor 10 "pass" skey
             overCap <- loadFrom above "pass" Nothing
             wrongPass <- loadFrom within' "not the passphrase" Nothing
-            overCap `shouldBe` wrongPass
-            overCap `shouldSatisfy` either (not . T.null) (const False)
+            overCap `shouldBe` Left (aboveTheCap above)
+            wrongPass `shouldBe` Left (notTheRight within')
 
 -- * Helpers
 
@@ -412,3 +413,13 @@ loadFrom path secret selector =
         ignoreSigner
             <$> loadSignerFromSource
                 (VaultKey path (PassphraseDescriptor fd) selector)
+
+notTheRight :: FilePath -> Text
+notTheRight vault =
+    renderOpeningRefusal vault (VaultNotOpened VaultPassphraseDoesNotOpen)
+
+aboveTheCap :: FilePath -> Text
+aboveTheCap vault =
+    renderOpeningRefusal
+        vault
+        (VaultNotOpened (VaultWorkFactorAbove 19 18))

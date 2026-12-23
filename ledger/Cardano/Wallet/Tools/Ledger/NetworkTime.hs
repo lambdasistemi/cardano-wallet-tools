@@ -14,6 +14,7 @@ have no time here. No clock is read.
 -}
 module Cardano.Wallet.Tools.Ledger.NetworkTime
     ( networkName
+    , shortNetworkName
     , slotTime
     ) where
 
@@ -37,6 +38,14 @@ networkName magic
     | magic == previewMagic = "Preview"
     | otherwise =
         "Development network (magic " <> T.pack (show magic) <> ")"
+
+-- | The network as a sentence names it: on Preprod, on a development network.
+shortNetworkName :: Word32 -> Text
+shortNetworkName magic
+    | magic == mainnetMagic = "Mainnet"
+    | magic == preprodMagic || magic == previewMagic = networkName magic
+    | otherwise =
+        "a development network (magic " <> T.pack (show magic) <> ")"
 
 preprodMagic, previewMagic :: Word32
 preprodMagic = 1

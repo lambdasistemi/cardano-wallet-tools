@@ -35,6 +35,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Lens.Micro ((&), (.~))
 import PlutusCore.Data qualified as PLC
+import Support.BeforeSigning (asBefore)
 import Support.Ledger
 import Support.Resolution (bundleJsonV1, writeValue)
 import Support.Rules
@@ -553,7 +554,7 @@ processView = describe "the view cwt sign writes" $ do
             runExit run `shouldBe` ExitFailure 25
             runOut run `shouldBe` ""
             golden <- readFile datumGoldenFile
-            runErr run `shouldBe` golden
+            asBefore (runErr run) `shouldReturn` golden
             -- the golden is not a record of a view that lost a case
             let ls = lines golden
             ls `shouldSatisfy` any (isPrefixOf "    datum: Constr 0 {deadline: ")

@@ -51,6 +51,7 @@ import Cardano.Wallet.Tools.Wallet.Context
 import Cardano.Wallet.Tools.Wallet.Context.Format
     ( Document (..)
     , Pin (..)
+    , VaultRecord
     )
 import Cardano.Wallet.Tools.Wallet.Settings (RuleSetting (..))
 import Control.Monad (forM_)
@@ -81,6 +82,8 @@ data Applied = Applied
     -- ^ the layer's own keys, when a layer is in use
     , appliedOverlay :: Maybe LocalOverlay
     -- ^ what joins the package: the own keys and the file together
+    , appliedVaults :: [VaultRecord]
+    -- ^ the vault records of the layer, when a layer is in use
     }
 
 {- | The layer first, then the package it and the settings ask for, then
@@ -125,6 +128,8 @@ prepareRules disclose invocation context setting file = runExceptT $ do
                 if null package
                     then Nothing
                     else maybe local (Just . (`joinOwnKeys` local)) own
+            , appliedVaults =
+                maybe [] (documentVaults . layerDocument . snd) layer
             }
 
 -- | Which package a run applies, before anything of it is read.

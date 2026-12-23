@@ -270,8 +270,10 @@ signSaysNoRulesBeforeUnlock =
                                     && "rule set: " `isPrefixOf` line
                             _ -> False
                     printed `shouldSatisfy` (not . isInfixOf noRulesLine)
-            it "is out before a key file that cannot be opened is refused" $
-                withStage allKeep $ \dir -> do
+            it
+                "is not printed for a key file that cannot be opened, refused first"
+                $ withStage allKeep
+                $ \dir -> do
                     run <-
                         signWith
                             []
@@ -279,10 +281,9 @@ signSaysNoRulesBeforeUnlock =
                             ["--signing-key", dir </> "absent.skey"]
                             []
                     refusedToSign dir run
-                    take 2 (errLines run) `shouldBe` [networkLine, noRulesLine]
-                    -- and the refusal of the key file comes after them
-                    positionOf "absent.skey" run
-                        `shouldSatisfy` maybe False (> 1)
+                    errLines run `shouldNotContain` [noRulesLine]
+                    errLines run `shouldNotContain` [networkLine]
+                    positionOf "absent.skey" run `shouldBe` Just 0
             forM_ [("a vault", vaultArgs), ("a key file", keyFileArgs)] $
                 \(label, signer) ->
                     it

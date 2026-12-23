@@ -104,6 +104,7 @@ library
   build-depends:
     , aeson
     , age
+    , attoparsec
     , base               >=4.18 && <5
     , base16-bytestring
     , bech32
@@ -168,6 +169,7 @@ library wallet
   exposed-modules:
     Cardano.Wallet.Tools.Wallet
     Cardano.Wallet.Tools.Wallet.Backend
+    Cardano.Wallet.Tools.Wallet.BeforeSigning
     Cardano.Wallet.Tools.Wallet.Chain
     Cardano.Wallet.Tools.Wallet.Command.Address
     Cardano.Wallet.Tools.Wallet.Command.BundleCheck
@@ -329,6 +331,7 @@ test-suite spec
     Cardano.Wallet.Tools.Vault.PayloadSpec
     Cardano.Wallet.Tools.Vault.ScryptSpec
     Cardano.Wallet.Tools.Vault.TxSignIdentitySpec
+    Cardano.Wallet.Tools.Wallet.BeforeSigningSpec
     Cardano.Wallet.Tools.Wallet.BundleCheckOverlaySpec
     Cardano.Wallet.Tools.Wallet.BundleDocsSpec
     Cardano.Wallet.Tools.Wallet.BundleProfileSpec
@@ -372,6 +375,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.SignerChoiceSpec
     Cardano.Wallet.Tools.Wallet.SignKeyMembershipSpec
     Cardano.Wallet.Tools.Wallet.SignOutputNamesSpec
+    Cardano.Wallet.Tools.Wallet.SignSessionDocsSpec
     Cardano.Wallet.Tools.Wallet.SignTxKeyGuardSpec
     Cardano.Wallet.Tools.Wallet.SignViewFixturesSpec
     Cardano.Wallet.Tools.Wallet.SignViewLocaleSpec
@@ -387,8 +391,10 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.SubmitWitnessesSpec
     Cardano.Wallet.Tools.Wallet.TerminalControlSpec
     Cardano.Wallet.Tools.Wallet.UsageErrorSpec
+    Cardano.Wallet.Tools.Wallet.VaultRefusalSpec
     Cardano.Wallet.Tools.Wallet.WitnessFilesSpec
     SpecHook
+    Support.BeforeSigning
     Support.Carriers
     Support.Chain
     Support.Context

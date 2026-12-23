@@ -16,7 +16,9 @@ module Cardano.Wallet.Tools.Vault.File
 
       -- * Refusals
     , VaultRefusal (..)
+    , VaultUnopened (..)
     , renderVaultRefusal
+    , renderOpeningRefusal
     ) where
 
 import Cardano.Wallet.Tools.Vault.Payload
@@ -37,6 +39,7 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Word (Word8)
 import System.IO (Handle, hClose)
 import System.IO.Error (isAlreadyExistsError)
 import System.Posix.Files
@@ -60,19 +63,32 @@ import System.Posix.IO
     )
 import System.Posix.Types (FileMode)
 
-{- | Why a vault operation was refused. None names the passphrase or the
-key; 'VaultNotOpened' is the one opening refusal for every way a vault
-fails to open.
--}
+-- | Why a vault operation was refused. None names the passphrase or the key.
 data VaultRefusal
     = -- | the vault path already exists, naming it; it is untouched
       VaultPathExists FilePath
     | -- | the file could not be created or written, naming the path
       VaultNotWritten FilePath
-    | -- | wrong passphrase, corrupt file, not a vault, or not a key
-      VaultNotOpened
+    | -- | the vault did not open, and why
+      VaultNotOpened VaultUnopened
     | -- | the vault opened, but not to the requested identity
       VaultPayloadRefused VaultPayloadRefusal
+    deriving stock (Eq, Show)
+
+{- | The ways a vault does not open. The first two show in the file's
+bytes, with no passphrase.
+-}
+data VaultUnopened
+    = -- | the bytes have no header of an age file sealed with a passphrase
+      VaultNotAVault
+    | -- | the scrypt work factor, then the limit it is above
+      VaultWorkFactorAbove Word8 Word8
+    | -- | the passphrase does not unwrap the file key
+      VaultPassphraseDoesNotOpen
+    | -- | the file key was unwrapped, and the file does not decrypt
+      VaultDamaged
+    | -- | the file decrypts, to no payment signing key this program reads
+      VaultHoldsNoKey
     deriving stock (Eq, Show)
 
 {- | Create the file exclusively with mode 0600, hand the writer its
@@ -164,6 +180,32 @@ renderVaultRefusal :: VaultRefusal -> Text
 renderVaultRefusal = \case
     VaultPathExists path -> "vault already exists: " <> T.pack path
     VaultNotWritten path -> "cannot write the vault file: " <> T.pack path
-    VaultNotOpened ->
-        "cannot open vault: wrong passphrase, corrupt file, or not a vault"
+    VaultNotOpened why -> "cannot open vault: " <> unopened why
     VaultPayloadRefused refusal -> renderVaultPayloadRefusal refusal
+
+{- | One line naming why the vault at the path did not open. Every other
+refusal reads as 'renderVaultRefusal' has it.
+-}
+renderOpeningRefusal :: FilePath -> VaultRefusal -> Text
+renderOpeningRefusal path = \case
+    VaultNotOpened VaultNotAVault ->
+        "not a vault: "
+            <> T.pack path
+            <> " does not have the header of an age file sealed with a passphrase"
+    VaultNotOpened why ->
+        "cannot open the vault " <> T.pack path <> ": " <> unopened why
+    other -> renderVaultRefusal other
+
+unopened :: VaultUnopened -> Text
+unopened = \case
+    VaultNotAVault ->
+        "it has no header of an age file sealed with a passphrase"
+    VaultWorkFactorAbove factor limit ->
+        "its scrypt work factor is "
+            <> T.pack (show factor)
+            <> ", above the limit of "
+            <> T.pack (show limit)
+    VaultPassphraseDoesNotOpen -> "the passphrase does not open it"
+    VaultDamaged -> "the passphrase is right and the file is damaged"
+    VaultHoldsNoKey ->
+        "it holds no payment signing key this program reads"

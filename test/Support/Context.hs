@@ -34,6 +34,7 @@ module Support.Context
     , identityOf'
     , listingOf
     , sha256Hex
+    , filesOf
 
       -- * The layer, written by hand
     , PinEntry (..)

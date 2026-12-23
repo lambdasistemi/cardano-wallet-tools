@@ -67,12 +67,10 @@ import OptEnvConf
 import System.Directory
     ( canonicalizePath
     , createDirectoryIfMissing
-    , makeAbsolute
     , removeFile
     )
 import System.FilePath
     ( dropTrailingPathSeparator
-    , normalise
     , splitDirectories
     , takeDirectory
     , (</>)
@@ -276,10 +274,6 @@ acceptedLayer cwt settings = do
     ExceptT (readLayer directory)
   where
     directory = layerDirectory settings
-
-absolutePath :: FilePath -> IO FilePath
-absolutePath path =
-    dropTrailingPathSeparator . normalise <$> makeAbsolute path
 
 writeDocument :: ContextSettings -> Document -> IO ()
 writeDocument settings =

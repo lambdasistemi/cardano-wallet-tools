@@ -30,6 +30,8 @@ module Cardano.Wallet.Tools.Vault.Passphrase
     , PassphraseSource (..)
     , Confirmation (..)
     , readPassphrase
+    , readOpeningPassphrase
+    , openingPrompt
     , readTerminalPassphrase
     , withHiddenEcho
 
@@ -45,6 +47,7 @@ import Data.ByteString.Char8 qualified as BC
 import Data.Functor ((<&>))
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Text.Encoding (encodeUtf8)
 import System.IO
     ( BufferMode (NoBuffering)
     , Handle
@@ -138,15 +141,36 @@ readPassphrase confirmation = \case
     PassphraseDescriptor n ->
         readDescriptorLine n <&> (>>= mkPassphrase . trimLine)
     PassphraseTerminal ->
-        catch
-            ( bracket
-                openTerminal
-                (hClose . snd)
-                (uncurry (readTerminalPassphrase confirmation))
-            )
-            ( \(_ :: IOException) ->
-                pure (Left PassphraseTerminalUnavailable)
-            )
+        onControllingTerminal (readTerminalPassphrase confirmation)
+
+{- | Read the passphrase that opens a vault, asking a terminal with the
+given prompt. A descriptor source is asked nothing.
+-}
+readOpeningPassphrase
+    :: Text
+    -- ^ the prompt, written as UTF-8 whatever the locale
+    -> PassphraseSource
+    -> IO (Either PassphraseRefusal Passphrase)
+readOpeningPassphrase prompt = \case
+    PassphraseTerminal -> onControllingTerminal (askOnce prompt)
+    descriptor -> readPassphrase AskOnce descriptor
+
+-- | The prompt of an opening command that has nothing more to say.
+openingPrompt :: Text
+openingPrompt = "Vault passphrase: "
+
+{- | Run a read on the controlling terminal, or say that there is none to
+read.
+-}
+onControllingTerminal
+    :: (Fd -> Handle -> IO (Either PassphraseRefusal Passphrase))
+    -> IO (Either PassphraseRefusal Passphrase)
+onControllingTerminal ask =
+    catch
+        (bracket openTerminal (hClose . snd) (uncurry ask))
+        ( \(_ :: IOException) ->
+            pure (Left PassphraseTerminalUnavailable)
+        )
 
 -- | @/dev/tty@ read and written without buffering, with its descriptor.
 openTerminal :: IO (Fd, Handle)
@@ -181,23 +205,36 @@ readTerminalPassphrase
     -> Handle
     -> IO (Either PassphraseRefusal Passphrase)
 readTerminalPassphrase confirmation fd handle = case confirmation of
-    AskOnce -> mkPassphrase <$> typedLine "Vault passphrase: "
+    AskOnce -> askOnce openingPrompt fd handle
     AskTwice -> do
-        first <- typedLine "New vault passphrase: "
-        second <- typedLine "Confirm vault passphrase: "
+        first <- typedLine fd handle "New vault passphrase: "
+        second <- typedLine fd handle "Confirm vault passphrase: "
         pure (confirmPassphrase first second)
-  where
-    -- the prompt is written inside the bracket, so no byte of it reaches
-    -- a terminal whose echo is still on; the newline after the line is
-    -- the prompt's own and never the typed text
-    typedLine prompt = do
-        line <- withHiddenEcho fd $ do
-            hPutStr handle prompt
-            hFlush handle
-            BC.hGetLine handle
-        hPutStr handle "\n"
+
+-- | One passphrase typed under a prompt.
+askOnce
+    :: Text
+    -> Fd
+    -> Handle
+    -> IO (Either PassphraseRefusal Passphrase)
+askOnce prompt fd handle =
+    mkPassphrase <$> typedLine fd handle (encodeUtf8 prompt)
+
+{- | The line typed under a prompt, with echo off. The prompt is written
+inside the bracket, so no byte of it reaches a terminal whose echo is
+still on; the newline after the line is the prompt's own and never the
+typed text. The prompt goes as bytes: the encoding of the C locale cannot
+write every one.
+-}
+typedLine :: Fd -> Handle -> ByteString -> IO ByteString
+typedLine fd handle prompt = do
+    line <- withHiddenEcho fd $ do
+        BS.hPut handle prompt
         hFlush handle
-        pure (trimLine line)
+        BC.hGetLine handle
+    hPutStr handle "\n"
+    hFlush handle
+    pure (trimLine line)
 
 {- | Run an action with the terminal's echo off, restoring it on every
 exit, the action throwing included.

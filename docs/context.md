@@ -26,8 +26,8 @@ nothing recorded; to pin this package run
 $ cwt context pin /home/me/rules-internal-movement --identity sha256:5f568da4e3f5448304f4a530ac75f3f367bc8c42252bea80c488f818aca7d6ae
 pinned amaru-treasury-internal-movement sha256:5f568da4e3f5448304f4a530ac75f3f367bc8c42252bea80c488f818aca7d6ae from /home/me/rules-internal-movement
 to use it run cwt context commit
-$ cwt context vault /home/me/signer.age addr_test1vz2xxh8kldpmj8pnkw90wx9gm3faq4z69vm4l8gw9593p8gg0unat
-recorded /home/me/signer.age addr_test1vz2xxh8kldpmj8pnkw90wx9gm3faq4z69vm4l8gw9593p8gg0unat
+$ cwt context vault /home/me/signer.age addr1vx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrsggdfy86
+recorded /home/me/signer.age addr1vx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrsggdfy86
 to use it run cwt context commit
 $ cwt context commit
 added: context.json
@@ -37,7 +37,7 @@ $ cwt context status
 context layer: /home/me/.config/cwt/context
 state: committed sha256:<identity of the layer>
 package: amaru-treasury-internal-movement /home/me/rules-internal-movement sha256:5f568da4e3f5448304f4a530ac75f3f367bc8c42252bea80c488f818aca7d6ae: there
-vault: /home/me/signer.age addr_test1vz2xxh8kldpmj8pnkw90wx9gm3faq4z69vm4l8gw9593p8gg0unat
+vault: /home/me/signer.age addr1vx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrsggdfy86
 ```
 
 `context pin` without `--identity` records nothing: it shows what it read
@@ -53,7 +53,9 @@ always is, by `--signing-key-vault`, `CWT_SIGNING_KEY_VAULT` or the
 cwt sign bundle.json --signing-key-vault /home/me/signer.age
 ```
 
-Before it asks for the passphrase it shows, after the `rule set:` line:
+Before it asks for the passphrase it shows, after the `rule set:` line, the
+line that says which layer is in use (and, right above the prompt, the
+[block before you sign](bundle.md#what-is-shown-right-before-the-passphrase)):
 
 ```text
 context: /home/me/.config/cwt/context sha256:<identity of the layer> committed
@@ -202,6 +204,26 @@ status 25 and `bundle check` with status 22.
 | as committed | used |
 | something that cannot be read, or a file the format refuses | refused, naming it |
 
+`sign` also compares the vault with the address recorded for it. A record is
+the vault's when its path is the one `context vault` would write for the
+path given, and its label is the one `--vault-identity` gives.
+
+A record matched before the prompt whose payment key is no signer of the
+bundle is refused before the view, and before a passphrase is asked for or
+read from the descriptor. Once the vault is open, a key that is not the
+recorded one is refused before anything is signed. When no record was
+matched before the prompt, the record of the path and of the label the vault
+opened to is compared then, after the passphrase. Right above the prompt the
+block [before you sign](bundle.md#what-is-shown-right-before-the-passphrase)
+says which address is expected. `bundle check` opens no vault and compares
+none. The two refusals read:
+
+<!-- record-refusals -->
+```text
+cwt: No matching signer. No witness written. The address recorded for the vault unlisted.age, addr_test1vr0mwh3cjw00wree8ezhmqsrckrdwm260v9pfckxgh99ujqkx9e00 (unnamed), is not among the bundle's signers: check your role and the bundle with whoever sent it
+cwt: The vault opened to another key than expected. No witness written. Expected addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (unnamed), as your context layer records; the vault replaced.age holds addr_test1vqmpksym3td2dmfz4wh8jrwj7xf2jlwvrq75qzrmz7lk20gg5s467 (unnamed)
+```
+
 ### Which package is applied
 
 "Rules" below is the rules setting from any source: `--rules`, `CWT_RULES`
@@ -254,5 +276,7 @@ way has to be committed again.
 - `sign-tx` and `send` do not read the layer.
 - It does not protect against someone who can edit your files and run
   `cwt context commit`, or edit the configuration file.
-- The opened key is compared with the signers of the bundle, as without a
-  layer, and not yet with the address recorded for the vault.
+- A record is matched by the path of the vault. A relative path, or one with
+  `./`, is made absolute as `context vault` does, and matches. A link to the
+  vault, or another path with `..` in it, does not match: nothing is
+  expected of it.
