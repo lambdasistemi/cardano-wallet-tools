@@ -20,6 +20,7 @@ module Cardano.Wallet.Tools.Ledger.LocalOverlay
       LocalOverlay
     , loadLocalOverlay
     , loadOwnKeys
+    , holdsLayerKeys
     , localStatements
     , refuseRedefinitions
     , refuseMalformed
@@ -96,6 +97,8 @@ data LocalOverlay = LocalOverlay
     -- ^ the first identifier that is not well formed, refused after the
     -- statements about the package were looked at, so a statement about a
     -- term of the package is never refused for another reason first
+    , holdsLayerKeys :: Bool
+    -- ^ whether the own keys of a context layer are among the statements
     }
     deriving stock (Eq, Show)
 
@@ -129,6 +132,7 @@ loadLocalOverlay path bytes = do
             , localStatements =
                 [Triple (rename s) p (rename o) | Triple s p o <- statements]
             , localDefect = refused path <$> listToMaybe defects
+            , holdsLayerKeys = False
             }
 
 {- | Read the own keys of a context layer as 'loadLocalOverlay' reads a
@@ -136,7 +140,7 @@ signer's file. The view prints no line for them.
 -}
 loadOwnKeys :: FilePath -> ByteString -> Either Text LocalOverlay
 loadOwnKeys path bytes =
-    (\overlay -> overlay{localSource = Nothing})
+    (\overlay -> overlay{localSource = Nothing, holdsLayerKeys = True})
         <$> loadLocalOverlay path bytes
 
 digestOf :: ByteString -> Text
@@ -385,7 +389,10 @@ joinOwnKeys :: LocalOverlay -> Maybe LocalOverlay -> LocalOverlay
 joinOwnKeys own = \case
     Nothing -> own
     Just file ->
-        file{localStatements = nub (apart file <> localStatements file)}
+        file
+            { localStatements = nub (apart file <> localStatements file)
+            , holdsLayerKeys = True
+            }
   where
     apart file =
         [ Triple (rename s) p (rename o)

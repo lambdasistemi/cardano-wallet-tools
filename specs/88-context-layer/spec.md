@@ -148,6 +148,8 @@ passphrase, but the one on the opened key (own-keys-joined); `sign` ends with
   `self.ttl` declares, when it declares any; the refusal names the key, and
   nothing is signed. A package rule about the signer's own key therefore
   accepts any committed own key, not only the one that signs; the page says so.
+  On the view a name `self.ttl` gives is marked `[mine]`, and with a layer in
+  use the `names:` line names the context layer beside the local overlay.
 - **local-overlay-kept** — `--local-overlay` works as on the base, with or
   without a layer, and also when the package comes from a pin. When `self.ttl`
   declares a payment key, a `--local-overlay` file that declares one that

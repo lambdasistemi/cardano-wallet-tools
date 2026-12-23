@@ -524,13 +524,20 @@ blake2b-224 hash of the verification key, as bech32 with the prefix
 
 Every row a person reads spells an owner one way: the address or hash, then
 its name in parentheses, or `(unnamed)`. A row of the net flow and a `spend`
-redeemer give a name alone when there is one. Names come from two files and
+redeemer give a name alone when there is one. Names come from files and
 from nowhere else: the overlay of the rule set package, and the signer's own
-overlay (`--local-overlay`). Nothing in the bundle, its metadata, its
-`effects` or the command line names anything. The head of the view says so:
+files, which are the overlay of `--local-overlay` and the `self.ttl` of the
+[context layer](context.md). Nothing in the bundle, its metadata, its `effects`
+or the command line names anything. The head of the view says so:
 
 ```text
 names: from the rule set package, or from your local overlay when marked [mine]; unnamed: neither names it
+```
+
+With a context layer in use it says:
+
+```text
+names: from the rule set package, or from your context layer or local overlay when marked [mine]; unnamed: neither names it
 ```
 
 With no rule set package it says instead:

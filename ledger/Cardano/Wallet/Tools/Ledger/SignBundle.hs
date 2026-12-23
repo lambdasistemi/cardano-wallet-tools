@@ -152,7 +152,7 @@ signerView applied context local bundle =
     , context
     ]
         <> foldMap (foldMap pure . localLine) local
-        <> [namesSourceLine rules]
+        <> [namesSourceLine rules local]
         <> signerListLines names
         <> concat (zipWith one [1 :: Int ..] transactions)
   where

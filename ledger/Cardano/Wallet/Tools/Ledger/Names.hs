@@ -68,6 +68,7 @@ import Cardano.Wallet.Tools.Ledger.Bundle (signerPlaces)
 import Cardano.Wallet.Tools.Ledger.Envelope (hexText)
 import Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( LocalOverlay
+    , holdsLayerKeys
     , localStatements
     )
 import Cardano.Wallet.Tools.Ledger.Rules (visible)
@@ -122,13 +123,21 @@ namesOf rules local =
     -- an identifier one file describes may be named by the other
     described = identifierOf (package <> own)
 
--- | The line of the view that says where its names come from.
-namesSourceLine :: Maybe RuleSetPackage -> Text
-namesSourceLine = \case
+{- | The line of the view that says where its names come from. The own
+keys of a context layer are named beside the local overlay.
+-}
+namesSourceLine :: Maybe RuleSetPackage -> Maybe LocalOverlay -> Text
+namesSourceLine rules local = case rules of
     Just _ ->
-        "names: from the rule set package, or from your local overlay when marked [mine]; unnamed: neither names it"
+        "names: from the rule set package, or from your "
+            <> own
+            <> " when marked [mine]; unnamed: neither names it"
     Nothing ->
         "names: none, no rule set package is applied; every address and key is unnamed"
+  where
+    own
+        | any holdsLayerKeys local = "context layer or local overlay"
+        | otherwise = "local overlay"
 
 -- * Reading a file
 

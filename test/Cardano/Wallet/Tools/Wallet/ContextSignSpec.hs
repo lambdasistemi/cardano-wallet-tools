@@ -1240,11 +1240,9 @@ namesFromTheLayer = describe "a name self.ttl gives on the view" $ do
                 view <- viewOf stage ["--local-overlay", file]
                 let read' = filter ('\t' `notElem`)
                     both =
-                        T.unpack
-                            . T.replace
-                                "signer.payer [mine]"
-                                "from-self [mine], signer.payer [mine]"
-                            . T.pack
+                        replaced
+                            "signer.payer [mine]"
+                            "from-self [mine], signer.payer [mine]"
                 read' view
                     `shouldBe` map
                         both
@@ -1261,8 +1259,19 @@ namesFromTheLayer = describe "a name self.ttl gives on the view" $ do
             let listed = filter ("  " `isPrefixOf`) (take 8 with)
             listed `shouldSatisfy` ((== 3) . length)
             listed `shouldSatisfy` all (" (unnamed)" `isSuffixOf`)
+            with `shouldSatisfy` elem noNames
+    it "keeps the names line of a view with no layer" $
+        treasuryStage $ \stage -> do
+            _ <- treasuryPackageCopy (stageDir stage </> treasuryRules)
+            view <- viewOf stage ["--rules", treasuryRules]
+            golden <- recorded "treasury-view.golden.txt"
+            filter ("names: " `isPrefixOf`) view
+                `shouldBe` filter ("names: " `isPrefixOf`) golden
   where
     signerView' name = "test" </> "fixtures" </> "signer-view" </> name
+    treasuryRules = "rules-internal-movement"
+    noNames =
+        "names: none, no rule set package is applied; every address and key is unnamed"
     recorded name = lines <$> readFile (signerView' name)
     treasuryPayer =
         "f8577fbd58f7eb8c31153d2ee2838dfaaa832573cdd32a4481a0c27b"
@@ -1300,9 +1309,14 @@ namesFromTheLayer = describe "a name self.ttl gives on the view" $ do
             else
                 if "rule set: " `isPrefixOf` line'
                     then
-                        T.unpack
-                            . T.replace
-                                ", identity not pinned"
-                                ", identity matched"
-                            $ T.pack line'
-                    else line'
+                        replaced
+                            ", identity not pinned"
+                            ", identity matched"
+                            line'
+                    else
+                        replaced
+                            "from your local overlay"
+                            "from your context layer or local overlay"
+                            line'
+    replaced from to =
+        T.unpack . T.replace from to . T.pack
