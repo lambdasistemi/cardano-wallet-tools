@@ -21,6 +21,9 @@ dev-assets.lib.mkLinuxArtifacts {
     artifactVersion
     ;
   executableName = "cwt";
+  # The DEB and the RPM published up to 0.14.0 carry the version 1.0, taken from
+  # a store name with no version, which apt and rpm sort above the releases.
+  versionEpoch = 1;
   glibcPackage = package;
   inherit muslPackage;
 }
