@@ -23,12 +23,15 @@ import Cardano.Wallet.Tools.Vault.Passphrase
     , PassphraseSource (..)
     , mkPassphrase
     , readPassphrase
+    , readTerminalPassphrase
     )
 import Cardano.Wallet.Tools.Wallet.Passphrase
     ( PassphraseChoice (..)
     , passphraseSourceFor
     , readPassphraseFrom
     )
+import Cardano.Wallet.Tools.Wallet.Settings (SignerSource (..))
+import Cardano.Wallet.Tools.Wallet.Signer (openSigner, resolveSigner)
 import Control.Concurrent
     ( forkIO
     , newEmptyMVar
@@ -37,16 +40,23 @@ import Control.Concurrent
     , threadDelay
     )
 import Control.Exception (bracket)
+import Control.Monad (void, when)
+import Data.ByteString.Char8 qualified as BC
 import Data.IORef
     ( modifyIORef'
     , newIORef
     , readIORef
     )
-import Data.List (isPrefixOf)
 import Data.Text qualified as T
 import Support.Terminal (Outcome (..), onTerminal)
 import System.Exit (ExitCode (..))
-import System.IO (hClose, hPutStr)
+import System.IO
+    ( BufferMode (NoBuffering)
+    , hClose
+    , hFlush
+    , hPutStr
+    , hSetBuffering
+    )
 import System.Posix.IO (closeFd, createPipe, fdToHandle)
 import System.Posix.Resource
     ( Resource (..)
@@ -55,8 +65,10 @@ import System.Posix.Resource
     , getResourceLimit
     , setResourceLimit
     )
+import System.Posix.Terminal (openPseudoTerminal)
 import System.Posix.Types (Fd (..))
 import System.Process (readProcessWithExitCode)
+import System.Timeout (timeout)
 import Test.Hspec
 
 #if defined(linux_HOST_OS)
@@ -152,23 +164,17 @@ bothSettings = do
             forbidCoreDumps
             isDumpable `shouldReturn` not dumpableForbidden
 
-    it
-        "leaves a child process the zero limit, and the child is dumpable again and works"
-        $ whileDumping
-        $ do
+    it "leaves a child process the zero limit, and the child works" $
+        whileDumping $ do
             forbidCoreDumps
-            (status, limits, _) <-
-                readProcessWithExitCode "cat" ["/proc/self/limits"] ""
-            status `shouldBe` ExitSuccess
-            [ words row !! 4
-                | row <- lines limits
-                , "Max core file size" `isPrefixOf` row
-                ]
-                `shouldBe` ["0"]
-            -- a process that is not dumpable cannot read its own environment
-            (own, _, _) <-
-                readProcessWithExitCode "cat" ["/proc/self/environ"] ""
-            own `shouldBe` ExitSuccess
+            readProcessWithExitCode "sh" ["-c", "ulimit -c"] ""
+                `shouldReturn` (ExitSuccess, "0\n", "")
+            -- on Linux it is dumpable again: a process that is not cannot
+            -- read its own environment
+            when dumpableForbidden $ do
+                (own, _, _) <-
+                    readProcessWithExitCode "cat" ["/proc/self/environ"] ""
+                own `shouldBe` ExitSuccess
 
 -- | The descriptor, the terminal and the development variable.
 everyWay :: Spec
@@ -223,6 +229,51 @@ everyWay = do
                     $ readPassphrase AskTwice PassphraseTerminal >> inForce
             outcomeResult twice `shouldBe` (True, dumpableForbidden)
 
+    it
+        "has both in force at the prompt of the terminal reader, called alone"
+        $ whileDumping
+        $ do
+            (masterFd, slaveFd) <- openPseudoTerminal
+            master <- fdToHandle masterFd
+            slave <- fdToHandle slaveFd
+            mapM_ (`hSetBuffering` NoBuffering) [master, slave]
+            answer <- newEmptyMVar
+            _ <-
+                forkIO $
+                    readTerminalPassphrase AskOnce slaveFd slave
+                        >>= putMVar answer
+            let prompted seen
+                    | "passphrase: " `BC.isInfixOf` seen = pure ()
+                    | otherwise =
+                        BC.hGetSome master 256 >>= prompted . (seen <>)
+            within (prompted "")
+            -- nothing has been typed: the reader is waiting
+            seen <- inForce
+            BC.hPutStr master "typed later\n" >> hFlush master
+            result <- within (takeMVar answer)
+            mapM_ hClose [slave, master]
+            result `shouldBe` mkPassphrase "typed later"
+            seen `shouldBe` (True, dumpableForbidden)
+
+    it "has both in force before a vault signer reads the vault file" $
+        whileDumping $ do
+            let chosen = PassphraseChoice Nothing (Just "from the variable")
+                source = SignerVault "no-such-vault.age" chosen Nothing
+            resolved <- either (fail . show) pure (resolveSigner 42 source)
+            outcome <- openSigner resolved
+            void outcome
+                `shouldBe` Left "cannot read the vault file: no-such-vault.age"
+            inForce `shouldReturn` (True, dumpableForbidden)
+
+    it "leaves a signer read from a key file as it was" $
+        whileDumping $ do
+            let source = SignerKeyFile "no-such-key.skey"
+            resolved <- either (fail . show) pure (resolveSigner 42 source)
+            outcome <- openSigner resolved
+            void outcome
+                `shouldBe` Left "cannot read the signing key file: no-such-key.skey"
+            inForce `shouldReturn` (False, False)
+
     it "has both in force for the passphrase of the development variable" $
         whileDumping $ do
             -- the source the commands read on a development network
@@ -276,3 +327,9 @@ refusals = do
             (\line -> modifyIORef' said (line :))
             [pure True, pure True]
         readIORef said `shouldReturn` []
+
+-- | The action, or a failure after ten seconds.
+within :: IO a -> IO a
+within action =
+    timeout 10000000 action
+        >>= maybe (fail "the terminal exchange stalled") pure

@@ -54,7 +54,7 @@ foreign import capi "sys/prctl.h value PR_SET_DUMPABLE"
 
 {- | Turn off core dumps of this process, until it ends. A host program
 that takes a passphrase by a way of its own calls it before it reads the
-passphrase; 'Cardano.Wallet.Tools.Vault.Passphrase.readPassphrase' does.
+passphrase; the readers of 'Cardano.Wallet.Tools.Vault.Passphrase' do.
 When the system refuses a setting, one line on standard error says so,
 once per process, and the program goes on.
 -}

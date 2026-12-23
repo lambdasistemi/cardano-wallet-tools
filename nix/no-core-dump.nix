@@ -37,11 +37,14 @@ let
       exec ${program} send --signing-key-vault ${vaultFile} --passphrase-fd 3 ${toChain}
     '';
 
-  # the same, the passphrase typed at the prompt of a terminal
+  # the same, the passphrase typed at the prompt of a terminal; standard
+  # error is kept apart, so that what is written there is told from what
+  # the terminal shows
   typing = pkgs.writeShellScript "cwt-typed" ''
     exec ${pkgs.python3}/bin/python3 ${./no-core-dump-terminal.py} \
-      ${passphrase} ${terminal} ${cwt}/bin/cwt send \
-      --signing-key-vault ${inputs}/cwt.age ${toChain}
+      ${passphrase} ${terminal} \
+      ${pkgs.bash}/bin/bash -c 'exec "$@" 2>${terminal}/stderr' bash \
+      ${cwt}/bin/cwt send --signing-key-vault ${inputs}/cwt.age ${toChain}
   '';
 
   # a command that opens no vault and waits for the chain too: it writes a
@@ -267,7 +270,7 @@ let
           expect("cwt-typed at the prompt: core limit and dumpable", FORBIDDEN, settings(pid))
           machine.succeed("touch ${terminal}/go")
           machine.wait_until_succeeds(
-              CHAIN_ASKED + " && grep -q 'signing with' ${terminal}/screen", timeout=120
+              CHAIN_ASKED + " && grep -q 'signing with' ${terminal}/stderr", timeout=120
           )
           abort("cwt-typed", pid)
           machine.wait_until_succeeds("test -e ${terminal}/status", timeout=60)
@@ -286,10 +289,14 @@ let
       REFUSING = "-p 'SystemCallFilter=~prctl' -p SystemCallErrorNumber=EPERM"
 
 
+      def warned(lines: "list[str]") -> "list[int]":
+          return [i for i, line in enumerate(lines) if "core dump" in line and "warning" in line]
+
+
       def said(name: str) -> None:
           """One line, before the vault is opened, and no stack trace."""
           lines = machine.succeed(f"journalctl -u {name} -o cat").splitlines()
-          warnings = [i for i, line in enumerate(lines) if "core dump" in line and "warning" in line]
+          warnings = warned(lines)
           signing = [i for i, line in enumerate(lines) if "signing with" in line]
           expect(f"{name}: warning lines", 1, len(warnings))
           expect(
@@ -311,6 +318,28 @@ let
           dumps = crash("refused-piped", CWT_SEND, OPENED, "bin/cwt", REFUSING)[1]
           expect("refused-piped: dumps the collector received", 1, len(dumps))
           machine.succeed(f"sysctl -w 'kernel.core_pattern={AS_FILES}'")
+
+      with subtest("a setting the system refuses, at a terminal: standard error, before the prompt"):
+          start("refused-typed", "${typing} " + address, REFUSING)
+          machine.wait_until_succeeds("test -e ${terminal}/prompted", timeout=120)
+          pid = machine.succeed("cat ${terminal}/pid").strip()
+          expect("refused-typed at the prompt: core limit and dumpable", ("0", True), settings(pid))
+          # nothing has been typed yet
+          errors = machine.succeed("cat ${terminal}/stderr").splitlines()
+          expect("refused-typed at the prompt: warning lines on standard error", 1, len(warned(errors)))
+          shown = machine.succeed("cat ${terminal}/screen")
+          expect("refused-typed at the prompt: warning on the terminal", False, "core dump" in shown)
+          machine.succeed("touch ${terminal}/go")
+          machine.wait_until_succeeds(
+              CHAIN_ASKED + " && grep -q 'signing with' ${terminal}/stderr", timeout=120
+          )
+          errors = machine.succeed("cat ${terminal}/stderr").splitlines()
+          expect("refused-typed: warning lines on standard error, once the key is open", 1, len(warned(errors)))
+          traces = [line for line in errors if "CallStack" in line or "ncaught exception" in line]
+          expect("refused-typed: stack trace lines", 0, len(traces))
+          abort("refused-typed", pid)
+          machine.wait_until_succeeds("test -e ${terminal}/status", timeout=60)
+          no_dump("refused-typed", PLAIN, dumps_left(), "signal")
 
       assert not failures, "; ".join(failures)
     '';

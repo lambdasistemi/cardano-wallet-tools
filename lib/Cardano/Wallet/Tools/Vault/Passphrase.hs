@@ -135,20 +135,19 @@ readPassphrase
     :: Confirmation
     -> PassphraseSource
     -> IO (Either PassphraseRefusal Passphrase)
-readPassphrase confirmation source =
-    forbidCoreDumps >> case source of
-        PassphraseDescriptor n ->
-            readDescriptorLine n <&> (>>= mkPassphrase . trimLine)
-        PassphraseTerminal ->
-            catch
-                ( bracket
-                    openTerminal
-                    (hClose . snd)
-                    (uncurry (readTerminalPassphrase confirmation))
-                )
-                ( \(_ :: IOException) ->
-                    pure (Left PassphraseTerminalUnavailable)
-                )
+readPassphrase confirmation = \case
+    PassphraseDescriptor n ->
+        readDescriptorLine n <&> (>>= mkPassphrase . trimLine)
+    PassphraseTerminal ->
+        catch
+            ( bracket
+                openTerminal
+                (hClose . snd)
+                (uncurry (readTerminalPassphrase confirmation))
+            )
+            ( \(_ :: IOException) ->
+                pure (Left PassphraseTerminalUnavailable)
+            )
 
 -- | @/dev/tty@ read and written without buffering, with its descriptor.
 openTerminal :: IO (Fd, Handle)
@@ -160,7 +159,8 @@ openTerminal = do
 
 -- | One line from an inherited descriptor, or the refusal naming it.
 readDescriptorLine :: Int -> IO (Either PassphraseRefusal ByteString)
-readDescriptorLine n =
+readDescriptorLine n = do
+    forbidCoreDumps
     catch
         ( bracket
             (fdToHandle (Fd (fromIntegral n)))
@@ -193,6 +193,7 @@ readTerminalPassphrase confirmation fd handle = case confirmation of
     -- a terminal whose echo is still on; the newline after the line is
     -- the prompt's own and never the typed text
     typedLine prompt = do
+        forbidCoreDumps
         line <- withHiddenEcho fd $ do
             hPutStr handle prompt
             hFlush handle
