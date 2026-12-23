@@ -38,6 +38,7 @@ module Cardano.Wallet.Tools.Vault.Passphrase
     , renderPassphraseRefusal
     ) where
 
+import Cardano.Wallet.Tools.Vault.CoreDump (forbidCoreDumps)
 import Control.Exception (IOException, bracket, bracket_, catch)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
@@ -134,19 +135,20 @@ readPassphrase
     :: Confirmation
     -> PassphraseSource
     -> IO (Either PassphraseRefusal Passphrase)
-readPassphrase confirmation = \case
-    PassphraseDescriptor n ->
-        readDescriptorLine n <&> (>>= mkPassphrase . trimLine)
-    PassphraseTerminal ->
-        catch
-            ( bracket
-                openTerminal
-                (hClose . snd)
-                (uncurry (readTerminalPassphrase confirmation))
-            )
-            ( \(_ :: IOException) ->
-                pure (Left PassphraseTerminalUnavailable)
-            )
+readPassphrase confirmation source =
+    forbidCoreDumps >> case source of
+        PassphraseDescriptor n ->
+            readDescriptorLine n <&> (>>= mkPassphrase . trimLine)
+        PassphraseTerminal ->
+            catch
+                ( bracket
+                    openTerminal
+                    (hClose . snd)
+                    (uncurry (readTerminalPassphrase confirmation))
+                )
+                ( \(_ :: IOException) ->
+                    pure (Left PassphraseTerminalUnavailable)
+                )
 
 -- | @/dev/tty@ read and written without buffering, with its descriptor.
 openTerminal :: IO (Fd, Handle)

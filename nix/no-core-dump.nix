@@ -16,6 +16,7 @@
 let
   cores = "/var/lib/cores";
   inputs = "/var/lib/subjects";
+  terminal = "${inputs}/terminal";
   held = "/run/never-answers/held";
   passphrase = "${vault}/golden/passphrase";
 
@@ -23,16 +24,31 @@ let
     exec ${pkgs.python3}/bin/python3 ${./no-core-dump-search.py} "$@"
   '';
 
-  # a program that opens a vault and then waits for a chain that does not
-  # answer, its key in memory; the argument is the address it pays
+  # what every `send` here is asked: the address it pays is the argument,
+  # and the chain it asks is one that stops answering
+  toChain = ''--to "$1 2 ada" --yes --network-magic 42 --koios-url http://127.0.0.1:9000/api/v1'';
+
+  # a program that opens a vault and then waits for the chain, its key in
+  # memory; the passphrase comes on a descriptor
   sending =
     name: program: vaultFile:
     pkgs.writeShellScript name ''
       exec 3<${passphrase}
-      exec ${program} send --signing-key-vault ${vaultFile} --passphrase-fd 3 \
-        --to "$1 2 ada" --yes --network-magic 42 \
-        --koios-url http://127.0.0.1:9000/api/v1
+      exec ${program} send --signing-key-vault ${vaultFile} --passphrase-fd 3 ${toChain}
     '';
+
+  # the same, the passphrase typed at the prompt of a terminal
+  typing = pkgs.writeShellScript "cwt-typed" ''
+    exec ${pkgs.python3}/bin/python3 ${./no-core-dump-terminal.py} \
+      ${passphrase} ${terminal} ${cwt}/bin/cwt send \
+      --signing-key-vault ${inputs}/cwt.age ${toChain}
+  '';
+
+  # a command that opens no vault and waits for the chain too: it writes a
+  # bundle for a key held elsewhere
+  bundling = pkgs.writeShellScript "cwt-bundle" ''
+    exec ${cwt}/bin/cwt send --bundle ${inputs}/bundle.json --from "$1" ${toChain}
+  '';
 
   # a program that opens no vault and holds a marker the test made: its
   # dump shows that dumps are written here and that the search finds what
@@ -46,6 +62,12 @@ let
     time.sleep(3600)
   '';
 
+  # a collector of dumps that reads them from a pipe, as systemd-coredump
+  # does; the kernel does not apply a core limit of zero to one
+  collector = pkgs.writeShellScript "collect-core" ''
+    exec ${pkgs.coreutils}/bin/cat > ${cores}/piped.$1
+  '';
+
   test = pkgs.testers.runNixOSTest {
     name = "no-core-dump";
 
@@ -54,14 +76,17 @@ let
       virtualisation.diskSize = 8192;
       virtualisation.cores = 2;
 
-      # the kernel writes a dump as a file, not to a collector
+      # the kernel writes a dump as a file; the test gives it a collector
+      # for the parts that need one, and waits for it to have read
       systemd.coredump.enable = false;
       boot.kernel.sysctl."kernel.core_pattern" = "${cores}/%e.%p";
+      boot.kernel.sysctl."kernel.core_pipe_limit" = 4;
 
       users.users.tester.isNormalUser = true;
       systemd.tmpfiles.rules = [
         "d ${cores} 1777 root root -"
         "d ${inputs} 0755 tester users -"
+        "d ${terminal} 0755 tester users -"
       ];
 
       systemd.services.never-answers = {
@@ -83,7 +108,10 @@ let
 
       machine.wait_for_unit("multi-user.target")
       machine.wait_for_open_port(9000)
-      machine.succeed("sysctl -n kernel.core_pattern | grep -qxF '${cores}/%e.%p'")
+
+      AS_FILES = "${cores}/%e.%p"
+      TO_A_COLLECTOR = "|${collector} %e"
+      machine.succeed(f"sysctl -n kernel.core_pattern | grep -qxF '{AS_FILES}'")
 
       machine.succeed("head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' > ${inputs}/marker")
       machine.succeed("test $(stat -c %s ${inputs}/marker) = 48")
@@ -101,29 +129,52 @@ let
       EXTENDED = "extended {} ${vault}/golden/payment.addr_xsk ${passphrase}"
       MARKER = "marker {} ${inputs}/marker"
 
+      # the core limit of a process and whether it is dumpable, both read by
+      # root: the files of a process that is not dumpable are root's
+      FORBIDDEN = ("0", False)
+      UNTOUCHED = ("unlimited", True)
 
-      def crash(name: str, command: str, ready: str, program: str) -> "tuple[list[str], str]":
-          """Run the command, wait until it holds what it holds, kill it with
-          SIGABRT and give the dumps it left and how the unit ended."""
-          machine.succeed("rm -f ${cores}/*; : > ${held}")
+      CWT_SEND = "${sending "cwt-send" "${cwt}/bin/cwt" "${inputs}/cwt.age"} " + address
+      HOST_SEND = "${sending "host-send" "${hostExample}/bin/wallet-host-example wallet" "${vault}/golden/xsk.vault.age"} " + address
+      BUNDLE = "${bundling} " + address
+
+      CHAIN_ASKED = "grep -q address_utxos ${held}"
+
+      failures: "list[str]" = []
+
+
+      def expect(what: str, wanted: object, got: object) -> None:
+          print(f"{what}: {got}")
+          if got != wanted:
+              failures.append(f"{what}: {got}, not {wanted}")
+
+
+      def clear() -> None:
+          machine.succeed(
+              "rm -rf ${cores}/* ${terminal}/* ${inputs}/bundle.json; : > ${held}"
+          )
+
+
+      def start(name: str, command: str, properties: str = "") -> None:
+          clear()
           machine.succeed(
               f"systemd-run --unit={name} --uid=tester -p LimitCORE=infinity"
-              f" -E LANG=C.UTF-8 {command}"
+              f" -E LANG=C.UTF-8 {properties} {command}"
           )
-          machine.wait_until_succeeds(ready, timeout=120)
-          pid = machine.succeed(f"systemctl show -p MainPID --value {name}").strip()
-          executable = machine.succeed(f"readlink /proc/{pid}/exe").strip()
-          assert program in executable, f"{name}: the process is {executable}"
-          machine.succeed(f"kill -ABRT {pid}")
-          machine.wait_until_fails(f"test -e /proc/{pid}", timeout=300)
-          status = machine.succeed(f"systemctl show -p ExecMainStatus --value {name}").strip()
-          assert status == "6", f"{name}: ended with status {status}, not by SIGABRT"
-          result = machine.succeed(f"systemctl show -p Result --value {name}").strip()
+
+
+      def settings(pid: str) -> "tuple[str, bool]":
+          limit = machine.succeed(f"grep '^Max core file size' /proc/{pid}/limits").split()[4]
+          owner = machine.succeed(f"stat -c %U /proc/{pid}/environ").strip()
+          return limit, owner == "tester"
+
+
+      def dumps_left() -> "list[str]":
           dumps = machine.succeed("find ${cores} -type f").split()
           for dump in dumps:
               size = machine.succeed(f"stat -c '%s bytes, %b blocks' {dump}").strip()
-              print(f"{name}: dump of {size}")
-          return dumps, result
+              print(f"{dump}: {size}")
+          return dumps
 
 
       def found(name: str, what: str, dumps: "list[str]") -> "dict[str, int]":
@@ -137,48 +188,129 @@ let
           return totals
 
 
-      failures = []
+      def abort(name: str, pid: str) -> None:
+          machine.succeed(f"kill -ABRT {pid}")
+          machine.wait_until_fails(f"test -e /proc/{pid}", timeout=300)
 
-      # the control: dumps are written, the search finds what a process holds,
-      # and finds no key in a process that never had one
-      dumps, result = crash(
-          "marker", "${holdsAMarker}", "test -e ${inputs}/marker-held", "python3"
-      )
-      assert len(dumps) == 1, f"marker: {len(dumps)} dumps, result {result}"
-      assert found("marker", MARKER, dumps)["marker"] > 0, "the search misses the marker"
-      for what in (PLAIN, EXTENDED):
-          counts = found("marker", what, dumps)
-          assert not any(counts.values()), f"a key is found in the marker's dump: {counts}"
 
-      opened = [
-          (
-              "cwt-send",
-              "${sending "cwt-send" "${cwt}/bin/cwt" "${inputs}/cwt.age"} " + address,
-              "bin/cwt",
-              PLAIN,
-          ),
-          (
-              "host-send",
-              "${sending "host-send" "${hostExample}/bin/wallet-host-example wallet" "${vault}/golden/xsk.vault.age"} " + address,
-              "wallet-host-example",
-              EXTENDED,
-          ),
-      ]
-      for name, command, program, what in opened:
-          # opened the vault, as the program says, and waiting for the chain
-          ready = (
-              "grep -q address_utxos ${held}"
-              f" && journalctl -u {name} | grep -q 'signing with'"
-          )
-          dumps, result = crash(name, command, ready, program)
-          counts = found(name, what, dumps)
+      def crash(
+          name: str,
+          command: str,
+          ready: str,
+          program: str,
+          properties: str = "",
+      ) -> "tuple[tuple[str, bool], list[str], str]":
+          """Run the command, wait until it holds what it holds, read its two
+          settings, kill it with SIGABRT and give the dumps it left and how
+          the unit ended."""
+          start(name, command, properties)
+          machine.wait_until_succeeds(ready.format(name=name), timeout=120)
+          pid = machine.succeed(f"systemctl show -p MainPID --value {name}").strip()
+          executable = machine.succeed(f"readlink /proc/{pid}/exe").strip()
+          assert program in executable, f"{name}: the process is {executable}"
+          in_force = settings(pid)
+          abort(name, pid)
+          status = machine.succeed(f"systemctl show -p ExecMainStatus --value {name}").strip()
+          assert status == "6", f"{name}: ended with status {status}, not by SIGABRT"
+          result = machine.succeed(f"systemctl show -p Result --value {name}").strip()
+          print(machine.succeed(f"journalctl -u {name} -o cat | grep 'Main process exited'").strip())
+          return in_force, dumps_left(), result
+
+
+      def no_dump(name: str, what: str, dumps: "list[str]", result: str) -> None:
+          """A program that opened a vault left nothing."""
           if dumps:
+              counts = found(name, what, dumps)
               failures.append(
                   f"{name} opened a vault and left a core dump (unit result {result}),"
                   f" holding: {counts}"
               )
-          elif result != "signal":
-              failures.append(f"{name}: no dump file, but the unit result is {result}")
+          else:
+              expect(f"{name}: unit result, no dump", "signal", result)
+
+
+      # the program says that it opened the vault, and waits for the chain
+      OPENED = CHAIN_ASKED + " && journalctl -u {name} | grep -q 'signing with'"
+
+      with subtest("the control: dumps are written and the search finds what is in one"):
+          in_force, dumps, result = crash(
+              "marker", "${holdsAMarker}", "test -e ${inputs}/marker-held", "python3"
+          )
+          expect("marker: core limit and dumpable", UNTOUCHED, in_force)
+          assert len(dumps) == 1, f"marker: {len(dumps)} dumps, result {result}"
+          assert found("marker", MARKER, dumps)["marker"] > 0, "the search misses the marker"
+          for what in (PLAIN, EXTENDED):
+              counts = found("marker", what, dumps)
+              assert not any(counts.values()), f"a key is found in the marker's dump: {counts}"
+
+      with subtest("a command that opens no vault is as it was"):
+          in_force, dumps, result = crash("bundle", BUNDLE, CHAIN_ASKED, "bin/cwt")
+          expect("bundle: core limit and dumpable", UNTOUCHED, in_force)
+          expect("bundle: dumps", 1, len(dumps))
+
+      with subtest("cwt, the passphrase on a descriptor, waiting for the chain"):
+          in_force, dumps, result = crash("cwt-send", CWT_SEND, OPENED, "bin/cwt")
+          expect("cwt-send: core limit and dumpable", FORBIDDEN, in_force)
+          no_dump("cwt-send", PLAIN, dumps, result)
+
+      with subtest("a host of the library, waiting for the chain"):
+          in_force, dumps, result = crash(
+              "host-send", HOST_SEND, OPENED, "wallet-host-example"
+          )
+          expect("host-send: core limit and dumpable", FORBIDDEN, in_force)
+          no_dump("host-send", EXTENDED, dumps, result)
+
+      with subtest("cwt at a terminal: both settings before a key is pressed"):
+          start("cwt-typed", "${typing} " + address)
+          machine.wait_until_succeeds("test -e ${terminal}/prompted", timeout=120)
+          pid = machine.succeed("cat ${terminal}/pid").strip()
+          expect("cwt-typed at the prompt: core limit and dumpable", FORBIDDEN, settings(pid))
+          machine.succeed("touch ${terminal}/go")
+          machine.wait_until_succeeds(
+              CHAIN_ASKED + " && grep -q 'signing with' ${terminal}/screen", timeout=120
+          )
+          abort("cwt-typed", pid)
+          machine.wait_until_succeeds("test -e ${terminal}/status", timeout=60)
+          expect("cwt-typed: ended by signal", "6", machine.succeed("cat ${terminal}/status").strip())
+          no_dump("cwt-typed", PLAIN, dumps_left(), "signal")
+
+      with subtest("a collector behind a pipe, where the limit of zero does not count"):
+          machine.succeed(f"sysctl -w 'kernel.core_pattern={TO_A_COLLECTOR}'")
+          dumps = crash("bundle-piped", BUNDLE, CHAIN_ASKED, "bin/cwt")[1]
+          expect("bundle-piped: dumps the collector received", 1, len(dumps))
+          in_force, dumps, result = crash("cwt-send-piped", CWT_SEND, OPENED, "bin/cwt")
+          no_dump("cwt-send-piped", PLAIN, dumps, result)
+          machine.succeed(f"sysctl -w 'kernel.core_pattern={AS_FILES}'")
+
+      # the system refuses prctl: the process stays dumpable
+      REFUSING = "-p 'SystemCallFilter=~prctl' -p SystemCallErrorNumber=EPERM"
+
+
+      def said(name: str) -> None:
+          """One line, before the vault is opened, and no stack trace."""
+          lines = machine.succeed(f"journalctl -u {name} -o cat").splitlines()
+          warnings = [i for i, line in enumerate(lines) if "core dump" in line and "warning" in line]
+          signing = [i for i, line in enumerate(lines) if "signing with" in line]
+          expect(f"{name}: warning lines", 1, len(warnings))
+          expect(
+              f"{name}: the warning comes before the signing",
+              True,
+              bool(warnings and signing and warnings[0] < signing[0]),
+          )
+          traces = [line for line in lines if "CallStack" in line or "ncaught exception" in line]
+          expect(f"{name}: stack trace lines", 0, len(traces))
+
+
+      with subtest("a setting the system refuses: said once, and the program goes on"):
+          in_force, dumps, result = crash("refused", CWT_SEND, OPENED, "bin/cwt", REFUSING)
+          said("refused")
+          expect("refused: core limit and dumpable", ("0", True), in_force)
+          no_dump("refused", PLAIN, dumps, result)
+          # what the warning is about: the limit alone does not stop a pipe
+          machine.succeed(f"sysctl -w 'kernel.core_pattern={TO_A_COLLECTOR}'")
+          dumps = crash("refused-piped", CWT_SEND, OPENED, "bin/cwt", REFUSING)[1]
+          expect("refused-piped: dumps the collector received", 1, len(dumps))
+          machine.succeed(f"sysctl -w 'kernel.core_pattern={AS_FILES}'")
 
       assert not failures, "; ".join(failures)
     '';
