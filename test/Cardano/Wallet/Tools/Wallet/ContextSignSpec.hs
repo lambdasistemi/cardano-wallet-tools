@@ -39,6 +39,7 @@ import Support.Offline
     )
 import Support.RuleRuns (allKeep, lastBreaks, writeBundle)
 import Support.Rules (outputTo, paying, withOutputs)
+import Support.SignView (treasuryBundleFile)
 import Support.Wallet (Run (..))
 import System.Directory
     ( createDirectoryIfMissing
@@ -50,7 +51,7 @@ import System.Directory
     , renameFile
     )
 import System.Exit (ExitCode (..))
-import System.FilePath ((</>))
+import System.FilePath (takeDirectory, (</>))
 import System.Posix.Files
     ( createNamedPipe
     , createSymbolicLink
@@ -79,6 +80,7 @@ spec = describe
         treasuryStory
         onlyAbsentIsAbsent
         disclosedBeforeRefusal
+        namesFromTheLayer
 
 -- * Helpers
 
@@ -1096,7 +1098,7 @@ localOverlayKept = describe "local-overlay-kept" $ do
                     , "  output 0: " `isPrefixOf` printed
                     ]
                 onceEach =
-                    "(both [local], from-file [local], from-self [local]) "
+                    "(both [mine], from-file [mine], from-self [mine]) "
             length outputs `shouldBe` length allKeep
             forM_ outputs (`shouldSatisfy` isInfixOf onceEach)
             signedAll stage result
@@ -1193,3 +1195,114 @@ refusedEarly' result = do
     runExit (passRun result) `shouldBe` ExitFailure 25
     runErr (passRun result) `shouldSatisfy` isInfixOf "changed self.ttl"
     untouched result
+
+-- * Names on the view
+
+{- | A name @self.ttl@ gives is on every row where the view names an
+address or a key, marked @[mine]@: the views of the treasury bundle under
+the layer are the recorded ones, but for the lines that say how the
+package and the own keys came.
+-}
+namesFromTheLayer :: Spec
+namesFromTheLayer = describe "a name self.ttl gives on the view" $ do
+    forM_
+        [ ("by default", const [])
+        , ("by name", const ["--rules", "amaru-treasury-internal-movement"])
+        ,
+            ( "by directory"
+            , \stage ->
+                ["--rules", stageDir stage </> "rules-internal-movement"]
+            )
+        ]
+        $ \(how, rules) ->
+            it ("is marked [mine] on every row, with the pin applied " <> how) $ do
+                own <- readFile (signerView' "treasury-own.ttl")
+                treasuryLayer own $ \stage identity -> do
+                    golden <- recorded "treasury-own-view.golden.txt"
+                    viewOf stage (rules stage)
+                        `shouldReturn` underLayer
+                            stage
+                            identity
+                            (filter (not . isPrefixOf "local overlay: ") golden)
+    it "leaves every row as the package names it when it declares no key" $
+        treasuryLayer "" $ \stage identity -> do
+            golden <- recorded "treasury-view.golden.txt"
+            viewOf stage [] `shouldReturn` underLayer stage identity golden
+    it "joins the names of a --local-overlay file on the same rows" $
+        treasuryLayer (declaring [("from-self", treasuryPayer)]) $
+            \stage identity -> do
+                let file = signerView' "treasury-own.ttl"
+                createDirectoryIfMissing
+                    True
+                    (stageDir stage </> takeDirectory file)
+                readFile file >>= writeFile (stageDir stage </> file)
+                golden <- recorded "treasury-own-view.golden.txt"
+                view <- viewOf stage ["--local-overlay", file]
+                let read' = filter ('\t' `notElem`)
+                    both =
+                        T.unpack
+                            . T.replace
+                                "signer.payer [mine]"
+                                "from-self [mine], signer.payer [mine]"
+                            . T.pack
+                read' view
+                    `shouldBe` map
+                        both
+                        (underLayer stage identity (read' golden))
+    it "is not on the view when no package applies" $
+        treasuryStage $ \stage -> do
+            without <- viewOf stage []
+            own <- readFile (signerView' "treasury-own.ttl")
+            writeLayer (stageLayer stage) [] own
+            identity <- commitByHand stage (stageLayer stage)
+            with <- viewOf stage []
+            with `shouldBe` underLayer stage identity without
+            with `shouldSatisfy` (not . any (isInfixOf "[mine]"))
+            let listed = filter ("  " `isPrefixOf`) (take 8 with)
+            listed `shouldSatisfy` ((== 3) . length)
+            listed `shouldSatisfy` all (" (unnamed)" `isSuffixOf`)
+  where
+    signerView' name = "test" </> "fixtures" </> "signer-view" </> name
+    recorded name = lines <$> readFile (signerView' name)
+    treasuryPayer =
+        "f8577fbd58f7eb8c31153d2ee2838dfaaa832573cdd32a4481a0c27b"
+    treasuryStage action = withContextStage $ \stage -> do
+        BS.readFile treasuryBundleFile
+            >>= BS.writeFile (stageDir stage </> "bundle.json")
+        writeVaultOf (stageDir stage </> vault) fixedKey
+        action stage
+    treasuryLayer own action = treasuryStage $ \stage -> do
+        pin <-
+            treasuryPackageCopy (stageDir stage </> "rules-internal-movement")
+        writeLayer (stageLayer stage) [pin] own
+        identity <- commitByHand stage (stageLayer stage)
+        action stage identity
+    -- the view, up to the refusal on a passphrase that is not there
+    viewOf stage extra = do
+        result <-
+            cwtAt
+                stage
+                []
+                ( [ "sign"
+                  , "bundle.json"
+                  , "--signing-key-vault"
+                  , vault
+                  , "--passphrase-fd"
+                  , "900"
+                  ]
+                    <> extra
+                )
+        runExit result `shouldBe` ExitFailure 25
+        pure (lines (runErr result))
+    underLayer stage identity = map $ \line' ->
+        if line' == "context: none in use"
+            then contextOf stage identity
+            else
+                if "rule set: " `isPrefixOf` line'
+                    then
+                        T.unpack
+                            . T.replace
+                                ", identity not pinned"
+                                ", identity matched"
+                            $ T.pack line'
+                    else line'

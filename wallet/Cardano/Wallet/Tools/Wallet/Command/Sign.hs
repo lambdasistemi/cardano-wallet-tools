@@ -34,7 +34,6 @@ import Cardano.Wallet.Tools.Ledger.Envelope
     )
 import Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( joinedLocal
-    , markedLocal
     , refuseForeignPayers
     , refuseUncommittedSigner
     )
@@ -49,6 +48,7 @@ import Cardano.Wallet.Tools.Ledger.SignBundle
     , checkSignerListed
     , renderSignRefusal
     , signerView
+    , signingEntry
     )
 import Cardano.Wallet.Tools.Sign (Signer)
 import Cardano.Wallet.Tools.Vault.Payload
@@ -163,7 +163,6 @@ runSignWith signerOf label variables options = runExceptT $ do
                 (signRules options)
                 (signLocalOverlay options)
     let rules = maybe id joinedLocal overlay . snd <$> applied
-        shown = fmap (maybe id markedLocal overlay) <$> applied
     bytes <-
         ExceptT . fmap (first (const unreadable)) $
             tryIOError (BS.readFile (signBundlePath options))
@@ -209,7 +208,7 @@ runSignWith signerOf label variables options = runExceptT $ do
         when taken . throwE $
             "the witness file already exists: " <> T.pack path
     liftIO . mapM_ writeViewLine $
-        signerView shown context overlay bundle
+        signerView applied context overlay bundle
             <> concatMap renderTransactionReport reports
     (key, used) <- ExceptT (openSigner resolved)
     except . first (T.pack . renderSignRefusal) $
@@ -223,8 +222,10 @@ runSignWith signerOf label variables options = runExceptT $ do
                     signingHash
     checked refuseUncommittedSigner own
     checked (refuseForeignPayers . pure) file
-    liftIO
-        (hPutStrLn stderr (label <> ": signing with " <> describeSigner used))
+    let entry = signingEntry bundle (verificationKey key)
+        signing = label <> ": signing with " <> describeSigner used
+    liftIO . hPutStrLn stderr $
+        signing <> foldMap ((", " <>) . T.unpack) entry
     witnesses <-
         ExceptT . fmap (first (T.pack . renderSignRefusal)) $
             bundleWitnesses (signerOf key) bundle

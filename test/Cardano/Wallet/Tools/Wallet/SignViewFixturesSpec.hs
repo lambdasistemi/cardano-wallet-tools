@@ -14,7 +14,11 @@ program.
 module Cardano.Wallet.Tools.Wallet.SignViewFixturesSpec (spec) where
 
 import Cardano.Crypto.Hash (hashToBytes)
-import Cardano.Ledger.Address (Addr (..), serialiseAddr)
+import Cardano.Ledger.Address
+    ( Addr (..)
+    , decodeAddrEither
+    , serialiseAddr
+    )
 import Cardano.Ledger.Api.Tx (bodyTxL)
 import Cardano.Ledger.Api.Tx.Body
     ( feeTxBodyL
@@ -48,7 +52,7 @@ import Control.Monad (forM_)
 import Data.ByteString qualified as BS
 import Data.ByteString.Short qualified as SBS
 import Data.Foldable (toList)
-import Data.List (nub, partition)
+import Data.List (intercalate, nub, partition)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
@@ -85,6 +89,8 @@ machineRows =
         , ("signer-view", "redeemers-no-rules")
         , ("signer-view", "redeemers-none-under-rules")
         , ("signer-view", "scripts-view")
+        , ("signer-view", "treasury-own-view")
+        , ("signer-view", "vendor-own-view")
         , ("local-overlay", "view-with-local")
         , ("local-overlay", "view-without-local")
         ]
@@ -116,6 +122,8 @@ data Decoded = Decoded
     , paidFee :: Integer
     , paidDonation :: Integer
     , paidMint :: [(String, Integer)]
+    , listedSigners :: [Addr]
+    -- ^ the addresses of the bundle's signer list, in its order
     }
 
 decoded :: FilePath -> IO Decoded
@@ -150,7 +158,30 @@ decoded path = do
             , paidFee = f
             , paidDonation = g
             , paidMint = assetsOf (target ^. bodyTxL . mintTxBodyL)
+            , listedSigners = map addressOfBech32 (toList (bundleSigners bundle))
             }
+  where
+    addressOfBech32 spelling =
+        fromMaybe (error ("not an address: " <> T.unpack spelling)) $ do
+            (_, part) <-
+                either (const Nothing) Just (Bech32.decodeLenient spelling)
+            bytes <- Bech32.dataPartToBytes part
+            either (const Nothing) Just (decodeAddrEither bytes)
+
+{- | An owner no file names: its address, and its place in the signer list
+when a listed signer has its payment key.
+-}
+listedUnnamed :: Decoded -> Addr -> String
+listedUnnamed d address =
+    bech32Of address <> " (unnamed)" <> case places of
+        [] -> ""
+        _ -> " [bundle signer " <> intercalate ", " places <> "]"
+  where
+    places =
+        [ show place
+        | (place, signer) <- zip [1 :: Int ..] (listedSigners d)
+        , credentialOf signer == credentialOf address
+        ]
 
 -- | One owner's figures, by the payment credential of its addresses.
 data Holding = Holding
@@ -301,7 +332,7 @@ spec = describe "the first lines of the recorded mainnet bundles" $ do
                     ]
                 name address =
                     fromMaybe
-                        (bech32Of address)
+                        (listedUnnamed d address)
                         (lookup (credentialOf address) labels)
             -- the figures of the specification, from the ledger's decoding
             map netAda list
@@ -326,7 +357,7 @@ spec = describe "the first lines of the recorded mainnet bundles" $ do
         runExit run `shouldBe` ExitFailure 25
         let ls = lines (runErr run)
         take 1 ls `shouldBe` ["network: Mainnet · real ADA"]
-        netBlock ls `shouldBe` expectedBlock bech32Of d
+        netBlock ls `shouldBe` expectedBlock (listedUnnamed d) d
         golden <- readUtf8 vendorGoldenFile
         runErr run `shouldBe` golden
     it

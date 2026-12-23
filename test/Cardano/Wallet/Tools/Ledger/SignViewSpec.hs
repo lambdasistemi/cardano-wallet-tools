@@ -23,7 +23,7 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as B16
 import Data.ByteString.Char8 qualified as BC
 import Data.Function ((&))
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sortOn)
 import Data.Maybe (listToMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -41,6 +41,7 @@ import Support.Resolution
     , targetOf
     )
 import Support.SignView
+import Support.SignViewNames (scriptAddress, spelled)
 import Support.Vault (withTempDir)
 import Test.Hspec
 import Test.Hspec.QuickCheck (prop)
@@ -434,7 +435,7 @@ namedRows = beforeAll namingViews
     $ describe
         "rows carry the label of the entity that declares their credential"
     $ do
-        forM_ rowKinds $ \(kind, section, wanted) ->
+        forM_ rowKinds $ \(kind, section, wanted, bare) ->
             it
                 ( kind
                     <> " rows: named when an entity declares the credential, not otherwise"
@@ -445,8 +446,8 @@ namedRows = beforeAll namingViews
                     withLabel `shouldSatisfy` any (isInfixOf " ADA")
                     without `shouldSatisfy` any (isInfixOf " ADA")
                     withLabel `shouldSatisfy` any (isInfixOf ("(" <> wanted <> ")"))
-                    -- the row with nothing to name it carries no label at all
-                    without `shouldSatisfy` not . any (isInfixOf "(")
+                    -- the row with nothing to name it says so, and no label
+                    without `shouldBe` bare
         it
             "names by the kind of the identifier: a key declared with a script's bytes does not name the script, a script declared with a key's bytes does not name the key"
             $ \(named, unnamed, _) -> do
@@ -465,18 +466,59 @@ namedRows = beforeAll namingViews
             $ \(_, _, nodes) -> do
                 let rows = drop 1 (sectionOf "inputs" nodes)
                     rowOf ref = filter (isInfixOf ref) rows
-                rowOf (refOf (outRef firstProducer 1)) `shouldSatisfy` \case
-                    [row] -> " ADA" `isInfixOf` row && not ("(" `isInfixOf` row)
-                    _ -> False
+                rowOf (refOf (outRef firstProducer 1))
+                    `shouldBe` [bareReference firstProducer 1 other "12"]
                 rowOf (refOf (outRef secondProducer 2)) `shouldSatisfy` \case
                     [row] -> "(Misnamed)" `isInfixOf` row
                     _ -> False
   where
+    other = scriptAddress (scriptOf 0x22)
+    bareReference producer n address ada =
+        "    "
+            <> refOf (outRef producer n)
+            <> " "
+            <> spelled address
+            <> " (unnamed) "
+            <> ada
+            <> ".000000 ADA, 0 assets"
     rowKinds =
-        [ ("input", "inputs", "Script One")
-        , ("collateral input", "collateral inputs", "Fee Wallet")
-        , ("collateral return", "collateral return", "Script One")
-        , ("reference input", "reference inputs", "Script One")
+        [
+            ( "input"
+            , "inputs"
+            , "Script One"
+            ,
+                [ "  inputs: 1"
+                , bareReference firstProducer 1 other "12"
+                ]
+            )
+        ,
+            ( "collateral input"
+            , "collateral inputs"
+            , "Fee Wallet"
+            ,
+                [ "  collateral inputs: 1"
+                , bareReference firstProducer 3 (addressOf strangerKey) "14"
+                ]
+            )
+        ,
+            ( "collateral return"
+            , "collateral return"
+            , "Script One"
+            ,
+                [ "  collateral return: "
+                    <> spelled other
+                    <> " (unnamed) 3.000000 ADA, 0 assets"
+                ]
+            )
+        ,
+            ( "reference input"
+            , "reference inputs"
+            , "Script One"
+            ,
+                [ "  reference inputs: 1 (read, not spent)"
+                , bareReference secondProducer 1 other "22"
+                ]
+            )
         ]
 
 -- * required-signers-named
@@ -498,15 +540,36 @@ namedSigners = describe
                             (blockOf (bundleView (Just package) (v1Bundle [tx])))
                 signers `shouldContain` ["  required signers: 3"]
                 let row h = filter (isPrefixOf ("    " <> hex h)) signers
-                row fee `shouldBe` ["    " <> hex fee <> " (Fee Wallet)"]
+                row fee
+                    `shouldBe` [ "    "
+                                    <> hex fee
+                                    <> " (Fee Wallet) [bundle signer 1]"
+                               ]
                 -- the stranger's key hash is declared only as a script: the kind differs
-                row stranger `shouldBe` ["    " <> hex stranger]
-                row other `shouldBe` ["    " <> hex other]
+                let unlisted h =
+                        "    "
+                            <> hex h
+                            <> " (unnamed) [not in the bundle's signer list]"
+                row stranger `shouldBe` [unlisted stranger]
+                row other `shouldBe` [unlisted other]
                 concat signers `shouldSatisfy` (not . isInfixOf "Shadow")
         it "shows the hashes unnamed when there is no rule set" $ do
             let signers = sectionOf "required signers" (blockOf (plainView tx))
-            length signers `shouldBe` 4
-            signers `shouldSatisfy` not . any (isInfixOf "(")
+            let row (h, place) =
+                    "    " <> hex h <> " (unnamed) [" <> place <> "]"
+                unlisted = "not in the bundle's signer list"
+            signers
+                `shouldBe` ( "  required signers: 3"
+                                : map
+                                    row
+                                    ( sortOn
+                                        fst
+                                        [ (fee, "bundle signer 1")
+                                        , (stranger, unlisted)
+                                        , (other, unlisted)
+                                        ]
+                                    )
+                           )
 
 -- * unresolved rows
 
@@ -689,7 +752,7 @@ redeemers = describe "redeemers are shown with their purpose" $ do
             "(mem 103, steps 203)"
     it "points a reward redeemer at the reward account" $
         row
-            ("reward " <> T.unpack (rewardAccountText account))
+            ("reward " <> T.unpack (rewardAccountText account) <> " (unnamed)")
             "14"
             "(mem 104, steps 204)"
     it "gives the index of the other purposes" $ do
@@ -775,4 +838,5 @@ fromTheBody = describe
         block
             `shouldContain` [ "  valid until: before slot 5000 (exclusive; the date cannot be established offline on a development network)"
                             ]
-        sectionOf "required signers" block `shouldContain` ["    " <> hex fee]
+        sectionOf "required signers" block
+            `shouldContain` ["    " <> hex fee <> " (unnamed) [bundle signer 1]"]

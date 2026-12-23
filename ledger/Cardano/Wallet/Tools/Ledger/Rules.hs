@@ -34,12 +34,11 @@ module Cardano.Wallet.Tools.Ledger.Rules
 
       -- * What the signer sees
     , assetFlowLines
-    , byronInputLines
     , visible
     ) where
 
 import Cardano.Crypto.Hash.Class (hashFromTextAsHex, hashToBytes)
-import Cardano.Ledger.Address (Addr (..), serialiseAddr)
+import Cardano.Ledger.Address (Addr (..))
 import Cardano.Ledger.Api.Scripts.Data
     ( Data
     , Datum (..)
@@ -62,7 +61,6 @@ import Cardano.Ledger.Api.Tx.Out
     ( TxOut
     , addrTxOutL
     , datumTxOutL
-    , valueTxOutL
     )
 import Cardano.Ledger.Api.Tx.Wits
     ( TxDats (..)
@@ -74,12 +72,6 @@ import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Core (TxLevel (TopTx))
 import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.Hashes (ScriptHash (..), extractHash)
-import Cardano.Ledger.Mary.Value
-    ( AssetName (..)
-    , MaryValue (..)
-    , PolicyID (..)
-    , flattenMultiAsset
-    )
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Cardano.Tx.Blueprint
     ( Blueprint (..)
@@ -126,7 +118,6 @@ import Cardano.Tx.Shacl
 import Cardano.Tx.Shacl.Rdf (rdfType)
 import Cardano.Tx.View (ViewName (..), renderView, renderViewError)
 import Cardano.Tx.View.AssetFlow (parseTxIdHex)
-import Cardano.Wallet.Tools.Ledger.Amount (adaText)
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , BundleTransaction (..)
@@ -148,7 +139,6 @@ import Control.Monad (unless, when)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.Char
     ( GeneralCategory (Format)
     , generalCategory
@@ -755,7 +745,7 @@ assetFlowLines rules resolution transaction = do
     tx <-
         first T.pack $
             decodeTransactionEnvelope (bundleTxEnvelope transaction)
-    -- the inputs the graph cannot hold are named by `byronInputLines`
+    -- the inputs the graph cannot hold are named by the view
     let graphable =
             Map.filter
                 (not . isByronOutput)
@@ -878,36 +868,3 @@ markedEvidence focuses found =
                         <> resultMessage found
                 }
         Nothing -> found
-
-{- | The lines that stand for the inputs of a transaction whose outputs the
-graph cannot hold: for each, the reference, the Byron address as the view
-spells it for an output, and what the output holds, from the resolution.
-They do not depend on the graph of the transaction being buildable.
--}
-byronInputLines :: Resolution -> BundleTransaction -> [Text]
-byronInputLines resolution transaction =
-    [ "input "
-        <> referenceText ref
-        <> ": Byron address byron:"
-        <> T.pack (hexText (serialiseAddr (out ^. addrTxOutL)))
-        <> ", "
-        <> T.intercalate ", " (held out)
-    | (ref, out) <-
-        Map.toList
-            ( Map.filter
-                isByronOutput
-                (resolvedOutputs resolution (bundleTxIdentity transaction))
-            )
-    ]
-  where
-    held out =
-        let MaryValue lovelace assets = out ^. valueTxOutL
-        in  (adaText lovelace <> " ADA")
-                : [ T.pack (show amount)
-                    <> " "
-                    <> T.pack (hexText (hashToBytes hash))
-                    <> "."
-                    <> T.pack (hexText (SBS.fromShort name))
-                  | (PolicyID (ScriptHash hash), AssetName name, amount) <-
-                        flattenMultiAsset assets
-                  ]

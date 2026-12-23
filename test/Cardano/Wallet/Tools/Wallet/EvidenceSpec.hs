@@ -526,7 +526,7 @@ byronReferenced order =
                     <> refText ref
                     <> ": Byron address byron:"
                     <> hexOf (serialiseAddr (held ^. addrTxOutL))
-                    <> ", 2.000000 ADA"
+                    <> " (unnamed), 2.000000 ADA"
             byronPositions =
                 [
                     ( "spending input"
@@ -594,7 +594,7 @@ byronReferenced order =
                             <> refText (outRef holder 0)
                             <> ": Byron address byron:"
                             <> hexOf (serialiseAddr byronAddress)
-                            <> ", 2.000000 ADA, 5 "
+                            <> " (unnamed), 2.000000 ADA, 5 "
                 [line] <- pure [l | l <- lines (runErr run), prefix `isPrefixOf` l]
                 drop (length prefix) line `shouldSatisfy` isInfixOf "."
         describe "and the target pays a Byron address itself" $ do

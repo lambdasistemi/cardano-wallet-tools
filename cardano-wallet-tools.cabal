@@ -127,6 +127,7 @@ library ledger
     Cardano.Wallet.Tools.Ledger.Cli.Bundle
     Cardano.Wallet.Tools.Ledger.Envelope
     Cardano.Wallet.Tools.Ledger.LocalOverlay
+    Cardano.Wallet.Tools.Ledger.Names
     Cardano.Wallet.Tools.Ledger.NetFlow
     Cardano.Wallet.Tools.Ledger.NetworkTime
     Cardano.Wallet.Tools.Ledger.Payment
@@ -374,6 +375,7 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.SignTxKeyGuardSpec
     Cardano.Wallet.Tools.Wallet.SignViewFixturesSpec
     Cardano.Wallet.Tools.Wallet.SignViewLocaleSpec
+    Cardano.Wallet.Tools.Wallet.SignViewNamesSpec
     Cardano.Wallet.Tools.Wallet.SubmitBoundarySpec
     Cardano.Wallet.Tools.Wallet.SubmitBytesSpec
     Cardano.Wallet.Tools.Wallet.SubmitChecksSpec
@@ -406,6 +408,7 @@ test-suite spec
     Support.Send
     Support.SignView
     Support.SignViewFlow
+    Support.SignViewNames
     Support.SignViewRedeemers
     Support.SignViewScripts
     Support.Terminal

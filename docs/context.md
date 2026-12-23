@@ -226,6 +226,10 @@ The statements of `self.ttl` reach the package's rules and the view, so a
 rule that matches the label `signer.payer` finds your payer. With no package
 they are not used.
 
+On the view a name that `self.ttl` gives is marked `[mine]`, as a name from
+`--local-overlay` is. The tab-separated rows of the asset flow keep the suffix
+`[local]`.
+
 Once the vault is open, the key must be one that `self.ttl` declares, when it
 declares any. A package rule about the signer's own key therefore accepts any
 committed own key, not only the one that signs.

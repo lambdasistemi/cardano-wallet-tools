@@ -173,15 +173,15 @@ placement = describe "the block comes first" $ do
             netBlocks ls
                 `shouldBe` [
                                [ flowStart
-                               , ownerLine (-4_200_000) (spelled (keyAt 1))
+                               , ownerLine (-4_200_000) (unnamed (keyAt 1))
                                , adaBoth 10_000_000 5_800_000
-                               , ownerLine 4_000_000 (spelled (keyAt 0x22))
+                               , ownerLine 4_000_000 (unnamed (keyAt 0x22))
                                ]
                            ,
                                [ flowStart
-                               , ownerLine (-7_300_000) (spelled (keyAt 2))
+                               , ownerLine (-7_300_000) (unnamed (keyAt 2))
                                , adaBoth 20_000_000 12_700_000
-                               , ownerLine 7_000_000 (spelled (keyAt 0x33))
+                               , ownerLine 7_000_000 (unnamed (keyAt 0x33))
                                ]
                            ]
     it "has its addresses spelled here as the view's rows spell them" $ do
@@ -266,8 +266,8 @@ owners = describe "there is one line for each owner" $ do
             first = firstAddress world
         shouldShow
             world
-            [ ownerLine (-9_000_000) (spelled first <> " (2 addresses)")
-            , ownerLine 8_800_000 (spelled (keyAt 2))
+            [ ownerLine (-9_000_000) (unnamed first <> " (2 addresses)")
+            , ownerLine 8_800_000 (unnamed (keyAt 2))
             ]
     it "a script and a key of the same bytes are two owners" $ do
         let world =
@@ -277,8 +277,8 @@ owners = describe "there is one line for each owner" $ do
                     , fee = 200_000
                     }
         block world
-            `shouldMatchList` [ ownerLine (-5_000_000) (spelled (scriptAt 1))
-                              , ownerLine 4_800_000 (spelled (keyAt 1))
+            `shouldMatchList` [ ownerLine (-5_000_000) (unnamed (scriptAt 1))
+                              , ownerLine 4_800_000 (unnamed (keyAt 1))
                               ]
     it "a Byron address is its own owner, spelled as a row spells it" $ do
         let world =
@@ -289,8 +289,8 @@ owners = describe "there is one line for each owner" $ do
                     }
         shouldShow
             world
-            [ ownerLine (-3_000_000) (spelled byronAt)
-            , ownerLine 2_800_000 (spelled (keyAt 2))
+            [ ownerLine (-3_000_000) (unnamed byronAt)
+            , ownerLine 2_800_000 (unnamed (keyAt 2))
             ]
     it
         "orders owners by first appearance: inputs, then withdrawals, then outputs"
@@ -346,7 +346,7 @@ owners = describe "there is one line for each owner" $ do
             shown
                 `shouldBe` [ ownerLine (-6_000_000) "Script Till"
                            , ownerLine (-500_000) "rewards of Staker"
-                           , ownerLine 6_300_000 (spelled (keyAt 2))
+                           , ownerLine 6_300_000 (unnamed (keyAt 2))
                            ]
 
 firstOf :: [a] -> a
@@ -388,9 +388,9 @@ amounts = describe "an owner's amounts" $ do
                         }
             shouldShow
                 world
-                [ ownerLine (-1_000_000_200_000) (spelled (keyAt 1))
+                [ ownerLine (-1_000_000_200_000) (unnamed (keyAt 1))
                 , adaBoth 1_234_567_890_123 234_567_690_123
-                , ownerLine 1_000_000_000_000 (spelled (keyAt 2))
+                , ownerLine 1_000_000_000_000 (unnamed (keyAt 2))
                 ]
     it "say no net change in ADA when the owner neither gains nor loses" $ do
         let world =
@@ -406,7 +406,7 @@ amounts = describe "an owner's amounts" $ do
                     , fee = 200_000
                     }
         block world
-            `shouldContain` [ "    no net change in ADA  " <> spelled (keyAt 1)
+            `shouldContain` [ "    no net change in ADA  " <> unnamed (keyAt 1)
                             , adaBoth 3_000_000 3_000_000
                             ]
     it
@@ -428,12 +428,12 @@ amounts = describe "an owner's amounts" $ do
                         }
             shouldShow
                 world
-                [ ownerLine (-2_200_000) (spelled (keyAt 1))
+                [ ownerLine (-2_200_000) (unnamed (keyAt 1))
                 , adaBoth 5_000_000 2_800_000
                 , sameLine (tokenId plain <> " \"PLAIN\"") 10
                 , tokenLine (tokenId odd') (-4)
                 , bothLine usdmName (-18_750_000_000) 23_500_000_000 4_750_000_000
-                , ownerLine 2_000_000 (spelled (keyAt 2))
+                , ownerLine 2_000_000 (unnamed (keyAt 2))
                 , tokenLine (tokenId odd') 4
                 , tokenLine usdmName 18_750_000_000
                 , note
@@ -513,7 +513,7 @@ feePayer = describe "the fee payer" $ do
                         , fee = 200_000
                         }
             marked world
-                `shouldBe` [ownerLine (-200_000) (spelled (keyAt payer) <> " (fee payer)")]
+                `shouldBe` [ownerLine (-200_000) (unnamed (keyAt payer) <> " (fee payer)")]
             dropWhile (/= firstOf (marked world)) (block world)
                 `shouldBe` [ firstOf (marked world)
                            , adaBoth 2_000_000 1_800_000
@@ -557,7 +557,7 @@ feePayer = describe "the fee payer" $ do
         marked world
             `shouldBe` [ ownerLine
                             (-200_000)
-                            ("rewards of " <> stakeSpelled 0x61 <> " (fee payer)")
+                            (unnamedRewards 0x61 <> " (fee payer)")
                        ]
 
 -- * flow-accounts-for-everything
@@ -604,9 +604,9 @@ ledgerLines = describe "what else moves value has its own line" $ do
                         }
             shouldShow
                 world
-                [ ownerLine (-5_000_000) (spelled (keyAt 1))
-                , ownerLine (-3_500_000) ("rewards of " <> stakeSpelled 0x61)
-                , ownerLine 8_300_000 (spelled (keyAt 2))
+                [ ownerLine (-5_000_000) (unnamed (keyAt 1))
+                , ownerLine (-3_500_000) (unnamedRewards 0x61)
+                , ownerLine 8_300_000 (unnamed (keyAt 2))
                 ]
     it "deposits and refunds the body states are lines of the ledger's" $ do
         let world =
@@ -625,8 +625,8 @@ ledgerLines = describe "what else moves value has its own line" $ do
                     }
         shouldShow
             world
-            [ ownerLine (-700_000_000) (spelled (keyAt 1))
-            , ownerLine 97_800_000 (spelled (keyAt 2))
+            [ ownerLine (-700_000_000) (unnamed (keyAt 1))
+            , ownerLine 97_800_000 (unnamed (keyAt 2))
             , "    "
                 <> signedAdaFigure 602_000_000
                 <> " ADA  deposits held by the ledger"
@@ -644,9 +644,9 @@ ledgerLines = describe "what else moves value has its own line" $ do
                     }
         shouldShow
             world
-            [ ownerLine (-5_000_000) (spelled (keyAt 1))
+            [ ownerLine (-5_000_000) (unnamed (keyAt 1))
             , tokenLine (tokenId plain <> " \"PLAIN\"") (-9)
-            , ownerLine 4_800_000 (spelled (keyAt 2))
+            , ownerLine 4_800_000 (unnamed (keyAt 2))
             , tokenLine (tokenId plain <> " \"PLAIN\"") 4
             , tokenLine usdmName 100
             , "    burned token "
@@ -697,7 +697,7 @@ unbalanced = describe "a transaction that does not add up says so" $ do
                 let shown = block (short certs)
                 shown `shouldContain` [difference missing]
                 shown `shouldSatisfy` (not . any ("does not balance" `isInfixOf`))
-                shown `shouldContain` [ownerLine (-10_000_000) (spelled (keyAt 1))]
+                shown `shouldContain` [ownerLine (-10_000_000) (unnamed (keyAt 1))]
     it "as does not balance otherwise" $ do
         let shown = block (short [])
         shown `shouldContain` [refused 2_000_000]
@@ -752,7 +752,7 @@ unresolved = describe "with a spending input the bundle does not resolve" $ do
     it "shows the flow of such a transaction in a version 2 bundle" $
         netBlock (worldView Nothing 42 inputless)
             `shouldBe` [ flowStart
-                       , ownerLine 7_800_000 (spelled (keyAt 3))
+                       , ownerLine 7_800_000 (unnamed (keyAt 3))
                        , "    does not balance: -8.000000 ADA unaccounted, the ledger would refuse it"
                        ]
     it "shows the same one line when one of two inputs has no producer" $ do

@@ -1,10 +1,10 @@
 transaction 1 of 1: 59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609e118
   net flow by owner:
-    -11.000000 ADA  addr_test1wzs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rggqxgwml
-    -12.000000 ADA  addr_test1wz329g4z52329g4z52329g4z52329g4z52329g4z52329gsng56un
-    -0.000001 ADA  rewards of stake_test17rqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qursg4qllme
-    -0.000002 ADA  rewards of stake_test17rpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9ssxwrtu4
-    +2,000.000000 ADA  addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck
+    -11.000000 ADA  addr_test1wzs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rggqxgwml (unnamed)
+    -12.000000 ADA  addr_test1wz329g4z52329g4z52329g4z52329g4z52329g4z52329gsng56un (unnamed)
+    -0.000001 ADA  rewards of stake_test17rqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qursg4qllme (unnamed)
+    -0.000002 ADA  rewards of stake_test17rpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9ssxwrtu4 (unnamed)
+    +2,000.000000 ADA  addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (unnamed) [bundle signer 1]
     +2.000483 ADA  deposits held by the ledger
     -2.000000 ADA  deposits returned by the ledger
     minted token b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1.: +1 units
@@ -16,22 +16,22 @@ transaction 1 of 1: 59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609
   valid from: any time
   valid until: before slot 5000 (exclusive; the date cannot be established offline on a development network)
   fee 1.000000 ADA
-  output 0: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck 2,000.000000 ADA, 0 assets
+  output 0: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (unnamed) [bundle signer 1] 2,000.000000 ADA, 0 assets
   metadata: none
   required signers: none
   inputs: 2
-    fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#0 addr_test1wzs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rggqxgwml 11.000000 ADA, 0 assets
-    fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#1 addr_test1wz329g4z52329g4z52329g4z52329g4z52329g4z52329gsng56un 12.000000 ADA, 0 assets
+    fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#0 addr_test1wzs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rggqxgwml (unnamed) 11.000000 ADA, 0 assets
+    fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#1 addr_test1wz329g4z52329g4z52329g4z52329g4z52329g4z52329gsng56un (unnamed) 12.000000 ADA, 0 assets
   collateral inputs: none
   total collateral: none
   collateral return: none
   reference inputs: none
   certificates: 2
-    0: delegation script d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1, to pool 34343434343434343434343434343434343434343434343434343434
-    1: deregistration script d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2, refund 2.000000 ADA
+    0: delegation script d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1 (unnamed), to pool 34343434343434343434343434343434343434343434343434343434 (unnamed)
+    1: deregistration script d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2 (unnamed), refund 2.000000 ADA
   withdrawals: 2
-    stake_test17rqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qursg4qllme 0.000001 ADA
-    stake_test17rpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9ssxwrtu4 0.000002 ADA
+    stake_test17rqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qursg4qllme (unnamed) 0.000001 ADA
+    stake_test17rpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9ssxwrtu4 (unnamed) 0.000002 ADA
   witness scripts: none
   redeemers: 12 (shown as carried, not checked against the script integrity hash)
     spend fa19a8d1385a17570854608d18d24ed9b062ce73f6485685230d4d539ef9df5e#0: Constr 0 [1, 100, 0x01ff] (mem 1001, steps 2001)
@@ -40,8 +40,8 @@ transaction 1 of 1: 59b134e62b01caac9e41be8061fe4cabd8cbbc0e14b4bf2ed6910df53609
     mint b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2: Constr 0 [4, 400, 0x04ff] (mem 1004, steps 2004)
     certifying 0: Constr 0 [5, 500, 0x05ff] (mem 1005, steps 2005)
     certifying 1: Constr 0 [6, 600, 0x06ff] (mem 1006, steps 2006)
-    reward stake_test17rqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qursg4qllme: Constr 0 [7, 700, 0x07ff] (mem 1007, steps 2007)
-    reward stake_test17rpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9ssxwrtu4: Constr 0 [8, 800, 0x08ff] (mem 1008, steps 2008)
+    reward stake_test17rqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qursg4qllme (unnamed): Constr 0 [7, 700, 0x07ff] (mem 1007, steps 2007)
+    reward stake_test17rpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9ssxwrtu4 (unnamed): Constr 0 [8, 800, 0x08ff] (mem 1008, steps 2008)
     voting 0: Constr 0 [9, 900, 0x09ff] (mem 1009, steps 2009)
     voting 1: Constr 0 [10, 1000, 0x0aff] (mem 1010, steps 2010)
     proposing 0: Constr 0 [11, 1100, 0x0bff] (mem 1011, steps 2011)

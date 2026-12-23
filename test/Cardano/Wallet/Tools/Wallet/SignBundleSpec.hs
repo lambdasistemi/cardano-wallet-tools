@@ -14,7 +14,7 @@ module Cardano.Wallet.Tools.Wallet.SignBundleSpec (spec) where
 
 import Cardano.Crypto.DSIGN (rawDeserialiseSignKeyDSIGN)
 import Cardano.Crypto.Hash (hashToBytes)
-import Cardano.Ledger.Api.Tx (bodyTxL, witsTxL)
+import Cardano.Ledger.Api.Tx (bodyTxL, txIdTx, witsTxL)
 import Cardano.Ledger.Api.Tx.AuxData (Metadatum (..))
 import Cardano.Ledger.Api.Tx.Body
     ( collateralInputsTxBodyL
@@ -35,10 +35,13 @@ import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , BundleTransaction (..)
+    , Producer (..)
+    , decodeBundle
     , encodeBundle
     )
 import Cardano.Wallet.Tools.Ledger.Envelope
     ( TextEnvelope (..)
+    , decodeTransactionEnvelope
     , decodeWitnessEnvelope
     , encodeTextEnvelope
     )
@@ -47,7 +50,9 @@ import Cardano.Wallet.Tools.Sign
     ( DetachedWitness (..)
     , encodeShelleyWitnessEnvelope
     )
+import Codec.Binary.Bech32 qualified as Bech32
 import Control.Monad (forM, forM_)
+import Data.Bifunctor (first)
 
 import Data.ByteString qualified as BS
 import Data.List
@@ -363,6 +368,7 @@ seen = describe "the network, and what the signer sees" $ do
         $ withStage
         $ \_ bundle vault -> do
             txs <- singularBundle >>= bundleTransactions'
+            listed <- signersOf <$> (singularBundle >>= decoded)
             -- the descriptor is not open: the refusal comes after the view
             run <-
                 cwtWith
@@ -390,17 +396,8 @@ seen = describe "the network, and what the signer sees" $ do
                 text
                     `shouldSatisfy` isInfixOf
                         ("fee " <> adaFigure (fromIntegral fee) <> " ADA")
-                forM_ outputs $ \(address, lovelace, assets) ->
-                    text
-                        `shouldSatisfy` isInfixOf
-                            ( ": "
-                                <> T.unpack address
-                                <> " "
-                                <> adaFigure (fromIntegral lovelace)
-                                <> " ADA, "
-                                <> show assets
-                                <> " asset"
-                            )
+                filter (isPrefixOf "  output ") block
+                    `shouldBe` zipWith (outputRowOf listed) [0 ..] outputs
                 forM_ (assetFlowRows (btxTx t)) $ \row ->
                     block `shouldContain` ["  " <> row]
                 forM_ (btxEffects t) $ \effect ->
@@ -456,7 +453,11 @@ signer = describe "which signer signed" $ do
             run <- cwtOn dir (signArgs bundle vault)
             runExit run `shouldBe` ExitSuccess
             runErr run
-                `shouldSatisfy` isInfixOf ("cwt: signing with vault " <> vault <> ", no identity\n")
+                `shouldSatisfy` isInfixOf
+                    ( "cwt: signing with vault "
+                        <> vault
+                        <> ", no identity, bundle signer 1\n"
+                    )
     it "states a key file when one is named" $
         withStage $ \dir bundle _ -> do
             run <-
@@ -470,7 +471,7 @@ signer = describe "which signer signed" $ do
             runExit run `shouldBe` ExitSuccess
             runErr run
                 `shouldSatisfy` isInfixOf
-                    "cwt: signing with key file test/fixtures/bundle/singular-registry-create.skey\n"
+                    "cwt: signing with key file test/fixtures/bundle/singular-registry-create.skey, bundle signer 1\n"
     it
         "lets a signer named on the command line win over the vault the environment names"
         $ withStage
@@ -544,6 +545,88 @@ viewBlocks ls = case dropWhile (not . isPrefixOf "transaction ") ls of
         let (body, more) = break (isPrefixOf "transaction ") rest
         in  (header : takeWhile (isPrefixOf "  ") body) : viewBlocks more
 
+-- | A bundle's bytes, decoded.
+decoded :: BS.ByteString -> IO Bundle
+decoded = either (fail . show) pure . decodeBundle
+
+-- | The bundle's signer list, in its order.
+signersOf :: Bundle -> [T.Text]
+signersOf = toList . bundleSigners
+
+{- | The row of an output no rule set names: its address, its place when
+it is a listed signer's, its ADA and its number of assets.
+-}
+outputRowOf :: [T.Text] -> Int -> (T.Text, Integer, Int) -> String
+outputRowOf listed index (address, lovelace, assets) =
+    "  output "
+        <> show index
+        <> ": "
+        <> T.unpack address
+        <> " (unnamed)"
+        <> concat
+            [ " [bundle signer " <> show place <> "]"
+            | (place, entry) <- zip [1 :: Int ..] listed
+            , paymentPart entry == paymentPart address
+            ]
+        <> " "
+        <> amountsOf lovelace assets
+
+{- | The payment credential of a bech32 address: the 28 bytes after its
+header, which a signer's place is found by.
+-}
+paymentPart :: T.Text -> BS.ByteString
+paymentPart spelling =
+    either (error . show) id $ do
+        (_, part) <- first show (Bech32.decodeLenient spelling)
+        maybe
+            (Left ("no bytes: " <> T.unpack spelling))
+            (Right . BS.take 28 . BS.drop 1)
+            (Bech32.dataPartToBytes part)
+
+-- | The amounts that end a row.
+amountsOf :: Integer -> Int -> String
+amountsOf lovelace assets =
+    adaFigure lovelace
+        <> " ADA, "
+        <> show assets
+        <> (if assets == 1 then " asset" else " assets")
+
+{- | The row of the fee wallet's input of the treasury transaction, which
+is its collateral too: the reference the body gives, the bundle's third
+signer, and the amounts of the output the reference's producer made.
+-}
+feeWalletRow :: IO String
+feeWalletRow = do
+    bundle <- BS.readFile treasuryBundleFile >>= decoded
+    producers <-
+        mapM
+            (either fail pure . decodeTransactionEnvelope . producerEnvelope)
+            (fromMaybe [] (bundleProducers bundle))
+    tx <- treasuryTransaction
+    let made =
+            Map.fromList
+                [ (TxIn (txIdTx p) (TxIx n), out)
+                | p <- producers
+                , (n, out) <- zip [0 ..] (snd (outputsSeen p))
+                ]
+    collateral <-
+        case Set.toList (tx ^. bodyTxL . collateralInputsTxBodyL) of
+            [one] -> pure one
+            _ -> fail "one collateral input expected"
+    (address, lovelace, assets) <-
+        maybe (fail "no producer of it") pure (Map.lookup collateral made)
+    third <- case drop 2 (signersOf bundle) of
+        entry : _ -> pure entry
+        [] -> fail "a third signer expected"
+    paymentPart third `shouldBe` paymentPart address
+    pure $
+        "    "
+            <> refOf collateral
+            <> " "
+            <> T.unpack address
+            <> " (unnamed) [bundle signer 3] "
+            <> amountsOf lovelace assets
+
 -- | The first line of a block.
 headOfLines :: [String] -> String
 headOfLines = fromMaybe "" . listToMaybe
@@ -615,8 +698,8 @@ treasury = beforeAll treasuryRun $
                 let signers = sectionOf "required signers" (viewLines run)
                 signers `shouldSatisfy` isPrefixOf ["  required signers: 2"]
                 signers
-                    `shouldContain` [ "    8bd03209d227956aaf9670751e0aa2057b51c1537a43f155b24fb1c1"
-                                    , "    f3ab64b0f97dcf0f91232754603283df5d75a1201337432c04d23e2e"
+                    `shouldContain` [ "    8bd03209d227956aaf9670751e0aa2057b51c1537a43f155b24fb1c1 (unnamed) [bundle signer 1]"
+                                    , "    f3ab64b0f97dcf0f91232754603283df5d75a1201337432c04d23e2e (unnamed) [bundle signer 2]"
                                     ]
         it
             "states the validity interval: no lower bound, the deadline as a date"
@@ -631,7 +714,8 @@ treasury = beforeAll treasuryRun $
                 let refs = map txRef (Set.toAscList (tx ^. bodyTxL . referenceInputsTxBodyL))
                     rows = sectionOf "reference inputs" (viewLines run)
                 length refs `shouldBe` 4
-                take 1 rows `shouldBe` ["  reference inputs: 4"]
+                take 1 rows
+                    `shouldBe` ["  reference inputs: 4 (read, not spent)"]
                 -- exactly one row for each of the four, each by its own
                 -- identity, in the ledger's order
                 length rows `shouldBe` 5
@@ -642,19 +726,16 @@ treasury = beforeAll treasuryRun $
         it
             "lists the collateral input, the total collateral and the collateral return"
             $ \run -> do
+                row <- feeWalletRow
+                row
+                    `shouldSatisfy` isPrefixOf
+                        "    862968f62cbf6a1da7745d71934609ef614dd9bc1184389cbb963cb4dff433b3#1 "
                 sectionOf "collateral inputs" (viewLines run)
-                    `shouldSatisfy` \case
-                        [header, row] ->
-                            header == "  collateral inputs: 1"
-                                && isPrefixOf
-                                    "    862968f62cbf6a1da7745d71934609ef614dd9bc1184389cbb963cb4dff433b3#1 "
-                                    row
-                                && not ("(" `isInfixOf` row)
-                        _ -> False
+                    `shouldBe` ["  collateral inputs: 1", row]
                 viewLines run `shouldContain` ["  total collateral: 2.171684 ADA"]
                 sectionOf "collateral return" (viewLines run)
                     `shouldSatisfy` \case
-                        [row] -> isInfixOf " 399,986.143455 ADA" row
+                        [returned] -> isInfixOf " 399,986.143455 ADA" returned
                         _ -> False
         it "names the inputs the overlay names, and only those" $
             \run -> do
@@ -663,8 +744,8 @@ treasury = beforeAll treasuryRun $
                 -- the fee wallet's input is at an address no entity declares
                 length rows `shouldBe` 11
                 length named `shouldBe` 10
-                filter (isInfixOf "862968f6") rows
-                    `shouldSatisfy` not . any (isInfixOf "(")
+                row <- feeWalletRow
+                filter (isInfixOf "862968f6") rows `shouldBe` [row]
         it "lists 10 spend redeemers with their data and 1 reward redeemer" $
             \run -> do
                 tx <- treasuryTransaction
@@ -707,7 +788,7 @@ treasury = beforeAll treasuryRun $
                 length rewardData `shouldBe` 1
                 forM_ rewardData $ \rest ->
                     rows
-                        `shouldContain` [ "    reward stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3: "
+                        `shouldContain` [ "    reward stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3 (unnamed): "
                                             <> rest
                                         ]
                 -- each spend redeemer points at an input of the transaction
@@ -722,7 +803,7 @@ treasury = beforeAll treasuryRun $
                 rewards
                     `shouldSatisfy` all
                         ( isPrefixOf
-                            "    reward stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3: "
+                            "    reward stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3 (unnamed): "
                         )
         it
             "says that redeemers are shown as carried and not checked against the script integrity hash"
