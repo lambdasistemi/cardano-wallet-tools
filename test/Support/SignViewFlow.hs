@@ -20,6 +20,8 @@ module Support.SignViewFlow
     , byronAt
     , spelled
     , stakeSpelled
+    , unnamed
+    , unnamedRewards
 
       -- * Tokens
     , Token
@@ -141,6 +143,15 @@ spelled :: Addr -> String
 spelled address = case address of
     Addr{} -> bech32 "addr_test" (serialiseAddr address)
     AddrBootstrap{} -> "byron:" <> hexOf (serialiseAddr address)
+
+-- | An owner no file names: its address and @(unnamed)@.
+unnamed :: Addr -> String
+unnamed address = spelled address <> " (unnamed)"
+
+-- | The rewards of a stake key of the seed that no file names.
+unnamedRewards :: Word8 -> String
+unnamedRewards seed =
+    "rewards of " <> stakeSpelled seed <> " (unnamed)"
 
 -- | The stake address of the reward account of a key of the seed.
 stakeSpelled :: Word8 -> String

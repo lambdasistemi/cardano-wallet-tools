@@ -297,7 +297,7 @@ certificateRows =
         )
     ]
   where
-    cred seed = hex (BS.replicate 28 seed)
+    cred seed = hex (BS.replicate 28 seed) <> " (unnamed)"
     keyHash = poolOf
     scriptHash seed = case scriptCredential seed of
         ScriptHashObj h -> h
@@ -350,10 +350,12 @@ certificatesShown = describe
                         )
             rows
                 `shouldBe` [ "  certificates: 2"
-                           , "    0: pool registration " <> hex (BS.replicate 28 0x18)
+                           , "    0: pool registration "
+                                <> hex (BS.replicate 28 0x18)
+                                <> " (unnamed)"
                            , "    1: pool retirement "
                                 <> hex (BS.replicate 28 0x19)
-                                <> ", epoch 7"
+                                <> " (unnamed), epoch 7"
                            ]
 
 -- * withdrawals-shown
@@ -377,7 +379,7 @@ withdrawalsShown = describe
                 `shouldBe` ( "  withdrawals: 3"
                                 : [ "    "
                                     <> T.unpack (accountBech32 account)
-                                    <> " "
+                                    <> " (unnamed) "
                                     <> adaFigure lovelace
                                     <> " ADA"
                                   | (account, Coin lovelace) <- carried
@@ -613,8 +615,40 @@ namedFromTheOverlay = describe
                 concat named `shouldSatisfy` isInfixOf "(Ref Script)"
                 concat named `shouldSatisfy` (not . isInfixOf "Decoy")
         it "shows no label at all when there is no rule set" $ do
-            forM_ ["certificates", "withdrawals", "witness scripts"] $ \s ->
-                drop 1 (sectionOf s plain) `shouldSatisfy` (not . any (isInfixOf "("))
+            let cred seed = hex (BS.replicate 28 seed) <> " (unnamed)"
+                withdrawal credential ada =
+                    "    "
+                        <> T.unpack (accountBech32 (accountOf credential))
+                        <> " (unnamed) "
+                        <> ada
+                        <> " ADA"
+            sectionOf "certificates" plain
+                `shouldBe` [ "  certificates: 5"
+                           , "    0: registration key "
+                                <> cred 0x61
+                                <> ", deposit 2.000000 ADA"
+                           , "    1: deregistration script "
+                                <> cred 0x62
+                                <> ", refund 2.000000 ADA"
+                           , "    2: delegation key "
+                                <> cred 0x61
+                                <> ", to pool "
+                                <> cred 0x63
+                                <> ", to DRep key "
+                                <> cred 0x64
+                           , "    3: committee hot key authorization cold key "
+                                <> cred 0x65
+                                <> ", hot script "
+                                <> cred 0x66
+                           , "    4: pool retirement " <> cred 0x63 <> ", epoch 9"
+                           ]
+            sectionOf "withdrawals" plain
+                `shouldBe` [ "  withdrawals: 2"
+                           , withdrawal (scriptCredential 0x62) "0.000020"
+                           , withdrawal (keyCredential 0x67) "0.000010"
+                           ]
+            drop 1 (sectionOf "witness scripts" plain)
+                `shouldSatisfy` (not . any (isInfixOf "("))
             underneath "  output 0:" plain
                 `shouldSatisfy` (not . any (isInfixOf "("))
 
@@ -649,7 +683,13 @@ terminalSafe = describe "no new line can move the terminal"
                 , Declared (T.pack hostile) DRepKey (BS.replicate 28 0x64) Nothing
                 ]
         let ls = bundleView (Just package) (v1Bundle [namedTx])
-            safe = T.unpack (strictlyVisible (T.pack hostile))
+            -- the square brackets of a label are shown as parentheses
+            safe =
+                map unbracket (T.unpack (strictlyVisible (T.pack hostile)))
+            unbracket = \case
+                '[' -> '('
+                ']' -> ')'
+                c -> c
             block = blockOf' ls
             labelled = "(" <> safe <> ")"
             newLines =

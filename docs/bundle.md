@@ -274,7 +274,10 @@ vault. The key is compared with the bundle's signers right after it is
 opened, before the signer is announced and before anything is signed: a
 key whose hash is not the payment key hash of any address in `signers`
 is refused, naming its address on the bundle's network and its key hash,
-with status 25 and no witness written:
+with status 25 and no witness written. The line that announces the signer
+ends with the entry of the signer list that the key is, as in
+`cwt: signing with vault <path>, no identity, bundle signer 3`; nothing
+printed before the passphrase says which key will sign. A refusal reads:
 
 ```
 cwt: the signing key addr_test1vz2xxh8kldpmj8pnkw90wx9gm3faq4z69vm4l8gw9593p8gg0unat (key hash 94635cf6fb43b91c33b38af718a8dc53d0545a2b375f9d0e2d0b109d) is not among the bundle's signers; no witness written
@@ -299,7 +302,9 @@ locale. Its first line names the network of the bundle:
 test network (see [Offline checks](#offline-checks)); Preprod, Preview and a
 development network are told apart
 only by the magic the bundle declares, so their name and their dates rest on
-it. The line that says which rules were applied comes next.
+it. The line that says which rules were applied comes next, then the local
+overlay line when there is one, the `names:` line and the bundle's signer
+list (see [Names on the view](#names-on-the-view)).
 
 Each transaction opens, under its identity, with `net flow by owner:`: what
 each owner loses or gains, computed
@@ -307,8 +312,9 @@ from the decoded body and the outputs its spending inputs reference, and from
 nothing the bundle says about itself. An owner is a payment credential, so
 its addresses are added up; a Byron address is its own owner. A line gives
 the net ADA, signed, with thousands separated by commas and six decimals, or
-`no net change in ADA`, then the overlay's labels of that credential, or the
-whole address, then `(N addresses)` when it appears under more than one.
+`no net change in ADA`, then the name of that credential, or the whole
+address followed by `(unnamed)`, then `[bundle signer N]` when the key is in
+the signer list, then `(N addresses)` when it appears under more than one.
 Owners come in the order they first appear in the inputs, the withdrawals and
 the outputs. Under an owner that both spends and receives ADA one line gives
 both amounts, and each token it spends or receives has a line: the whole
@@ -320,7 +326,8 @@ whose tokens do not change, which comes last; with none, or more than one,
 no line has it.
 
 What else moves value has its own line. A withdrawal is taken from
-`rewards of <label or stake address>` (a withdrawal of zero has no line);
+`rewards of <name>`, or `rewards of <stake address> (unnamed)`
+(a withdrawal of zero has no line);
 the deposits and refunds the body states are `deposits held by the ledger`
 and `deposits returned by the ledger`; each token minted or burned is a
 `minted` or a `burned` line. With these the ADA of the lines adds up to minus
@@ -358,10 +365,11 @@ quantities stay raw, as on the row of an input at a Byron address, which
 lists them. The tab-separated rows of the asset flow keep raw lovelace. A
 section with nothing in it says `none`,
 so its absence cannot be mistaken for an omission. Output, input, collateral,
-reference and return rows, and required signers, carry
-the label of the overlay entity that declares the payment credential (a
-key or a script, matched by kind and bytes, never by the name of a node);
-an input the bundle does not resolve says `unresolved`. The metadata is
+reference and return rows spell the address, the name of its payment
+credential and its place in the signer list; a required signer is its key
+hash, its name, and its place or `[not in the bundle's signer list]`. The
+reference inputs are headed `(read, not spent)`.
+An input the bundle does not resolve says `unresolved`. The metadata is
 shown as the transaction's only when the hash of the auxiliary data as
 carried equals the hash the body commits to; when it does not, when the
 body commits to data that is not carried, or when data is carried that
@@ -422,16 +430,17 @@ rest of the view, and bytes are always hex.
 
 With a rule set package, each redeemer line names what the redeemer drives,
 found in the body by the index the ledger gives it. A `spend` line carries
-the label of the overlay entity that declares the payment credential of the
-input it spends, as the row of that input does, and says `unresolved` for an
-input the bundle does not resolve (a redeemer line says `unresolved` where
-the row of the input does). A `mint` line carries the label of the policy and
-a `reward` line the label of the credential of the reward account, as the
-withdrawal does. A `certifying` line gives the index and
+the name of the payment credential of the input it spends and its place in
+the signer list, or nothing when it has no name, since the line shows no
+address; it says `unresolved` for an input the bundle does not resolve, so
+a redeemer line says `unresolved` where the row of the input does. A `mint`
+line carries the name of the policy when it has one. A `reward` line spells
+the reward account and its name, as the withdrawal does. A `certifying` line gives the index and
 the kind of the certificate, in the words of the certificates section (`certifying 0
 delegation`), and a `voting` line the voter: `committee hot key` or
 `committee hot script`, `DRep key` or `DRep script`, with its hash, or
-`stake pool` with the pool; a `proposing` line gives the index of the proposal.
+`stake pool` with the pool, each hash followed by its name; a `proposing`
+line gives the index of the proposal.
 An index the body holds nothing at is spelled as it always was.
 
 When the blueprint of the script the ledger runs for the purpose decodes the
@@ -465,9 +474,9 @@ and the same redeemer with a field the blueprint does not declare reads:
     redeemer does not match the blueprint of its script
 ```
 
-Without a rule set a redeemer line names nothing and types nothing, and a
-transaction with no redeemers says `redeemers: none`. A package names what its
-overlay declares in the rows of the inputs and of the withdrawals.
+Without a rule set a redeemer line names nothing and types nothing; a reward
+account on it reads `(unnamed)`. A transaction with no redeemers says
+`redeemers: none`.
 
 The scripts, certificates and withdrawals of a transaction are shown as
 carried. The reference scripts, certificates and withdrawals come from
@@ -494,22 +503,74 @@ no confidence`, and a retirement shows its epoch. The `withdrawals`
 section lists each withdrawal with its reward address and its ADA,
 in the order the ledger keeps them. A section with
 nothing in it is stated as `none`. A credential, a pool and a reward
-address carry the label of the overlay entity that declares the same
-bytes as the kind of that use (a stake, DRep or committee key or script,
-a pool), never one that declares them as another kind. A script hash
-carries the labels of every entity that declares the same bytes as any
-kind of script (payment, stake, DRep or committee script) or as a
-policy, since one script often serves several purposes: the names are
-listed once each, in alphabetical order, and an entity that declares the
-bytes as a key names no script. A label on these rows has its control
-and format characters replaced, the tab too. A pool registration shows the pool and
-not its pledge, cost, owners or reward address.
+address are each followed by their name, or by `(unnamed)`: the name of the
+entity that declares the same bytes as the kind of that use (a stake, DRep
+or committee key or script, a pool), never one that declares them as another
+kind. A script carried by an output or by the witness set is a program and
+not an owner: it takes the names of every entity that declares its hash as
+any kind of script (payment, stake, DRep or committee script) or as a
+policy, since one script often serves several purposes, and nothing when
+there are none; an entity that declares the bytes as a key names no script.
+A pool registration shows the pool and not its pledge, cost, owners or
+reward address.
 
 `cwt create` makes a new key in a new vault and prints its enterprise
 address, `cwt address` prints it again for a network magic; the address
 is the header byte (`0x60` on a test network, `0x61` on mainnet), then the
 blake2b-224 hash of the verification key, as bech32 with the prefix
 `addr_test` or `addr`.
+
+### Names on the view
+
+Every row a person reads spells an owner one way: the address or hash, then
+its name in parentheses, or `(unnamed)`. A row of the net flow and a `spend`
+redeemer give a name alone when there is one. Names come from two files and
+from nowhere else: the overlay of the rule set package, and the signer's own
+overlay (`--local-overlay`). Nothing in the bundle, its metadata, its
+`effects` or the command line names anything. The head of the view says so:
+
+```text
+names: from the rule set package, or from your local overlay when marked [mine]; unnamed: neither names it
+```
+
+With no rule set package it says instead:
+
+```text
+names: none, no rule set package is applied; every address and key is unnamed
+```
+
+The package's names come first, then the signer's own, each marked `[mine]`,
+each group in alphabetical order. The mark depends on which file gives the
+name, not on the text of the label: a `[` or `]` in a label is shown as `(` or
+`)`, control and format characters, the tab too, are replaced, and a label
+with nothing visible is no name. A label that is the address of the key it
+names, as the one `cwt local-overlay` writes for the rules, is no name either.
+When the signer's own overlay has only such a label for a key, the key reads
+`[mine]`, and `X, [mine]` when the package names it `X`. When only the package
+has such a label, the key reads `(unnamed)`.
+
+The signer list comes under the `names:` line, numbered from 1 in the order of
+the bundle, each entry with its name:
+
+```text
+bundle signers listed: 2
+  1: addr_test1vz2xxh8kldpmj8pnkw90wx9gm3faq4z69vm4l8gw9593p8gg0unat (unnamed)
+  2: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (signer.payer [mine])
+```
+
+An address or key hash on a later row that is one of these keys says
+`[bundle signer N]`, with every place it has.
+
+What the names and marks do not prove:
+
+- A name is the claim of the file it comes from. `cwt` does not check that the
+  key belongs to whoever the label says.
+- A name covers the payment credential of an address and not its stake part:
+  two addresses with one payment key and different stake parts have the same
+  name.
+- The signer list is the bundle's own claim of who signs. It is not evidence
+  that a listed key is anyone's in particular.
+- Letters that look alike, from different alphabets, are not detected.
 
 ## Rules
 
@@ -810,9 +871,10 @@ local overlay: <path> sha256:<64 hex digits>
 ```
 
 The line comes after the `rule set:` line and before the transactions,
-before the passphrase is asked for. The names the overlay gives are shown
-in the view with a ` [local]` suffix, as `` `[local]` ``, so a signer can tell
-them from the package's own; the rules see the names as written.
+before the passphrase is asked for. On the rows a person reads, a name the
+overlay gives is marked `[mine]` (see [Names on the view](#names-on-the-view)).
+The tab-separated rows of the asset flow keep the suffix ` [local]`, as
+`` `[local]` ``. The rules see the names as written.
 
 `bundle check` prints the same line on standard error, after the `rule set:`
 line, whatever the outcome of the bundle. It opens no key. For each payment

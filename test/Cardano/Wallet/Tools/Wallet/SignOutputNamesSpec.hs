@@ -19,7 +19,7 @@ import Cardano.Ledger.TxIn (TxIn (..))
 import Cardano.Wallet.Tools.Ledger.Bundle (encodeBundle)
 import Control.Monad (forM_)
 import Data.ByteString qualified as BS
-import Data.List (intercalate, isPrefixOf, sort)
+import Data.List (isPrefixOf)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Support.Ledger
@@ -63,9 +63,15 @@ rowWith index (address, lovelace, assets) names =
         <> show assets
         <> (if assets == 1 then " asset" else " assets")
 
--- | The row of an output no overlay names.
-bareRow :: Int -> Out -> String
-bareRow index out = rowWith index out ""
+{- | The row of an output no overlay names, with the mark of its place in
+the signer list when it has one.
+-}
+bareRow :: Int -> Out -> String -> String
+bareRow index out mark = rowWith index out (" (unnamed)" <> mark)
+
+-- | The mark of an address of the signer in the given place.
+listed :: Int -> String
+listed place = " [bundle signer " <> show place <> "]"
 
 -- | The row of an output the overlay names with the label.
 namedRow :: Int -> Out -> String -> String
@@ -154,9 +160,13 @@ packageNames = beforeAll treasuryRun
         it "every output row is spelled as its asset-flow rows are" $
             \run -> do
                 outs <- treasuryOutputs
-                forM_ (zip [0 ..] outs) $ \(index, _) ->
-                    spellingOf 2 (outputRow index run)
-                        `shouldBe` flowSpelling index run
+                length outs `shouldBe` 3
+                forM_ (zip [0 ..] ["", "", listed 3]) $ \(index, mark) -> do
+                    let flow = flowSpelling index run
+                        said
+                            | null (labelsIn flow) = flow <> " (unnamed)"
+                            | otherwise = flow
+                    spellingOf 2 (outputRow index run) `shouldBe` said <> mark
 
 -- * A signer's own overlay
 
@@ -195,23 +205,36 @@ localNames =
                     run <- signedWith dir rules (localArg local)
                     runExit run `shouldBe` ExitSuccess
                     let payer@(address, _, _) = firstOf stageOutputs
-                        labels = labelsIn (spellingOf 2 (outputRow 0 run))
                     -- the overlay declares the payer's key twice: by its
-                    -- name and by its address, both marked local
-                    sort labels
-                        `shouldBe` sort
-                            [ T.unpack address <> localMark
-                            , "signer.payer" <> localMark
-                            ]
+                    -- address and by its name. The machine row keeps the
+                    -- one label it has always given
+                    labelsIn (flowSpelling 0 run)
+                        `shouldBe` [T.unpack address <> localMark]
+                    -- a row a person reads gives the name, and no address
                     outputRow 0 run
-                        `shouldBe` namedRow 0 payer (intercalate ", " labels)
+                        `shouldBe` rowWith
+                            0
+                            payer
+                            (" (signer.payer [mine])" <> listed 1)
             it "the output is spelled as the input row of the same address is" $
                 withStage [paysFromPayer] $ \dir -> do
                     BS.writeFile
                         (dir </> "bundle.json")
                         (encodeBundle (v2Bundle [paysFromPayer] [payerProducer]))
                     rules <- inertPackage dir
-                    local <- payerLocal dir
+                    local <-
+                        writeLocal dir "local.ttl" $
+                            alsoDeclaring
+                                ( payerOverlay
+                                    (keyHashBytes fixedKey)
+                                    (addressText (addressOf fixedKey))
+                                )
+                                ( entityOf
+                                    "second"
+                                    "second.name"
+                                    "PaymentKey"
+                                    (keyHashBytes fixedKey)
+                                )
                     run <- signedWith dir rules (localArg local)
                     runExit run `shouldBe` ExitSuccess
                     let (address, _, _) = firstOf stageOutputs
@@ -235,7 +258,8 @@ localNames =
                     rules <- inertPackage dir
                     run <- signedWith dir rules []
                     runExit run `shouldBe` ExitSuccess
-                    outputRow 0 run `shouldBe` bareRow 0 (firstOf stageOutputs)
+                    outputRow 0 run
+                        `shouldBe` bareRow 0 (firstOf stageOutputs) (listed 1)
                     outputRow 1 run
                         `shouldBe` namedRow 1 (stageOutputs !! 1) "ckeri.application"
 
@@ -249,19 +273,23 @@ unnamedOutputs =
             it "output 2 of the treasury bundle under the package alone" $ do
                 run <- treasuryRun
                 outs <- treasuryOutputs
-                outputRow 2 run `shouldBe` bareRow 2 (outs !! 2)
+                outputRow 2 run `shouldBe` bareRow 2 (outs !! 2) (listed 3)
             it "every output row of the treasury bundle with no rule set" $ do
                 run <- signViewRun Nothing treasuryMagic treasuryBundleFile
                 outs <- treasuryOutputs
                 outputRows run
-                    `shouldBe` [bareRow index out | (index, out) <- zip [0 ..] outs]
+                    `shouldBe` [ bareRow index out mark
+                               | (index, out, mark) <-
+                                    zip3 [0 ..] outs ["", "", listed 3]
+                               ]
             it "the output rows of a run with no overlay of any kind" $
                 withStage [atKeyThenScript 1 noDatum] $ \dir -> do
                     run <- signWithNoRules dir
                     runExit run `shouldBe` ExitSuccess
                     outputRows run
-                        `shouldBe` [ bareRow index out
-                                   | (index, out) <- zip [0 ..] stageOutputs
+                        `shouldBe` [ bareRow index out mark
+                                   | (index, out, mark) <-
+                                        zip3 [0 ..] stageOutputs [listed 1, ""]
                                    ]
 
 -- | @cwt sign@ on the stage with no rule set and no local overlay.

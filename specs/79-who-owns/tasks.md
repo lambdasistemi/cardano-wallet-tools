@@ -1,18 +1,18 @@
 # Tasks — 79
 
-- [ ] one-name-rendering
-- [ ] nothing-bare
-- [ ] mine-means-the-own-keys-file
-- [ ] marks-cannot-be-forged
-- [ ] an-address-is-no-name
-- [ ] names-only-from-the-two-files
-- [ ] names-say-their-source
-- [ ] bundle-signers-listed
-- [ ] required-signers-paired
-- [ ] same-owner-recognisable
-- [ ] reference-inputs-are-read
-- [ ] signing-key-says-its-entry
-- [ ] machine-rows-unchanged
-- [ ] output-names-kept
-- [ ] treasury-and-vendor-pinned
-- [ ] docs-describe-names
+- [x] one-name-rendering
+- [x] nothing-bare
+- [x] mine-means-the-own-keys-file
+- [x] marks-cannot-be-forged
+- [x] an-address-is-no-name
+- [x] names-only-from-the-two-files
+- [x] names-say-their-source
+- [x] bundle-signers-listed
+- [x] required-signers-paired
+- [x] same-owner-recognisable
+- [x] reference-inputs-are-read
+- [x] signing-key-says-its-entry
+- [x] machine-rows-unchanged
+- [x] output-names-kept
+- [x] treasury-and-vendor-pinned
+- [x] docs-describe-names

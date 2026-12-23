@@ -279,7 +279,11 @@ shown =
                 runExit run `shouldBe` ExitSuccess
                 expected <- golden "view-without-local.golden.txt"
                 normalised dir "" (runErr run) `shouldBe` expected
-                runErr run `shouldNotSatisfy` isInfixOf "local overlay"
+                -- the names line says the words; no other line does
+                let namesLine =
+                        "names: from the rule set package, or from your local overlay when marked [mine]; unnamed: neither names it"
+                unlines (filter (/= namesLine) (lines (runErr run)))
+                    `shouldNotSatisfy` isInfixOf "local overlay"
                 runErr run `shouldNotSatisfy` isInfixOf localMark
         it "a name of the local overlay is marked where the view shows it" $
             withStage [paysPayer] $ \dir -> do
@@ -292,6 +296,8 @@ shown =
                 runExit run `shouldBe` ExitSuccess
                 runErr run
                     `shouldSatisfy` isInfixOf ("(signer.payer" <> localMark <> ")")
+                -- a row a person reads marks it [mine]
+                runErr run `shouldSatisfy` isInfixOf "(signer.payer [mine])"
         it "a name of the package is not marked" $
             withStage [paysPayer] $ \dir -> do
                 rules <- inertPackage dir

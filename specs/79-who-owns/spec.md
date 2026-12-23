@@ -87,7 +87,8 @@ The words, brackets and order above are the contract.
 - **an-address-is-no-name** — a label that is itself an address whose payment
   credential is the one it labels (as `cwt local-overlay` writes) is not
   shown as a name. When the own keys file gives a key no other, the name is
-  `[mine]` alone; when only the package does, `unnamed`.
+  `[mine]` alone, and `X, [mine]` when the package names the key `X`; when only
+  the package has such a label, `unnamed`.
 - **names-only-from-the-two-files** — metadata, `effects`, `command` and any
   other text of the bundle give no name: a bundle that claims owners there
   shows the same names, and an address only they mention is `unnamed`.

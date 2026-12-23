@@ -71,7 +71,13 @@ spec = do
                     viewSection `shouldSatisfy` isInfixOf needle
         mapM_
             saysInView
-            [ "`datum:`"
+            [ "### Names on the view"
+            , "marked `[mine]`"
+            , "A name is the claim of the file it comes from"
+            , "not its stake part"
+            , "The signer list is the bundle's own claim"
+            , "look alike"
+            , "`datum:`"
             , "`datum hash:`"
             , "`datum (from the witnesses):`"
             , "`datum does not match the blueprint of its script`"

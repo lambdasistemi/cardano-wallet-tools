@@ -1,21 +1,25 @@
 network: Mainnet · real ADA
 no rules applied
+names: none, no rule set package is applied; every address and key is unnamed
+bundle signers listed: 2
+  1: addr1vx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrsggdfy86 (unnamed)
+  2: addr1v8e6ke9sl97u7ru3yvn4gcpjs0046adpyqfnwsevqnfrutstqdncw (unnamed)
 transaction 1 of 1: 0a4f1bb91d03acf8b4eeab70037970f9f24aed1d8dea47cdf50e63f31d6ba564
   net flow by owner:
-    -1.189560 ADA  addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk
+    -1.189560 ADA  addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (unnamed)
       ADA: spends 199,562.840704, receives 199,561.651144
       token c48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad.0014df105553444d "USDM": -18,750,000,000 units (spends 23,500,000,000 units, receives 4,750,000,000 units)
-    +1.189560 ADA  addr1q8qrds2nnx7clx3kcpp2l0eu45twmdcahsfu9m0xcwy59j6xz3vs0hnfaz9nhje8z34kfnds4jyk7hs6dnrag6e2lfgqtyf4rl
+    +1.189560 ADA  addr1q8qrds2nnx7clx3kcpp2l0eu45twmdcahsfu9m0xcwy59j6xz3vs0hnfaz9nhje8z34kfnds4jyk7hs6dnrag6e2lfgqtyf4rl (unnamed)
       token c48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad.0014df105553444d "USDM": +18,750,000,000 units
-    -0.516750 ADA  addr1qx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrs2v0zyuvk80fay35dx008p45ts0u6cdrv9g2maetq8jm8psznjcrz (fee payer)
+    -0.516750 ADA  addr1qx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrs2v0zyuvk80fay35dx008p45ts0u6cdrv9g2maetq8jm8psznjcrz (unnamed) [bundle signer 1] (fee payer)
       ADA: spends 8.859641, receives 8.342891
     token names are as the token writes them and units are raw: neither the name nor a decimal scale is verified
   valid from: any time
   valid until: before 2026-12-05 14:38:04 UTC (slot 204915193, exclusive)
   fee 0.516750 ADA
-  output 0: addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk 199,561.651144 ADA, 1 asset
-  output 1: addr1q8qrds2nnx7clx3kcpp2l0eu45twmdcahsfu9m0xcwy59j6xz3vs0hnfaz9nhje8z34kfnds4jyk7hs6dnrag6e2lfgqtyf4rl 1.189560 ADA, 1 asset
-  output 2: addr1qx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrs2v0zyuvk80fay35dx008p45ts0u6cdrv9g2maetq8jm8psznjcrz 8.342891 ADA, 0 assets
+  output 0: addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (unnamed) 199,561.651144 ADA, 1 asset
+  output 1: addr1q8qrds2nnx7clx3kcpp2l0eu45twmdcahsfu9m0xcwy59j6xz3vs0hnfaz9nhje8z34kfnds4jyk7hs6dnrag6e2lfgqtyf4rl (unnamed) 1.189560 ADA, 1 asset
+  output 2: addr1qx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrs2v0zyuvk80fay35dx008p45ts0u6cdrv9g2maetq8jm8psznjcrz (unnamed) [bundle signer 1] 8.342891 ADA, 0 assets
   metadata: committed by the body (auxiliary data hash 6b919c1d2019eb2db75025493c8290a4acdd9efec44acc3b4c823632a4f53bfe)
     1694.body.event: disburse
     1694.body.label: Pay USDM
@@ -41,29 +45,29 @@ transaction 1 of 1: 0a4f1bb91d03acf8b4eeab70037970f9f24aed1d8dea47cdf50e63f31d6b
     1694.instance: 38c627d45835744a2d6c727124f2b5852e5564aeab3f608e0e84ea6d
     1694.hashAlgorithm: blake2b-256
   required signers: 2
-    8bd03209d227956aaf9670751e0aa2057b51c1537a43f155b24fb1c1
-    f3ab64b0f97dcf0f91232754603283df5d75a1201337432c04d23e2e
+    8bd03209d227956aaf9670751e0aa2057b51c1537a43f155b24fb1c1 (unnamed) [bundle signer 1]
+    f3ab64b0f97dcf0f91232754603283df5d75a1201337432c04d23e2e (unnamed) [bundle signer 2]
   inputs: 3
-    1296fd57bd8b52495d23acd6eaa2fc727e961894faba29e331b122336a54993e#0 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk 199,561.651144 ADA, 1 asset
-    1296fd57bd8b52495d23acd6eaa2fc727e961894faba29e331b122336a54993e#2 addr1qx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrs2v0zyuvk80fay35dx008p45ts0u6cdrv9g2maetq8jm8psznjcrz 8.859641 ADA, 0 assets
-    559ac05b39826991026a9b011f0ce380d9b9919fbc0118ddce043e2185c6b556#1 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk 1.189560 ADA, 1 asset
+    1296fd57bd8b52495d23acd6eaa2fc727e961894faba29e331b122336a54993e#0 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (unnamed) 199,561.651144 ADA, 1 asset
+    1296fd57bd8b52495d23acd6eaa2fc727e961894faba29e331b122336a54993e#2 addr1qx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrs2v0zyuvk80fay35dx008p45ts0u6cdrv9g2maetq8jm8psznjcrz (unnamed) [bundle signer 1] 8.859641 ADA, 0 assets
+    559ac05b39826991026a9b011f0ce380d9b9919fbc0118ddce043e2185c6b556#1 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (unnamed) 1.189560 ADA, 1 asset
   collateral inputs: 1
-    1296fd57bd8b52495d23acd6eaa2fc727e961894faba29e331b122336a54993e#2 addr1qx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrs2v0zyuvk80fay35dx008p45ts0u6cdrv9g2maetq8jm8psznjcrz 8.859641 ADA, 0 assets
+    1296fd57bd8b52495d23acd6eaa2fc727e961894faba29e331b122336a54993e#2 addr1qx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrs2v0zyuvk80fay35dx008p45ts0u6cdrv9g2maetq8jm8psznjcrz (unnamed) [bundle signer 1] 8.859641 ADA, 0 assets
   total collateral: 0.775125 ADA
-  collateral return: addr1qx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrs2v0zyuvk80fay35dx008p45ts0u6cdrv9g2maetq8jm8psznjcrz 8.084516 ADA, 0 assets
-  reference inputs: 4
-    11ace24a7b0caad4a68a38ef2fff18185dc9ea604e84425dab487cae94e4cf54#0 addr1w9d8x587l96czjvxjlt8n2suh38mwt63nydaazk4x4s5xegmm9ak3 2.000000 ADA, 1 asset
-    25ba96f5deb14bb5c56e7542d6a9ba8450f52cc698ebd74574e1a0525d861095#2 addr1qynp8deap9slff3796s92x5k38uwggfpkhchqhcmwts4j4pr53mwt2xmll7nld0fqfhm5dkpjkh94v8anhujk2rxagrqczakmh 25.000000 ADA, 0 assets
-    810bfcbde85ae72f27d7e8cd154c03c802de15d3fa0dd83a32a4b0fdba330b3c#0 addr1qynp8deap9slff3796s92x5k38uwggfpkhchqhcmwts4j4pr53mwt2xmll7nld0fqfhm5dkpjkh94v8anhujk2rxagrqczakmh 25.000000 ADA, 0 assets
-    e7b395a93d49a17994d66df0e4778a01dee05e7711e6612f28d97b63e4e6311c#2 addr1wyuvvf75tq6hgj3dd3e8zf8jkkzju4ty464n7cywp6zw5mg2e4ckz 2.000000 ADA, 1 asset
+  collateral return: addr1qx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrs2v0zyuvk80fay35dx008p45ts0u6cdrv9g2maetq8jm8psznjcrz (unnamed) [bundle signer 1] 8.084516 ADA, 0 assets
+  reference inputs: 4 (read, not spent)
+    11ace24a7b0caad4a68a38ef2fff18185dc9ea604e84425dab487cae94e4cf54#0 addr1w9d8x587l96czjvxjlt8n2suh38mwt63nydaazk4x4s5xegmm9ak3 (unnamed) 2.000000 ADA, 1 asset
+    25ba96f5deb14bb5c56e7542d6a9ba8450f52cc698ebd74574e1a0525d861095#2 addr1qynp8deap9slff3796s92x5k38uwggfpkhchqhcmwts4j4pr53mwt2xmll7nld0fqfhm5dkpjkh94v8anhujk2rxagrqczakmh (unnamed) 25.000000 ADA, 0 assets
+    810bfcbde85ae72f27d7e8cd154c03c802de15d3fa0dd83a32a4b0fdba330b3c#0 addr1qynp8deap9slff3796s92x5k38uwggfpkhchqhcmwts4j4pr53mwt2xmll7nld0fqfhm5dkpjkh94v8anhujk2rxagrqczakmh (unnamed) 25.000000 ADA, 0 assets
+    e7b395a93d49a17994d66df0e4778a01dee05e7711e6612f28d97b63e4e6311c#2 addr1wyuvvf75tq6hgj3dd3e8zf8jkkzju4ty464n7cywp6zw5mg2e4ckz (unnamed) 2.000000 ADA, 1 asset
   certificates: none
   withdrawals: 1
-    stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3 0.000000 ADA
+    stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3 (unnamed) 0.000000 ADA
   witness scripts: none
   redeemers: 3 (shown as carried, not checked against the script integrity hash)
     spend 1296fd57bd8b52495d23acd6eaa2fc727e961894faba29e331b122336a54993e#0: Constr 3 [{0x: {0x: 1189560}, 0xc48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad: {0x0014df105553444d: 18750000000}}] (mem 628656, steps 207592926)
     spend 559ac05b39826991026a9b011f0ce380d9b9919fbc0118ddce043e2185c6b556#1: Constr 3 [{0x: {0x: 1189560}, 0xc48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad: {0x0014df105553444d: 18750000000}}] (mem 637044, steps 212843880)
-    reward stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3: [] (mem 249185, steps 84776168)
+    reward stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3 (unnamed): [] (mem 249185, steps 84776168)
   fee	0a4f1bb91d03acf8b4eeab70037970f9f24aed1d8dea47cdf50e63f31d6ba564	-	ada	-	516750	-	body
   input	0a4f1bb91d03acf8b4eeab70037970f9f24aed1d8dea47cdf50e63f31d6ba564	1296fd57bd8b52495d23acd6eaa2fc727e961894faba29e331b122336a54993e#0	ada	-	199561651144	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
   input	0a4f1bb91d03acf8b4eeab70037970f9f24aed1d8dea47cdf50e63f31d6ba564	1296fd57bd8b52495d23acd6eaa2fc727e961894faba29e331b122336a54993e#0	c48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad.0014df105553444d	-	2500000000	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved

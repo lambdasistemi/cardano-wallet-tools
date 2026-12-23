@@ -1,0 +1,93 @@
+network: Mainnet · real ADA
+rule set: amaru-treasury-internal-movement 0.1.0 sha256:5f568da4e3f5448304f4a530ac75f3f367bc8c42252bea80c488f818aca7d6ae, identity not pinned
+local overlay: test/fixtures/signer-view/treasury-own.ttl sha256:6491bba6e125338115fa76f3c6c6e5641a66f7c8899c09063940494aca296dd4
+names: from the rule set package, or from your local overlay when marked [mine]; unnamed: neither names it
+bundle signers listed: 3
+  1: addr1vx9aqvsf6gne2640jec828s25gzhk5wp2day8u24kf8mrsggdfy86 (unnamed)
+  2: addr1v8e6ke9sl97u7ru3yvn4gcpjs0046adpyqfnwsevqnfrutstqdncw (unnamed)
+  3: addr1v8u9wlaatrm7hrp3z57jac5r3ha24qe9w0xax2jysxsvy7c9mln7q (signer.payer [mine])
+transaction 1 of 1: a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5
+  net flow by owner:
+    -409,100.000000 ADA  network_compliance treasury
+      ADA: spends 409,150.020509, receives 50.020509
+      token c48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad.0014df105553444d "USDM": no net change (spends 4,998,542,293 units, receives 4,998,542,293 units)
+    +409,100.000000 ADA  core_development treasury
+    -1.447789 ADA  signer.payer [mine] [bundle signer 3] (fee payer)
+      ADA: spends 399,988.315139, receives 399,986.867350
+    token names are as the token writes them and units are raw: neither the name nor a decimal scale is verified
+  valid from: any time
+  valid until: before 2026-12-25 21:44:50 UTC (slot 206668799, exclusive)
+  fee 1.447789 ADA
+  output 0: addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury) 50.020509 ADA, 1 asset
+  output 1: addr1x90mk0jjjhppr36ethwj8kewpgyrxyc7q6qucl4gqru96dzlhvl999wzz8r4jhway0djuzsgxvf3up5pe3l2sq8ct56qtjz6ah (core_development treasury) 409,100.000000 ADA, 0 assets
+  output 2: addr1q8u9wlaatrm7hrp3z57jac5r3ha24qe9w0xax2jysxsvy762yxduv3dm849vlvh5jrefgcvl2ps0p5rsd6chf9vsxq7sm55htl (signer.payer [mine]) [bundle signer 3] 399,986.867350 ADA, 0 assets
+  metadata: committed by the body (auxiliary data hash c3569fc9301f5ab278b88015352c15f44e13a2c1fa943706ecb8185ab49d4fb2)
+    1694.body.event: disburse
+    1694.body.label: Disburse ADA
+    1694.body.references: []
+    1694.body.description: Disburse 409100 ADA to the Core Development scope to swap for USDM (joined from 2 items)
+    1694.body.destination.label: core_development
+    1694.body.justification: Prepare swaps for paying the remaining contracted activities of  the Networking scope (joined from 2 items)
+    1694.@context: https://github.com/SundaeSwap-finance/treasury-contracts/blob/ad4316d0d36cdef780f85fc2ec8b307e645ddc2a/offchain/src/metadata/spec.md (joined from 3 items)
+    1694.instance: 38c627d45835744a2d6c727124f2b5852e5564aeab3f608e0e84ea6d
+    1694.hashAlgorithm: blake2b-256
+  required signers: 2
+    8bd03209d227956aaf9670751e0aa2057b51c1537a43f155b24fb1c1 (unnamed) [bundle signer 1]
+    f3ab64b0f97dcf0f91232754603283df5d75a1201337432c04d23e2e (unnamed) [bundle signer 2]
+  inputs: 11
+    0a4f1bb91d03acf8b4eeab70037970f9f24aed1d8dea47cdf50e63f31d6ba564#0 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury) 199,561.651144 ADA, 1 asset
+    1defcad59b4b67572d0bd6f82d98a35217261e2203bdca6179ff67b8d0ae3df2#0 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury) 26,181.290472 ADA, 0 assets
+    282bebe2ec58fbf28dc9f410e954f577ba2c055b9878d6a46eeac3352b369abf#0 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury) 26,181.290471 ADA, 0 assets
+    455310f37032447467dbea62dc63cea8f064880930eb8e0ac118638744f765b9#0 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury) 26,181.290471 ADA, 0 assets
+    4f64f292d2b8d74f9bade3bdcafb92302b79b6589208147c995e55057b7696b4#0 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury) 138.045595 ADA, 1 asset
+    862968f62cbf6a1da7745d71934609ef614dd9bc1184389cbb963cb4dff433b3#1 addr1q8u9wlaatrm7hrp3z57jac5r3ha24qe9w0xax2jysxsvy762yxduv3dm849vlvh5jrefgcvl2ps0p5rsd6chf9vsxq7sm55htl (signer.payer [mine]) [bundle signer 3] 399,988.315139 ADA, 0 assets
+    bbc15f8aef9047bb0585f7da13fbf6a25db8e3e0ba2e04ed68e0dd3e798d3c01#0 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury) 26,181.290471 ADA, 0 assets
+    c4bb8f0a23ee7819058da2e3efb52cea0d619ac938e9cbac83bcf7c34d41b364#0 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury) 26,181.290471 ADA, 0 assets
+    c68daf5d1dca04dbcf55f13290b2ab0f17633d5b4d649df4cb4b5ead499b7853#0 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury) 26,181.290471 ADA, 0 assets
+    db6516918cf6466d9aab7da2772cc9cbb3b5c2f319211e46ddec1ea1a34ebc90#0 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury) 26,181.290471 ADA, 0 assets
+    eef0331268a024513f2fedb7b9d415590dc5860840b3ca868a3a27ecdad8d1f9#0 addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury) 26,181.290472 ADA, 0 assets
+  collateral inputs: 1
+    862968f62cbf6a1da7745d71934609ef614dd9bc1184389cbb963cb4dff433b3#1 addr1q8u9wlaatrm7hrp3z57jac5r3ha24qe9w0xax2jysxsvy762yxduv3dm849vlvh5jrefgcvl2ps0p5rsd6chf9vsxq7sm55htl (signer.payer [mine]) [bundle signer 3] 399,988.315139 ADA, 0 assets
+  total collateral: 2.171684 ADA
+  collateral return: addr1q8u9wlaatrm7hrp3z57jac5r3ha24qe9w0xax2jysxsvy762yxduv3dm849vlvh5jrefgcvl2ps0p5rsd6chf9vsxq7sm55htl (signer.payer [mine]) [bundle signer 3] 399,986.143455 ADA, 0 assets
+  reference inputs: 4 (read, not spent)
+    11ace24a7b0caad4a68a38ef2fff18185dc9ea604e84425dab487cae94e4cf54#0 addr1w9d8x587l96czjvxjlt8n2suh38mwt63nydaazk4x4s5xegmm9ak3 (unnamed) 2.000000 ADA, 1 asset
+    25ba96f5deb14bb5c56e7542d6a9ba8450f52cc698ebd74574e1a0525d861095#2 addr1qynp8deap9slff3796s92x5k38uwggfpkhchqhcmwts4j4pr53mwt2xmll7nld0fqfhm5dkpjkh94v8anhujk2rxagrqczakmh (unnamed) 25.000000 ADA, 0 assets
+    810bfcbde85ae72f27d7e8cd154c03c802de15d3fa0dd83a32a4b0fdba330b3c#0 addr1qynp8deap9slff3796s92x5k38uwggfpkhchqhcmwts4j4pr53mwt2xmll7nld0fqfhm5dkpjkh94v8anhujk2rxagrqczakmh (unnamed) 25.000000 ADA, 0 assets
+    e7b395a93d49a17994d66df0e4778a01dee05e7711e6612f28d97b63e4e6311c#2 addr1wyuvvf75tq6hgj3dd3e8zf8jkkzju4ty464n7cywp6zw5mg2e4ckz (unnamed) 2.000000 ADA, 1 asset
+  certificates: none
+  withdrawals: 1
+    stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3 (unnamed) 0.000000 ADA
+  witness scripts: none
+  redeemers: 11 (shown as carried, not checked against the script integrity hash)
+    spend 0a4f1bb91d03acf8b4eeab70037970f9f24aed1d8dea47cdf50e63f31d6ba564#0 (network_compliance treasury): Constr 3 [{0x: {0x: 409100000000}}] (mem 1205952, steps 406321291)
+    spend 1defcad59b4b67572d0bd6f82d98a35217261e2203bdca6179ff67b8d0ae3df2#0 (network_compliance treasury): Constr 3 [{0x: {0x: 409100000000}}] (mem 1210146, steps 408946768)
+    spend 282bebe2ec58fbf28dc9f410e954f577ba2c055b9878d6a46eeac3352b369abf#0 (network_compliance treasury): Constr 3 [{0x: {0x: 409100000000}}] (mem 1214340, steps 411572245)
+    spend 455310f37032447467dbea62dc63cea8f064880930eb8e0ac118638744f765b9#0 (network_compliance treasury): Constr 3 [{0x: {0x: 409100000000}}] (mem 1218534, steps 414197722)
+    spend 4f64f292d2b8d74f9bade3bdcafb92302b79b6589208147c995e55057b7696b4#0 (network_compliance treasury): Constr 3 [{0x: {0x: 409100000000}}] (mem 1222728, steps 416823199)
+    spend bbc15f8aef9047bb0585f7da13fbf6a25db8e3e0ba2e04ed68e0dd3e798d3c01#0 (network_compliance treasury): Constr 3 [{0x: {0x: 409100000000}}] (mem 1231116, steps 422074153)
+    spend c4bb8f0a23ee7819058da2e3efb52cea0d619ac938e9cbac83bcf7c34d41b364#0 (network_compliance treasury): Constr 3 [{0x: {0x: 409100000000}}] (mem 1235310, steps 424699630)
+    spend c68daf5d1dca04dbcf55f13290b2ab0f17633d5b4d649df4cb4b5ead499b7853#0 (network_compliance treasury): Constr 3 [{0x: {0x: 409100000000}}] (mem 1239504, steps 427325107)
+    spend db6516918cf6466d9aab7da2772cc9cbb3b5c2f319211e46ddec1ea1a34ebc90#0 (network_compliance treasury): Constr 3 [{0x: {0x: 409100000000}}] (mem 1243698, steps 429950584)
+    spend eef0331268a024513f2fedb7b9d415590dc5860840b3ca868a3a27ecdad8d1f9#0 (network_compliance treasury): Constr 3 [{0x: {0x: 409100000000}}] (mem 1247892, steps 432576061)
+    reward stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3 (unnamed): [] (mem 611593, steps 289099733)
+  fee	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	-	ada	-	1447789	-	body
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	0a4f1bb91d03acf8b4eeab70037970f9f24aed1d8dea47cdf50e63f31d6ba564#0	ada	-	199561651144	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	0a4f1bb91d03acf8b4eeab70037970f9f24aed1d8dea47cdf50e63f31d6ba564#0	c48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad.0014df105553444d	-	4750000000	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	1defcad59b4b67572d0bd6f82d98a35217261e2203bdca6179ff67b8d0ae3df2#0	ada	-	26181290472	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	282bebe2ec58fbf28dc9f410e954f577ba2c055b9878d6a46eeac3352b369abf#0	ada	-	26181290471	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	455310f37032447467dbea62dc63cea8f064880930eb8e0ac118638744f765b9#0	ada	-	26181290471	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	4f64f292d2b8d74f9bade3bdcafb92302b79b6589208147c995e55057b7696b4#0	ada	-	138045595	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	4f64f292d2b8d74f9bade3bdcafb92302b79b6589208147c995e55057b7696b4#0	c48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad.0014df105553444d	-	248542293	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	862968f62cbf6a1da7745d71934609ef614dd9bc1184389cbb963cb4dff433b3#1	ada	-	399988315139	addr1q8u9wlaatrm7hrp3z57jac5r3ha24qe9w0xax2jysxsvy762yxduv3dm849vlvh5jrefgcvl2ps0p5rsd6chf9vsxq7sm55htl	resolved
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	bbc15f8aef9047bb0585f7da13fbf6a25db8e3e0ba2e04ed68e0dd3e798d3c01#0	ada	-	26181290471	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	c4bb8f0a23ee7819058da2e3efb52cea0d619ac938e9cbac83bcf7c34d41b364#0	ada	-	26181290471	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	c68daf5d1dca04dbcf55f13290b2ab0f17633d5b4d649df4cb4b5ead499b7853#0	ada	-	26181290471	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	db6516918cf6466d9aab7da2772cc9cbb3b5c2f319211e46ddec1ea1a34ebc90#0	ada	-	26181290471	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
+  input	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	eef0331268a024513f2fedb7b9d415590dc5860840b3ca868a3a27ecdad8d1f9#0	ada	-	26181290472	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk	resolved
+  output	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	0	ada	-	50020509	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury)	body
+  output	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	0	c48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad.0014df105553444d	-	4998542293	addr1xyezq8wpaqnssdjvd3p220uf7e6nzjae44w6yu625y965rfjyqwur6p8pqmycmzz55lcnan4x99mnt2a5fe54ggt4gxs8thzgk (network_compliance treasury)	body
+  output	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	1	ada	-	409100000000	addr1x90mk0jjjhppr36ethwj8kewpgyrxyc7q6qucl4gqru96dzlhvl999wzz8r4jhway0djuzsgxvf3up5pe3l2sq8ct56qtjz6ah (core_development treasury)	body
+  output	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	2	ada	-	399986867350	addr1q8u9wlaatrm7hrp3z57jac5r3ha24qe9w0xax2jysxsvy762yxduv3dm849vlvh5jrefgcvl2ps0p5rsd6chf9vsxq7sm55htl (addr1v8u9wlaatrm7hrp3z57jac5r3ha24qe9w0xax2jysxsvy7c9mln7q [local])	body
+  withdrawal	a9b369244d7cd1e2807db56e680d70fc508f0ecc81aec2a057b2600c3e5bdaf5	stake17xny6xu7rthlu4q9vq6dsjthqcd5t2fxj8hu9qhmaclup9q5msta3	ada	-	0	a64d1b9e1aeffe54056034d84977061b45a92691efc282fbee3fc094	body
+cwt: cannot read the passphrase from descriptor 900

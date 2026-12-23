@@ -262,7 +262,7 @@ itemsOf tx =
             (Vote (fromIntegral i))
             bytes
             ("voting " <> show i)
-            ("voting " <> show i <> " " <> voterText voter)
+            ("voting " <> show i <> " " <> voterText voter <> " (unnamed)")
         | (i, voter@(DRepVoter (ScriptHashObj (ScriptHash h)))) <-
             zip [0 :: Int ..] (Map.keys votings)
         , let bytes = hashToBytes h
@@ -467,7 +467,15 @@ expectedGroup titles reading (n, item) =
     (mem, steps) = units (fromIntegral n)
     unitsText = "(mem " <> show mem <> ", steps " <> show steps <> ")"
     resolvedItem = readResolved reading || itemRole item /= Spends
-    target = case readPackage reading of
+    -- a reward account is followed by its name, under a rule set or not
+    target
+        | itemRole item == Rewards =
+            itemNamed item <> " (" <> rewardName <> ")"
+        | otherwise = driving
+    rewardName = case readPackage reading of
+        Just package | named package -> fromMaybe "unnamed" (labelOf item)
+        _ -> "unnamed"
+    driving = case readPackage reading of
         Nothing -> itemToday item
         Just package
             | itemRole item == Spends && not (readResolved reading) ->
@@ -752,7 +760,13 @@ voterKinds = describe "a voting redeemer says its voter"
             forM_ (zip [0 :: Int ..] ordered) $ \(i, voter) ->
                 rows
                     `shouldSatisfy` any
-                        ( isPrefixOf ("    voting " <> show i <> " " <> voterText voter <> ": ")
+                        ( isPrefixOf
+                            ( "    voting "
+                                <> show i
+                                <> " "
+                                <> voterText voter
+                                <> " (unnamed): "
+                            )
                         )
 
 fallbackToTheIndex :: Spec
@@ -865,6 +879,12 @@ terminalSafe = describe
             rows = drop 1 (sectionOf "redeemers" block)
             ref i = refOf (Set.toAscList (tx ^. bodyTxL . inputsTxBodyL) !! i)
             safe = T.unpack . strictlyVisible . T.pack
+            -- the square brackets of a label are shown as parentheses
+            safeLabel = map unbracket . safe
+            unbracket = \case
+                '[' -> '('
+                ']' -> ')'
+                c -> c
         title <- case titles of
             [one] -> pure one
             _ -> fail "the hostile blueprint has one field"
@@ -872,7 +892,7 @@ terminalSafe = describe
             `shouldContain` [ "    spend "
                                 <> ref 0
                                 <> " ("
-                                <> safe hostile
+                                <> safeLabel hostile
                                 <> "): 7 (mem 1, steps 2)"
                             ]
         rows

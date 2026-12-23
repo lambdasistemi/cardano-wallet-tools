@@ -21,6 +21,7 @@ module Support.LocalOverlay
     , payerOverlay
     , overlayFor
     , alsoDeclaring
+    , entityOf
     , writeLocal
     , sha256Hex
     , withHexChanged

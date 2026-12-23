@@ -6,8 +6,8 @@ License     : Apache-2.0
 
 The two halves of signing a bundle that need the ledger and no file. The
 signer's view is computed from the decoded bodies, never from what the
-bundle says: the network, then each transaction's identity, the net flow
-by owner, its validity bounds, its fee and each output's address, ADA and
+bundle says: the network, where names come from and the bundle's signer
+list, then each transaction's identity, the net flow by owner, its validity bounds, its fee and each output's address, ADA and
 number of assets, then the rows of its asset-flow view. What the builder
 says about its transactions is not shown. The witnesses are one raw pair of key and
 signature per transaction, signed over the body hash of the transaction
@@ -21,6 +21,7 @@ module Cardano.Wallet.Tools.Ledger.SignBundle
       -- * Witnesses
     , bundleWitnesses
     , checkSignerListed
+    , signingEntry
     , SignRefusal (..)
     , renderSignRefusal
     ) where
@@ -31,13 +32,11 @@ import Cardano.Ledger.Api.Tx.Body
     , outputsTxBodyL
     , treasuryDonationTxBodyL
     )
-import Cardano.Ledger.Api.Tx.Out (addrTxOutL, valueTxOutL)
 import Cardano.Ledger.Binary (serialize')
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Core (TopTx, TxBody, eraProtVerHigh)
-import Cardano.Ledger.Mary.Value (MaryValue (..))
-import Cardano.Tx.RuleSet (RuleSetPackage, packageOverlay)
+import Cardano.Tx.RuleSet (RuleSetPackage)
 import Cardano.Wallet.Tools.Ledger.Address
     ( enterpriseAddress
     , keyHashOfVerificationKey
@@ -58,6 +57,13 @@ import Cardano.Wallet.Tools.Ledger.Envelope
 import Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( LocalOverlay
     , localLine
+    , markedLocal
+    )
+import Cardano.Wallet.Tools.Ledger.Names
+    ( namesOf
+    , namesSourceLine
+    , signerEntry
+    , signerListLines
     )
 import Cardano.Wallet.Tools.Ledger.NetworkTime (networkName)
 import Cardano.Wallet.Tools.Ledger.Resolution
@@ -67,19 +73,16 @@ import Cardano.Wallet.Tools.Ledger.Resolution
 import Cardano.Wallet.Tools.Ledger.Rules
     ( PinStatus (..)
     , assetFlowLines
-    , byronInputLines
     , identityLine
     , noRulesLine
     , visible
     )
 import Cardano.Wallet.Tools.Ledger.SignView
-    ( addressSpelling
-    , assetsText
-    , labelText
+    ( byronInputLines
     , netFlowLines
     , outputDatumLines
     , outputScriptLines
-    , overlayNames
+    , outputText
     , transactionSections
     , validityLines
     )
@@ -91,7 +94,6 @@ import Cardano.Wallet.Tools.Sign
 import Data.ByteString (ByteString)
 import Data.Either (fromRight)
 import Data.Foldable (toList)
-import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Lens.Micro ((^.))
@@ -129,12 +131,14 @@ renderSignRefusal = \case
 standard error: the network of the bundle; the rule set package that is
 applied, with whether its identity was pinned, or the line that says no
 rules are applied; the signer's own overlay joined to it, when there is
-one; then, for each transaction in order, its identity, the net flow by
-owner, its validity bounds, its fee, the treasury donation when it has
-one, and each output as the decoded body pays it, with the label the
-overlay gives its address when it names it, as an input row does, then its
-asset-flow rows, named by the rule set's overlay when there is one. When
-the rows cannot be rendered, one line says why.
+one; where names come from and the bundle's signer list; then, for each
+transaction in order, its identity, the net flow by owner, its validity
+bounds, its fee, the treasury donation when it has one, and each output as
+the decoded body pays it, then its asset-flow rows, named by the rule
+set's overlay when there is one, with the signer's own labels marked
+@[local]@. Every address and key of the other rows is followed by its name
+or @unnamed@. When the asset-flow rows cannot be rendered, one line says
+why.
 -}
 signerView
     :: Maybe (PinStatus, RuleSetPackage)
@@ -146,6 +150,8 @@ signerView applied local bundle =
     , maybe noRulesLine (uncurry identityLine) applied
     ]
         <> foldMap (pure . localLine) local
+        <> [namesSourceLine rules]
+        <> signerListLines names
         <> concat (zipWith one [1 :: Int ..] transactions)
   where
     rules = snd <$> applied
@@ -161,44 +167,40 @@ signerView applied local bundle =
         )
             : decoded tx
                 <> flow tx
-    names = maybe Map.empty overlayNames (rules >>= packageOverlay)
+    names = namesOf rules local (bundleSigners bundle)
+    -- the asset-flow rows read the labels from the package's overlay
+    marked = maybe id markedLocal local <$> rules
     resolution = fromRight noResolution (resolveBundle bundle)
     -- a bundle without producers resolves nothing, so it has no flow even
     -- for a transaction that has no input to resolve
     carried = resolution <$ bundleProducers bundle
     flow tx =
-        ( case assetFlowLines rules resolution tx of
+        ( case assetFlowLines marked resolution tx of
             Left why ->
                 ["  asset flow cannot be shown: " <> visible why]
             Right rows -> map ("  " <>) rows
         )
-            <> map ("  " <>) (byronInputLines resolution tx)
+            <> map ("  " <>) (byronInputLines names resolution tx)
     decoded tx = case decodeTransactionEnvelope (bundleTxEnvelope tx) of
         Left why -> ["  cannot be decoded: " <> Text.pack why]
         Right transaction ->
             let body = transaction ^. bodyTxL
-            in  netFlowLines rules carried tx transaction
+            in  netFlowLines names carried tx transaction
                     <> validityLines (bundleNetworkMagic bundle) transaction
                     <> feeLines body
                     <> concat
                         [ ( "  output "
                                 <> Text.pack (show index)
                                 <> ": "
-                                <> addressSpelling (out ^. addrTxOutL)
-                                <> labelText names (out ^. addrTxOutL)
-                                <> " "
-                                <> adaText amount
-                                <> " ADA, "
-                                <> assetsText (out ^. valueTxOutL)
+                                <> outputText names out
                           )
                             : ( outputDatumLines rules transaction out
-                                    <> outputScriptLines rules out
+                                    <> outputScriptLines names out
                               )
                         | (index, out) <-
                             zip [0 :: Int ..] (toList (body ^. outputsTxBodyL))
-                        , let MaryValue amount _ = out ^. valueTxOutL
                         ]
-                    <> transactionSections rules resolution tx transaction
+                    <> transactionSections rules names resolution tx transaction
 
 {- | The fee line, and right after it the line of the treasury donation
 (body field 22) when the body donates anything.
@@ -239,6 +241,14 @@ bundleWitnesses signer bundle = case bundleRefusals bundle of
     membership (identity, witness) =
         (identity, witness)
             <$ checkSignerListed bundle (detachedWitnessVKey witness)
+
+{- | The entry of the signer list the verification key is, as the line that
+names the signer says it: every place it has, or nothing for a key that
+is not listed.
+-}
+signingEntry :: Bundle -> ByteString -> Maybe Text
+signingEntry bundle vkey =
+    keyHashOfVerificationKey vkey >>= signerEntry (bundleSigners bundle)
 
 {- | The verification key is the payment key of one of the bundle's
 signers, or the refusal naming the key by its address on the bundle's

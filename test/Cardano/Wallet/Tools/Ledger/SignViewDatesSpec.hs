@@ -186,8 +186,12 @@ amountsInAda = describe "every row a person reads is in ADA" $ do
         ls = bundleView Nothing bundle
         ada = adaFigure
         row address lovelace =
-            spelled address <> " " <> ada lovelace <> " ADA, 0 assets"
-        cred seed = hexOf (credentialBytes (keyCredential seed))
+            spelled address
+                <> " (unnamed) "
+                <> ada lovelace
+                <> " ADA, 0 assets"
+        cred seed =
+            hexOf (credentialBytes (keyCredential seed)) <> " (unnamed)"
     forM_
         [ ("fee", "  fee " <> ada 1_447_789 <> " ADA")
         , ("donation", "  donation " <> ada 13_200_000 <> " ADA")
@@ -228,7 +232,7 @@ amountsInAda = describe "every row a person reads is in ADA" $ do
             ( "refund"
             , "    1: deregistration script "
                 <> hexOf (credentialBytes (scriptCredential 0x32))
-                <> ", refund "
+                <> " (unnamed), refund "
                 <> ada 2_000_000
                 <> " ADA"
             )
@@ -242,7 +246,11 @@ amountsInAda = describe "every row a person reads is in ADA" $ do
             )
         ,
             ( "withdrawal"
-            , "    " <> stakeSpelled 0x41 <> " " <> ada 3_500_000 <> " ADA"
+            , "    "
+                <> stakeSpelled 0x41
+                <> " (unnamed) "
+                <> ada 3_500_000
+                <> " ADA"
             )
         ,
             ( "byron address line"
@@ -250,7 +258,7 @@ amountsInAda = describe "every row a person reads is in ADA" $ do
                 <> refText byron
                 <> ": Byron address "
                 <> spelled byronAt
-                <> ", "
+                <> " (unnamed), "
                 <> ada 1_500_000
                 <> " ADA"
             )

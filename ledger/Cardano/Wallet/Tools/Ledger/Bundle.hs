@@ -47,6 +47,7 @@ module Cardano.Wallet.Tools.Ledger.Bundle
     , checkBundle
     , renderBundleRefusal
     , signerKeyHashes
+    , signerPlaces
     , isNetworkRefusal
     , networkMagicMismatch
     ) where
@@ -127,7 +128,7 @@ import Data.ByteString.Lazy qualified as BSL
 import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -605,12 +606,24 @@ repeated = reverse . fst . foldl' step ([], Set.empty)
 
 -- | The payment key hashes of the signers' addresses, as bytes.
 signerKeyHashes :: NonEmpty Text -> [ByteString]
-signerKeyHashes signers =
-    [ hashToBytes (unKeyHash hash)
-    | spelling <- toList signers
-    , Right (Addr _ (KeyHashObj hash) _) <-
-        [addressOfText "signers" spelling]
+signerKeyHashes = mapMaybe signerKeyHash . toList
+
+{- | The places of a payment key hash in the signer list, counted from 1.
+An entry that is no key address keeps its place and matches no key.
+-}
+signerPlaces :: NonEmpty Text -> ByteString -> [Int]
+signerPlaces signers keyHash =
+    [ place
+    | (place, spelling) <- zip [1 ..] (toList signers)
+    , signerKeyHash spelling == Just keyHash
     ]
+
+-- | The payment key hash of a signer's address, when it is a key address.
+signerKeyHash :: Text -> Maybe ByteString
+signerKeyHash spelling = case addressOfText "signers" spelling of
+    Right (Addr _ (KeyHashObj hash) _) ->
+        Just (hashToBytes (unKeyHash hash))
+    _ -> Nothing
 
 -- | A signer's address, or the field refusal for its spelling.
 addressOfText :: String -> Text -> Either BundleRefusal Addr
