@@ -131,6 +131,15 @@
           # test setup of the devnet acceptance, not a product program
           mintToken = components.exes.devnet-mint-token;
           seedOutputs = components.exes.devnet-seed-outputs;
+          # The test that crashes programs holding a key, inside a virtual
+          # machine built from nixpkgs as it is, without the overlays of the
+          # Haskell build
+          noCoreDump = import ./nix/no-core-dump.nix {
+            pkgs = import nixpkgs { inherit system; };
+            cwt = cwtStamped;
+            inherit hostExample;
+            vault = ./test/fixtures/vault;
+          };
           # The release the manifest states, and the revision the flake
           # stands at: what `cwt --version` must say.
           release =
@@ -290,6 +299,9 @@
               }
               touch $out
             '';
+          }
+          // onLinux {
+            no-core-dump = noCoreDump;
           };
           apps = {
             unit-tests = {

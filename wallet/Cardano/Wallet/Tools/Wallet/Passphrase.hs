@@ -26,6 +26,7 @@ module Cardano.Wallet.Tools.Wallet.Passphrase
     , publicNetworks
     ) where
 
+import Cardano.Wallet.Tools.Vault.CoreDump (forbidCoreDumps)
 import Cardano.Wallet.Tools.Vault.Passphrase
     ( Confirmation
     , Passphrase
@@ -122,7 +123,7 @@ readPassphraseFrom
     -> IO (Either PassphraseRefusal Passphrase)
 readPassphraseFrom confirmation = \case
     FromSource source -> readPassphrase confirmation source
-    FromVariable value -> pure (mkPassphrase value)
+    FromVariable value -> forbidCoreDumps >> pure (mkPassphrase value)
 
 {- | The refusal as a line, naming the variable that was read: the first of
 the names the program reads that is set in the environment, in the order

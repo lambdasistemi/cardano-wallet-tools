@@ -16,6 +16,7 @@ module Cardano.Wallet.Tools.Wallet.Signer
     ) where
 
 import Cardano.Wallet.Tools.Cli.Vault (SignerUsed (..))
+import Cardano.Wallet.Tools.Vault.CoreDump (forbidCoreDumps)
 import Cardano.Wallet.Tools.Vault.File (renderVaultRefusal)
 import Cardano.Wallet.Tools.Vault.Passphrase
     ( Confirmation (AskOnce)
@@ -34,6 +35,7 @@ import Cardano.Wallet.Tools.Wallet.Passphrase
     , readPassphraseFrom
     )
 import Cardano.Wallet.Tools.Wallet.Settings (SignerSource (..))
+import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT)
 import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
@@ -68,6 +70,7 @@ openSigner = \case
                 parseSigningKeyEnvelope contents
         pure (OpenedPlain key, KeyFileUsed path)
     Vault path from selector -> runExceptT $ do
+        liftIO forbidCoreDumps
         vault <- readBytes "vault file" path
         passphrase <-
             ExceptT . fmap (first renderPassphraseRefusal) $

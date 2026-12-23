@@ -96,6 +96,7 @@ library
     Cardano.Wallet.Tools.Sign
     Cardano.Wallet.Tools.Sign.AttachWitness
     Cardano.Wallet.Tools.Sign.Witness
+    Cardano.Wallet.Tools.Vault.CoreDump
     Cardano.Wallet.Tools.Vault.File
     Cardano.Wallet.Tools.Vault.Passphrase
     Cardano.Wallet.Tools.Vault.Payload
@@ -316,6 +317,7 @@ test-suite spec
     Cardano.Wallet.Tools.Sign.AttachWitnessSpec
     Cardano.Wallet.Tools.Sign.WitnessSpec
     Cardano.Wallet.Tools.Vault.BodyHashSpec
+    Cardano.Wallet.Tools.Vault.CoreDumpSpec
     Cardano.Wallet.Tools.Vault.FileSpec
     Cardano.Wallet.Tools.Vault.InteropSpec
     Cardano.Wallet.Tools.Vault.PassphraseSpec
