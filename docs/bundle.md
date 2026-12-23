@@ -522,7 +522,9 @@ key.
 
 The package is a directory, named by `--rules DIR`, by `CWT_RULES` (in a
 mounted command tree, the mount's own prefix), or by the `rules` key of the
-configuration file. Without one, no rule applies. `cwt` reads it only
+configuration file. Without one, no rule applies. A committed
+[context layer](context.md) may pin the packages that are accepted, and
+one pin applies without being named. `cwt` reads it only
 through the loader of
 [cardano-ledger-rdf](https://github.com/lambdasistemi/cardano-ledger-rdf);
 the format, its refusals and its identity are specified in
@@ -589,6 +591,9 @@ no rules applied
 ```
 
 The summary of `bundle check` on standard output is the same in every case.
+
+After that line, and before the `local overlay:` line, both commands print
+which [context layer](context.md) is in use, or `context: none in use`.
 
 A package that is refused, or that has another identity than the pin,
 gives one line on standard error, with the directory and the loader's
@@ -769,8 +774,17 @@ file), by `CWT_LOCAL_OVERLAY` (in a mounted command tree, the mount's own prefix
 by the `local-overlay` key of the configuration file. `sign` and
 `bundle check` join its statements to the overlay of the package before the
 rules run, so a rule that matches the label `signer.payer` finds the payer.
-The option with no rule set package named is refused as a usage error, before
-anything is read, by both.
+With no context layer, the option with no rule set package named is refused as
+a usage error, before anything is read, by both. With a layer, a pin of the
+layer may give the package. When none does, the refusal is made once the layer
+is read, still before the bundle, and ends `sign` with status 25 and
+`bundle check` with status 22.
+
+The [context layer](context.md) supersedes this file: its `self.ttl` is
+joined in the same way. When `self.ttl` declares a payment key, a
+`--local-overlay` file may declare no payment key that `self.ttl` does not.
+When it declares none, the file may declare one, and as without a layer that
+must be the key that signs.
 
 `cwt local-overlay` writes the overlay of a key, for `sign --local-overlay`:
 the payer, labelled `signer.payer`, and the same `PaymentKey` identifier

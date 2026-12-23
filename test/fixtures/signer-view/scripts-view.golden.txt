@@ -1,5 +1,6 @@
 network: Development network (magic 42)
 no rules applied
+context: none in use
 transaction 1 of 1: 837d40952f66daf1b570452ba1b31649cd219128e3207ba2d88b977d6f679326
   net flow by owner: cannot be computed, the bundle does not carry the outputs this transaction spends
   valid from: any time

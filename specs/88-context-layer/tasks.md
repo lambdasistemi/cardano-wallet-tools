@@ -1,25 +1,25 @@
 # Tasks — 88
 
-- [ ] layer-format
-- [ ] own-keys-file
-- [ ] reserved-paths
-- [ ] one-read
-- [ ] committed-identity
-- [ ] baseline
-- [ ] context-init
-- [ ] context-pin
-- [ ] context-vault
-- [ ] context-status
-- [ ] context-commit
-- [ ] configuration-kept
-- [ ] atomic-writes
-- [ ] no-layer
-- [ ] committed-only
-- [ ] context-line
-- [ ] pin-selection
-- [ ] identity-setting-kept
-- [ ] own-keys-joined
-- [ ] local-overlay-kept
-- [ ] key-check-kept
-- [ ] layer-page
-- [ ] page-is-checked
+- [x] layer-format
+- [x] own-keys-file
+- [x] reserved-paths
+- [x] one-read
+- [x] committed-identity
+- [x] committed-baseline
+- [x] context-init
+- [x] context-pin
+- [x] context-vault
+- [x] context-status
+- [x] context-commit
+- [x] configuration-kept
+- [x] atomic-writes
+- [x] no-layer
+- [x] committed-only
+- [x] context-line
+- [x] pin-selection
+- [x] identity-setting-kept
+- [x] own-keys-joined
+- [x] local-overlay-kept
+- [x] key-check-kept
+- [x] layer-page
+- [x] page-is-checked

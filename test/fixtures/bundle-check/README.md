@@ -12,3 +12,6 @@ applied: `no rules applied` when no rule set package was given, and
 `, identity not pinned` after the identity on the `rule set:` line when
 the package was not pinned. The standard output and the statuses are as
 they were.
+
+Since #88 the standard error also says which context layer was in use, on
+the line after the rule set: `context: none in use` when there is none.

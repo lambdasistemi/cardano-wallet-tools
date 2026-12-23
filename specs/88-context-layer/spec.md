@@ -56,7 +56,7 @@ A directory, by default `$XDG_CONFIG_HOME/cwt/context`; otherwise
 - **committed-identity** — `context-identity` in the wallet configuration
   file, `sha256:` and 64 lowercase hex digits. It has no flag and no variable.
   It is the authority.
-- **baseline** — `context-baseline/<64 hex>` in the directory of the
+- **committed-baseline** — `context-baseline/<64 hex>` in the directory of the
   configuration file: the listing the identity is the digest of. One whose
   bytes are not the listing of the identity in its name is a refusal, even when
   the layer is unchanged. One that is missing is a refusal only when the layer
@@ -102,14 +102,18 @@ None opens a vault, asks for a passphrase, or reads a key.
   one, never a refusal caused by the interruption. The old baseline is removed
   only after the new identity is in place. Tested at the point between the
   baseline and the rename of the configuration file: the old commit still
-  verifies.
+  verifies. `context vault` writes two files: both, and what putting the first
+  back needs, are written before the first rename. When the second rename fails
+  the first file is put back; when it cannot be, the refusal names the file that
+  changed.
 - A refusal of a `cwt context` command ends with status 29, one line on
-  standard error, nothing changed.
+  standard error, nothing changed but in that last case.
 
 ## `sign` and `bundle check`
 
 Refusals here come before the bundle is read, and so before any key or
-passphrase; `sign` ends with 25, `bundle check` with 22.
+passphrase, but the one on the opened key (own-keys-joined); `sign` ends with
+25, `bundle check` with 22.
 
 - **no-layer** — nothing at the default path and no committed identity:
   everything as on the base, plus the line `context: none in use`. A layer
@@ -132,7 +136,7 @@ passphrase; `sign` ends with 25, `bundle check` with 22.
 
   "`--rules`" is the setting from any source: flag, variable or key. A pinned
   name wins over a directory of the same spelling; `./name` is the directory.
-  With the package applied through a pin the `rule set:` line ends
+  With the package applied through a pin the `rule set:` line says
   `identity matched`. A directory that is not the recorded one is read from
   where it was named.
 - **identity-setting-kept** — `--rules-identity` still pins what `--rules`

@@ -250,7 +250,8 @@ overlayLine =
                     expected <- overlayLineOf local
                     run <- checkWith dir rules (localArg local)
                     passes run
-                    take 1 (afterRuleSet run) `shouldBe` [expected]
+                    take 2 (afterRuleSet run)
+                        `shouldBe` ["context: none in use", expected]
             it "is printed when the rules refuse the bundle" $
                 withStage [paysPayer] $ \dir -> do
                     rules <- applicationPackage dir
@@ -258,7 +259,8 @@ overlayLine =
                     expected <- overlayLineOf local
                     run <- checkWith dir rules (localArg local)
                     refused run
-                    take 1 (afterRuleSet run) `shouldBe` [expected]
+                    take 2 (afterRuleSet run)
+                        `shouldBe` ["context: none in use", expected]
             it "is printed when the bundle cannot be read" $
                 withStage [paysPayer] $ \dir -> do
                     rules <- applicationPackage dir
@@ -267,7 +269,8 @@ overlayLine =
                     run <- checkAbsent dir rules (localArg local)
                     refused run
                     runErr run `shouldSatisfy` isInfixOf "cannot read"
-                    take 1 (afterRuleSet run) `shouldBe` [expected]
+                    take 2 (afterRuleSet run)
+                        `shouldBe` ["context: none in use", expected]
             it "is printed once, and not without the option" $
                 withStage [paysPayer] $ \dir -> do
                     rules <- applicationPackage dir
@@ -369,8 +372,9 @@ declaredKeysShown =
                                 <> ") is checked when signing"
                     filter ("local overlay: the payment key" `isPrefixOf`) (errLines run)
                         `shouldBe` [line]
-                    drop 1 (afterRuleSet run) `shouldSatisfy` elem line
-                    take 1 (afterRuleSet run) `shouldBe` [expected]
+                    drop 2 (afterRuleSet run) `shouldSatisfy` elem line
+                    take 2 (afterRuleSet run)
+                        `shouldBe` ["context: none in use", expected]
             it
                 "shows one line for each key, and does not refuse a key that is not the signer's, where sign does"
                 $ withStage [paysPayer]

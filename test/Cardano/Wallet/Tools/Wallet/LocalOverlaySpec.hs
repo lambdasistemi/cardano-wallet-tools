@@ -204,7 +204,8 @@ shown =
                 run <- signedWith dir rules (localArg local)
                 runExit run `shouldBe` ExitSuccess
                 case dropWhile (not . ("rule set: " `isPrefixOf`)) (errLines run) of
-                    _ : second : _ ->
+                    _ : layer : second : _ -> do
+                        layer `shouldBe` "context: none in use"
                         second
                             `shouldBe` ("local overlay: " <> local <> " sha256:" <> digest)
                     other -> expectationFailure ("no rule set line: " <> show other)

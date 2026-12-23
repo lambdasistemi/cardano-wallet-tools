@@ -19,6 +19,7 @@ module Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( -- * Reading one
       LocalOverlay
     , loadLocalOverlay
+    , loadOwnKeys
     , refuseRedefinitions
     , refuseMalformed
 
@@ -26,9 +27,13 @@ module Cardano.Wallet.Tools.Ledger.LocalOverlay
     , declaredPaymentKeys
     , declaredKeyLines
     , refuseForeignPayers
+    , refuseUncommittedKeys
+    , refuseUncommittedSigner
+    , joinOwnKeys
 
       -- * Writing one
     , payerOverlay
+    , entitiesOverlay
 
       -- * What the signer reads
     , localLine
@@ -76,13 +81,15 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
-{- | A signer's overlay, read: where it came from, what it hashes to and
-its statements, the identifiers named as the transaction graph names
-them.
+{- | A signer's overlay, read: where it came from, the file the view
+names and its statements, the identifiers named as the transaction
+graph names them.
 -}
 data LocalOverlay = LocalOverlay
     { localFile :: FilePath
-    , localDigest :: Text
+    , localSource :: Maybe (FilePath, Text)
+    -- ^ the file the view names and its digest; the own keys of a
+    -- context layer have none
     , localStatements :: [Triple]
     , localDefect :: Maybe Text
     -- ^ the first identifier that is not well formed, refused after the
@@ -117,11 +124,19 @@ loadLocalOverlay path bytes = do
     pure
         LocalOverlay
             { localFile = path
-            , localDigest = digestOf bytes
+            , localSource = Just (path, digestOf bytes)
             , localStatements =
                 [Triple (rename s) p (rename o) | Triple s p o <- statements]
             , localDefect = refused path <$> listToMaybe defects
             }
+
+{- | Read the own keys of a context layer as 'loadLocalOverlay' reads a
+signer's file. The view prints no line for them.
+-}
+loadOwnKeys :: FilePath -> ByteString -> Either Text LocalOverlay
+loadOwnKeys path bytes =
+    (\overlay -> overlay{localSource = Nothing})
+        <$> loadLocalOverlay path bytes
 
 digestOf :: ByteString -> Text
 digestOf = TE.decodeUtf8 . B16.encode . hashToBytes . hashWith @SHA256 id
@@ -279,15 +294,14 @@ vocabularies =
 
 -- * What the signer reads and what the rules see
 
-{- | The line the view prints for the overlay: its path and the sha256 of
-the file as read.
+{- | The line the view prints for the signer's file: its path and the
+sha256 of the file as read. Own keys of a context layer have no line.
 -}
-localLine :: LocalOverlay -> Text
-localLine overlay =
-    "local overlay: "
-        <> visible (T.pack (localFile overlay))
-        <> " sha256:"
-        <> localDigest overlay
+localLine :: LocalOverlay -> Maybe Text
+localLine overlay = line <$> localSource overlay
+  where
+    line (file, digest) =
+        "local overlay: " <> visible (T.pack file) <> " sha256:" <> digest
 
 {- | The package with the statements of the overlay joined to its own, as
 the rules read it. The package keeps its name, its version and its
@@ -358,6 +372,76 @@ entityDeclarations statements =
     objects s p =
         [o | Triple s' p' o <- statements, s' == s, p' == Iri p]
     plain = T.filter (\c -> c /= '"' && c /= '\\') . visible
+
+-- * Own keys
+
+{- | The own keys of a context layer and, when there is one, the signer's
+file, as one overlay. A node the two name alike and describe otherwise
+stays two nodes, so that no key takes the labels of another; a statement
+both make is there once. The line of the view is the file's.
+-}
+joinOwnKeys :: LocalOverlay -> Maybe LocalOverlay -> LocalOverlay
+joinOwnKeys own = \case
+    Nothing -> own
+    Just file ->
+        file{localStatements = nub (apart file <> localStatements file)}
+  where
+    apart file =
+        [ Triple (rename s) p (rename o)
+        | Triple s p o <- localStatements own
+        ]
+      where
+        rename = \case
+            Blank label -> Blank ("own:" <> label)
+            term@(Iri iri)
+                | term `Set.member` clashing -> Blank ("own-iri:" <> iri)
+            term -> term
+        clashing =
+            Set.fromList
+                [ s
+                | Triple s@(Iri iri) _ _ <- localStatements own
+                , not ("urn:cardano:id:" `T.isPrefixOf` iri)
+                , let theirs = about s (localStatements file)
+                , not (Set.null theirs)
+                , theirs /= about s (localStatements own)
+                ]
+        about node statements =
+            Set.fromList [(p, o) | Triple s p o <- statements, s == node]
+
+{- | A payment key that the signer's file declares and the own keys do
+not is refused, when the own keys declare any.
+-}
+refuseUncommittedKeys
+    :: LocalOverlay -> LocalOverlay -> Either Text ()
+refuseUncommittedKeys own file =
+    case [ declared
+         | not (null committed)
+         , declared@(hex, _) <- declaredPaymentKeys file
+         , hex `notElem` committed
+         ] of
+        [] -> Right ()
+        declared : _ ->
+            Left . refused (localFile file) $
+                keyPhrase declared
+                    <> " is not declared by the context layer"
+  where
+    committed = map fst (declaredPaymentKeys own)
+
+{- | The key that signs, by its hash, must be one the own keys declare,
+when they declare any.
+-}
+refuseUncommittedSigner
+    :: ByteString -> LocalOverlay -> Either Text ()
+refuseUncommittedSigner signing own
+    | null committed || hex `elem` committed = Right ()
+    | otherwise =
+        Left . refused (localFile own) $
+            "the signing key "
+                <> hex
+                <> " is not one of the payment keys the context layer declares"
+  where
+    hex = TE.decodeUtf8 (B16.encode signing)
+    committed = map fst (declaredPaymentKeys own)
 
 -- * The keys it declares
 
@@ -462,13 +546,23 @@ overlay of the registry's package writes the payer.
 -}
 payerOverlay :: ByteString -> Text -> Text
 payerOverlay keyHash address =
+    entitiesOverlay
+        keyHash
+        [ ("signer_payer", "signer.payer")
+        , ("signer_payer_address", address)
+        ]
+
+{- | An overlay of entities that name one payment key: for each, the name
+of its node and its label.
+-}
+entitiesOverlay :: ByteString -> [(Text, Text)] -> Text
+entitiesOverlay keyHash entities =
     T.unlines $
         [ "@prefix cardano: <https://lambdasistemi.github.io/cardano-ledger-rdf/vocab/cardano#> ."
         , "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> ."
         , "@prefix : <urn:signer:overlay#> ."
         ]
-            <> entity "signer_payer" "signer.payer"
-            <> entity "signer_payer_address" address
+            <> foldMap (uncurry entity) entities
   where
     hex = TE.decodeUtf8 (B16.encode keyHash)
     entity node label =

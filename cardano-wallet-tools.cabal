@@ -170,6 +170,7 @@ library wallet
     Cardano.Wallet.Tools.Wallet.Chain
     Cardano.Wallet.Tools.Wallet.Command.Address
     Cardano.Wallet.Tools.Wallet.Command.BundleCheck
+    Cardano.Wallet.Tools.Wallet.Command.Context
     Cardano.Wallet.Tools.Wallet.Command.Create
     Cardano.Wallet.Tools.Wallet.Command.LocalOverlay
     Cardano.Wallet.Tools.Wallet.Command.Seal
@@ -177,6 +178,9 @@ library wallet
     Cardano.Wallet.Tools.Wallet.Command.Sign
     Cardano.Wallet.Tools.Wallet.Command.SignTx
     Cardano.Wallet.Tools.Wallet.Command.Submit
+    Cardano.Wallet.Tools.Wallet.Context
+    Cardano.Wallet.Tools.Wallet.Context.Format
+    Cardano.Wallet.Tools.Wallet.Context.Store
     Cardano.Wallet.Tools.Wallet.Docs
     Cardano.Wallet.Tools.Wallet.Help
     Cardano.Wallet.Tools.Wallet.Identity
@@ -197,6 +201,7 @@ library wallet
     , aeson
     , age
     , autodocodec
+    , autodocodec-yaml
     , base                         >=4.18  && <5
     , base16-bytestring
     , bytestring
@@ -220,7 +225,9 @@ library wallet
     , text
     , transformers
     , tx-rdf-core
+    , tx-rdf-rules
     , unix
+    , yaml
 
 executable wallet-host-example
   import:         warnings, language
@@ -326,6 +333,9 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.BundleProfileSpec
     Cardano.Wallet.Tools.Wallet.ChainBackendSpec
     Cardano.Wallet.Tools.Wallet.ChainParametersSpec
+    Cardano.Wallet.Tools.Wallet.ContextCommandsSpec
+    Cardano.Wallet.Tools.Wallet.ContextDocsSpec
+    Cardano.Wallet.Tools.Wallet.ContextSignSpec
     Cardano.Wallet.Tools.Wallet.CorpusSpec
     Cardano.Wallet.Tools.Wallet.CreateAddressSpec
     Cardano.Wallet.Tools.Wallet.DevelopmentPassphraseSpec
@@ -376,8 +386,10 @@ test-suite spec
     Cardano.Wallet.Tools.Wallet.TerminalControlSpec
     Cardano.Wallet.Tools.Wallet.UsageErrorSpec
     Cardano.Wallet.Tools.Wallet.WitnessFilesSpec
+    SpecHook
     Support.Carriers
     Support.Chain
+    Support.Context
     Support.Help
     Support.Ledger
     Support.LedgerScenario

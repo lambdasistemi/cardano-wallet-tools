@@ -128,7 +128,8 @@ renderSignRefusal = \case
 {- | The lines a signer reads before asking for the passphrase, on
 standard error: the network of the bundle; the rule set package that is
 applied, with whether its identity was pinned, or the line that says no
-rules are applied; the signer's own overlay joined to it, when there is
+rules are applied; the line that says which context layer is in use; the
+signer's own overlay joined to the package, when there is
 one; then, for each transaction in order, its identity, the net flow by
 owner, its validity bounds, its fee, the treasury donation when it has
 one, and each output as the decoded body pays it, with the label the
@@ -138,14 +139,16 @@ the rows cannot be rendered, one line says why.
 -}
 signerView
     :: Maybe (PinStatus, RuleSetPackage)
+    -> Text
     -> Maybe LocalOverlay
     -> Bundle
     -> [Text]
-signerView applied local bundle =
+signerView applied context local bundle =
     [ "network: " <> networkName (bundleNetworkMagic bundle)
     , maybe noRulesLine (uncurry identityLine) applied
+    , context
     ]
-        <> foldMap (pure . localLine) local
+        <> foldMap (foldMap pure . localLine) local
         <> concat (zipWith one [1 :: Int ..] transactions)
   where
     rules = snd <$> applied

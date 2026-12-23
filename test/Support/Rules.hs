@@ -50,6 +50,7 @@ module Support.Rules
     , payingTwice
     , payingOutputs
     , withOutputs
+    , outputTo
     , atScript
     , atKeyThenScript
     , atScriptThenKey
@@ -649,12 +650,13 @@ packageFacts dir = do
         )
 
 {- | A run that succeeded and said nothing but that no rules were
-applied: that line, and nothing else, on standard error.
+applied and no context is in use: those two lines, and nothing else, on
+standard error.
 -}
 noRulesPass :: Run -> Expectation
 noRulesPass run = do
     runExit run `shouldBe` ExitSuccess
-    runErr run `shouldBe` "no rules applied\n"
+    runErr run `shouldBe` "no rules applied\ncontext: none in use\n"
 
 {- | A passing run of a command given a rule set package that no pin
 named: standard error holds one line, the package line, with the loader's
@@ -671,7 +673,8 @@ packagePassWith :: String -> FilePath -> Run -> Expectation
 packagePassWith pin dir run = do
     runExit run `shouldBe` ExitSuccess
     facts <- packageFacts dir
-    lines (runErr run) `shouldBe` [expectedPackageLine pin facts]
+    lines (runErr run)
+        `shouldBe` [expectedPackageLine pin facts, "context: none in use"]
 
 {- | The same, where the directory is not at hand: one package line of
 the form the commands print, for a package this module wrote and no pin
@@ -681,7 +684,7 @@ packagePass :: Run -> Expectation
 packagePass run = do
     runExit run `shouldBe` ExitSuccess
     case lines (runErr run) of
-        [line] -> do
+        [line, "context: none in use"] -> do
             let prefix = "rule set: rules-under-test 1.0.0 sha256:"
                 (digits, rest) = splitAt 64 (drop (length prefix) line)
             take (length prefix) line `shouldBe` prefix

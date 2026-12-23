@@ -17,5 +17,6 @@ Commands:
   sign           Sign the transactions of a bundle offline into detached witness files
   submit         Send a signed bundle and print its receipt; running it again sends only the rest
   send           Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
+  context        The signer's committed layer: rule set pins and own keys
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

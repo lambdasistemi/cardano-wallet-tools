@@ -36,8 +36,7 @@ import Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( joinedLocal
     , markedLocal
     , refuseForeignPayers
-    , refuseMalformed
-    , refuseRedefinitions
+    , refuseUncommittedSigner
     )
 import Cardano.Wallet.Tools.Ledger.Rules
     ( evaluateBundle
@@ -57,15 +56,19 @@ import Cardano.Wallet.Tools.Vault.Payload
     , signerFromKey
     , verificationKey
     )
+import Cardano.Wallet.Tools.Wallet.Context (ContextSettings)
 import Cardano.Wallet.Tools.Wallet.Passphrase (variableRefusal)
-import Cardano.Wallet.Tools.Wallet.RulePackage (loadLocal, loadRules)
+import Cardano.Wallet.Tools.Wallet.RulePackage
+    ( Applied (..)
+    , prepareRules
+    )
 import Cardano.Wallet.Tools.Wallet.Settings
     ( RuleSetting
     , SignerSource
     , bundleFile
     , localOverlayFile
     , networkMagicSetting
-    , rulesSetting
+    , rulesWithLocalOverlay
     , signerSourceParser
     , witnessDirectory
     )
@@ -95,7 +98,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Text.IO qualified as TIO
 import Data.Word (Word32)
-import OptEnvConf (Parser, checkMapEither, optional)
+import OptEnvConf (Parser, optional)
 import System.FilePath (takeDirectory, (</>))
 import System.IO (hPutStrLn, stderr)
 import System.IO.Error (tryIOError)
@@ -115,25 +118,22 @@ data SignOptions = SignOptions
     -- ^ the rule set package the transactions must satisfy, and its pin
     , signLocalOverlay :: Maybe FilePath
     -- ^ the signer's own overlay, joined to the package's
+    , signContext :: ContextSettings
+    -- ^ the signer's context layer
     }
     deriving stock (Eq, Show)
 
 -- | The settings @sign@ reads, from the shared group.
 signParser :: Parser SignOptions
 signParser =
-    ( \bundle out signer magic (rules, local) -> SignOptions bundle out signer magic rules local
+    ( \bundle out signer magic (context, rules, local) ->
+        SignOptions bundle out signer magic rules local context
     )
         <$> bundleFile
         <*> witnessDirectory
         <*> signerSourceParser
         <*> optional networkMagicSetting
-        <*> checkMapEither joined ((,) <$> rulesSetting <*> localOverlayFile)
-  where
-    joined = \case
-        (Nothing, Just _) ->
-            Left
-                "local-overlay is set and there is no rule set package to join it to: name one with --rules, CWT_RULES or rules"
-        both -> Right both
+        <*> rulesWithLocalOverlay localOverlayFile
 
 {- | Sign the bundle and write the witnesses; the paths written, in the
 order of the transactions, or the refusal. Standard error carries the
@@ -154,14 +154,16 @@ runSignWith
     -> SignOptions
     -> IO (Either Text [FilePath])
 runSignWith signerOf label variables options = runExceptT $ do
-    applied <- ExceptT (loadRules (signRules options))
-    local <- traverse (ExceptT . loadLocal) (signLocalOverlay options)
-    let package = snd <$> applied
-        rules = maybe id joinedLocal local <$> package
-        shown = fmap (maybe id markedLocal local) <$> applied
-    forM_ ((,) <$> package <*> local) $
-        except . uncurry refuseRedefinitions
-    forM_ local (except . refuseMalformed)
+    Applied applied context file own overlay <-
+        ExceptT $
+            prepareRules
+                (\_ _ -> pure ())
+                label
+                (signContext options)
+                (signRules options)
+                (signLocalOverlay options)
+    let rules = maybe id joinedLocal overlay . snd <$> applied
+        shown = fmap (maybe id markedLocal overlay) <$> applied
     bytes <-
         ExceptT . fmap (first (const unreadable)) $
             tryIOError (BS.readFile (signBundlePath options))
@@ -178,12 +180,12 @@ runSignWith signerOf label variables options = runExceptT $ do
     reports <- case applied of
         Nothing -> pure []
         Just (pin, used) ->
-            case evaluateBundle (maybe id joinedLocal local used) bundle of
+            case evaluateBundle (maybe id joinedLocal overlay used) bundle of
                 Right found -> pure found
                 Left refusal -> do
                     -- the view is not reached: name the package here
-                    liftIO . TIO.hPutStrLn stderr $
-                        identityLine pin used
+                    liftIO . mapM_ (TIO.hPutStrLn stderr) $
+                        [identityLine pin used, context]
                     throwE
                         . refusalLines
                         . map T.unpack
@@ -207,17 +209,20 @@ runSignWith signerOf label variables options = runExceptT $ do
         when taken . throwE $
             "the witness file already exists: " <> T.pack path
     liftIO . mapM_ writeViewLine $
-        signerView shown local bundle
+        signerView shown context overlay bundle
             <> concatMap renderTransactionReport reports
     (key, used) <- ExceptT (openSigner resolved)
     except . first (T.pack . renderSignRefusal) $
         checkSignerListed bundle (verificationKey key)
-    forM_ local $ \overlay ->
-        except $
-            maybe
-                (Left "the signing key is not an Ed25519 key")
-                (\hash -> refuseForeignPayers [hash] overlay)
-                (keyHashOfVerificationKey (verificationKey key))
+    let signingHash = keyHashOfVerificationKey (verificationKey key)
+        checked refusal against = forM_ against $ \declared ->
+            except $
+                maybe
+                    (Left "the signing key is not an Ed25519 key")
+                    (`refusal` declared)
+                    signingHash
+    checked refuseUncommittedSigner own
+    checked (refuseForeignPayers . pure) file
     liftIO
         (hPutStrLn stderr (label <> ": signing with " <> describeSigner used))
     witnesses <-

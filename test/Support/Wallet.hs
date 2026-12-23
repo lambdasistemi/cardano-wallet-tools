@@ -99,20 +99,22 @@ data Run = Run
 failed :: Run -> Bool
 failed run = runExit run /= ExitSuccess
 
-{- | What a run without a rule set package says on standard error besides
-the line that says no rules were applied. That line must be the first and
-must be there once; when it is not, the text comes back marked as what it
-is not, so that no assertion on the rest can take it for the line.
+{- | What a run without a rule set package and without a context layer
+says on standard error besides the two lines that say so. Those lines
+must be the first two and each must be there once; when they are not,
+the text comes back marked as what it is not, so that no assertion on
+the rest can take it for them.
 -}
 withoutNoRulesLine :: String -> String
 withoutNoRulesLine err = case lines err of
-    first : rest
-        | first == disclosure && disclosure `notElem` rest -> unlines rest
+    first : second : rest
+        | [first, second] == disclosures && all (`notElem` rest) disclosures ->
+            unlines rest
     _ ->
-        "<the first line is not the one that says no rules were applied, or it is repeated>\n"
+        "<the first lines are not the ones that say no rules were applied and no context is in use, or one is repeated>\n"
             <> err
   where
-    disclosure = "no rules applied"
+    disclosures = ["no rules applied", "context: none in use"]
 
 -- | The two programs the tree is mounted in.
 data Program = Cwt | Host

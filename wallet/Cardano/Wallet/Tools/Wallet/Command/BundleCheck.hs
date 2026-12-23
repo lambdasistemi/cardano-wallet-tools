@@ -19,14 +19,16 @@ import Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( declaredKeyLines
     , joinedLocal
     , localLine
-    , refuseMalformed
-    , refuseRedefinitions
     )
 import Cardano.Wallet.Tools.Ledger.Rules
     ( noRulesLine
     , packageLine
     )
-import Cardano.Wallet.Tools.Wallet.RulePackage (loadLocal, loadRules)
+import Cardano.Wallet.Tools.Wallet.Context (ContextSettings)
+import Cardano.Wallet.Tools.Wallet.RulePackage
+    ( Applied (..)
+    , prepareRules
+    )
 import Cardano.Wallet.Tools.Wallet.Settings
     ( RuleSetting
     , bundleCheckLocalOverlayFile
@@ -34,11 +36,9 @@ import Cardano.Wallet.Tools.Wallet.Settings
     , networkMagicSetting
     , rulesWithLocalOverlay
     )
-import Control.Monad (forM_)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except
     ( ExceptT (..)
-    , except
     , runExceptT
     , withExceptT
     )
@@ -58,52 +58,61 @@ data BundleCheckCommand = BundleCheckCommand
     -- ^ the rule set package its transactions must satisfy, and its pin
     , checkLocalOverlay :: Maybe FilePath
     -- ^ the signer's own overlay, joined to the package's
+    , checkContext :: ContextSettings
+    -- ^ the signer's context layer
     }
     deriving stock (Eq, Show)
 
 -- | The settings @bundle check@ reads, from the shared group.
 bundleCheckParser :: Parser BundleCheckCommand
 bundleCheckParser =
-    ( \bundle magic (rules, local) ->
+    ( \bundle magic (context, rules, local) ->
         BundleCheckCommand
             (BundleCheckOptions bundle)
             magic
             rules
             local
+            context
     )
         <$> bundleFile
         <*> optional networkMagicSetting
         <*> rulesWithLocalOverlay bundleCheckLocalOverlayFile
 
-{- | Read the rule set package, if any, and the signer's own overlay, if
-any, then check the bundle under the package with the overlay joined to
-it, as @sign@ joins it. The package that was read is named on standard
-error, with whether its identity was pinned, or the line that says no
-rules are applied, whatever the bundle's outcome, and then the overlay: its path and
-digest, and a line for each payment key it declares, which is not opened
-here and is checked when signing. A package or an overlay that is
-refused is the one line of its refusal and the bundle is not read.
+{- | Read the context layer, the rule set package and the signer's own
+overlay, as @sign@ does, then check the bundle under the package with the
+layer's own keys and the signer's overlay joined to it. Standard error
+says, whatever the bundle's outcome, which package was read and whether
+its identity was pinned, or that no rules are applied; which context layer
+is in use; and then the signer's file: its path and digest, and a line for
+each payment key it declares, which is not opened here and is checked when
+signing. A layer, a package or an overlay that is refused is the one line
+of its refusal and the bundle is not read.
 -}
 runBundleCheckCommand
-    :: BundleCheckCommand -> IO (Either [String] CheckPassed)
-runBundleCheckCommand command = runExceptT $ do
-    applied <- refusal (ExceptT (loadRules (checkRules command)))
-    let package = snd <$> applied
-    liftIO . TIO.hPutStrLn stderr $
-        maybe noRulesLine (uncurry packageLine) applied
-    local <-
-        refusal (traverse (ExceptT . loadLocal) (checkLocalOverlay command))
-    forM_ ((,) <$> package <*> local) $
-        refusal . except . uncurry refuseRedefinitions
-    forM_ local (refusal . except . refuseMalformed)
-    liftIO . forM_ local $ \overlay ->
-        mapM_
-            (TIO.hPutStrLn stderr)
-            (localLine overlay : declaredKeyLines overlay)
+    :: String
+    -> BundleCheckCommand
+    -> IO (Either [String] CheckPassed)
+runBundleCheckCommand invocation command = runExceptT $ do
+    Applied applied _ file _ overlay <-
+        refusal . ExceptT $
+            prepareRules
+                disclose
+                invocation
+                (checkContext command)
+                (checkRules command)
+                (checkLocalOverlay command)
+    liftIO . mapM_ (TIO.hPutStrLn stderr) $
+        foldMap
+            (\given -> foldMap pure (localLine given) <> declaredKeyLines given)
+            file
     ExceptT $
         runBundleCheckWith
-            (maybe id joinedLocal local <$> package)
+            (maybe id joinedLocal overlay . snd <$> applied)
             (checkNetworkMagic command)
             (checkOptions command)
   where
     refusal = withExceptT (\text -> [T.unpack text])
+    disclose package context =
+        mapM_
+            (TIO.hPutStrLn stderr)
+            [maybe noRulesLine (uncurry packageLine) package, context]

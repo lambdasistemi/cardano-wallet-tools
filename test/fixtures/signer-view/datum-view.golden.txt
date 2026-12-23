@@ -1,5 +1,6 @@
 network: Development network (magic 42)
 rule set: rules-under-test 1.0.0 sha256:e7e6f48e651dd6e53f4e6a0a192b392b5fed2396a3f10b8b1786f962bdb07e79, identity not pinned
+context: none in use
 transaction 1 of 1: a90f62a92fb7d9461397c18513e7fe6b921b8d816d44aa9a855e72956e7914b9
   net flow by owner: cannot be computed, the bundle does not carry the outputs this transaction spends
   valid from: any time
