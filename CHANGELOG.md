@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.15.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.14.0...v0.15.0) (2026-12-24)
+
+
+### Features
+
+* **sign:** every address and key on the view has a name and says where it comes from ([a6b505c](https://github.com/lambdasistemi/cardano-wallet-tools/commit/a6b505c24f6afcbff198d2150c6c6cf6515d85ce))
+* **sign:** every address and key on the view has a name and says where it comes from ([4f8e770](https://github.com/lambdasistemi/cardano-wallet-tools/commit/4f8e7708d2cc8e4223ed70d7c8e22c247d1a2960))
+* **sign:** the view opens with the net flow by owner, the deadline and the network ([47d9687](https://github.com/lambdasistemi/cardano-wallet-tools/commit/47d9687355277d2fc8f1e9dde9633c238e93838c))
+
+
+### Bug Fixes
+
+* **release:** the DEB and the RPM install under /opt/cwt ([f08aed2](https://github.com/lambdasistemi/cardano-wallet-tools/commit/f08aed244d8fbb288362fe51519edf1fe0a387e8))
+* **release:** the DEB and the RPM install under /opt/cwt, writable by root alone ([37b0892](https://github.com/lambdasistemi/cardano-wallet-tools/commit/37b0892ccba234836407a93ee49fe93a9ecf97dc))
+* **vault:** leave no core dump once a passphrase is taken ([aec9b7c](https://github.com/lambdasistemi/cardano-wallet-tools/commit/aec9b7c9597f198d7adf6c8ba872c4ea2efefafd))
+* **vault:** leave no core dump once a passphrase is taken ([114b72b](https://github.com/lambdasistemi/cardano-wallet-tools/commit/114b72be6d8846a3e336d1a91997f59e4f78e318))
+* **vault:** turn dumps off in every reader and before a vault is read ([ff4d938](https://github.com/lambdasistemi/cardano-wallet-tools/commit/ff4d9388e586b66e5866a91bef368b5315553613))
+
 ## [0.14.0](https://github.com/lambdasistemi/cardano-wallet-tools/compare/v0.13.1...v0.14.0) (2026-12-22)
 
 
