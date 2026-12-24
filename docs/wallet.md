@@ -4,6 +4,23 @@ Every block is the help page of the command, as the program prints it.
 The page lists each option; the environment variables and the
 configuration keys are in the table under it.
 
+## Vaults and memory
+
+A program that has taken a vault passphrase writes no core dump
+(the file holding its memory that a crash can leave) from then
+until it ends. When the system refuses the setting that sees to
+it, the program says so in one line on standard error and goes on
+without that protection.
+
+The development variable `CWT_PASSPHRASE` is in the process
+from its start: for it this holds only from the moment a command
+starts to open or make a vault, and a crash before that can leave
+it in a core dump.
+
+Memory can still be written to swap, so swap should be encrypted
+or off. A key cannot be erased for certain from the memory of
+these programs: it is gone when the program has ended.
+
 ## `cwt`
 
 ```text

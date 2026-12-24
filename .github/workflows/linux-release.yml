@@ -138,9 +138,45 @@ jobs:
           BANNER: ${{ needs.plan.outputs.banner }}
         run: .github/scripts/linux-install-test
 
+  # What the DEB and the RPM leave on a machine and who may write it, the upgrade from the package of an earlier
+  # release, and life beside Nix: the shared install test of the packaging library. Its cases run in containers; it makes
+  # the earlier package and the Nix of the cases with the runner's Nix.
+  packages:
+    name: Packages (${{ matrix.arch.id }})
+    needs: [plan, build]
+    runs-on: ${{ matrix.arch.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - id: x86_64
+            runner: ubuntu-latest
+          - id: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: paolino/dev-assets/setup-nix@v0.1.0
+        with:
+          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-artifacts-${{ matrix.arch.id }}
+          path: artifacts
+      - uses: paolino/dev-assets/linux-install-test@4f1bd82c535b1f4d74c61ee83bad064d2f851e30
+        with:
+          artifacts-dir: artifacts
+          artifact-version: ${{ needs.plan.outputs.artifact_version }}
+          executable-name: cwt
+          # the package published up to 0.14.0
+          earlier-name: cwt-stamped
+          earlier-version: "1.0"
+          system-suffix: ${{ matrix.arch.id }}-linux
+          artifacts: deb,rpm
+          smoke-args: --version
+          usage-grep: ${{ needs.plan.outputs.banner }}
+
   publish:
     name: Publish
-    needs: [plan, build, install]
+    needs: [plan, build, install, packages]
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:

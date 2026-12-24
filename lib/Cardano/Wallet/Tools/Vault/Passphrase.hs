@@ -40,6 +40,7 @@ module Cardano.Wallet.Tools.Vault.Passphrase
     , renderPassphraseRefusal
     ) where
 
+import Cardano.Wallet.Tools.Vault.CoreDump (forbidCoreDumps)
 import Control.Exception (IOException, bracket, bracket_, catch)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
@@ -182,7 +183,8 @@ openTerminal = do
 
 -- | One line from an inherited descriptor, or the refusal naming it.
 readDescriptorLine :: Int -> IO (Either PassphraseRefusal ByteString)
-readDescriptorLine n =
+readDescriptorLine n = do
+    forbidCoreDumps
     catch
         ( bracket
             (fdToHandle (Fd (fromIntegral n)))
@@ -228,6 +230,7 @@ write every one.
 -}
 typedLine :: Fd -> Handle -> ByteString -> IO ByteString
 typedLine fd handle prompt = do
+    forbidCoreDumps
     line <- withHiddenEcho fd $ do
         BS.hPut handle prompt
         hFlush handle
