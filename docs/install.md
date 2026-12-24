@@ -40,8 +40,13 @@ A machine without FUSE runs the same file with
 `./cwt-$version-$arch-linux.AppImage --appimage-extract-and-run --version`.
 
 Debian and Ubuntu install the package with `sudo apt install ./cwt-<version>-<arch>-linux.deb`,
-Fedora and other RPM systems with `sudo rpm -i cwt-<version>-<arch>-linux.rpm`.
-Both put `cwt` on the path.
+Fedora and other RPM systems with `sudo rpm -U cwt-<version>-<arch>-linux.rpm`; the same commands upgrade an installed
+package. Both put the program and what it needs under `/opt/cwt`, writable by root alone, and `cwt` on the path.
+
+The installed package is named `cwt-stamped`. Remove it with `sudo dpkg -r cwt-stamped` or `sudo rpm -e cwt-stamped`.
+
+On a machine that has Nix and the package of release 0.14.0 or earlier, the installation stops before it changes
+anything and prints the commands to run first.
 
 ### Static executable (aarch64)
 

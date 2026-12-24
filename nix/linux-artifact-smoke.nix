@@ -1,6 +1,8 @@
 # The smoke of the Linux release artifacts: it unpacks the AppImage, the DEB and the RPM of one artifact directory (and
-# the static tarball, on a system that ships it) and runs the program of each, requiring that every invocation exits 0
-# and prints what the program says of itself and what each command's help lists.
+# the static tarball, on a system that ships it). It runs the program of the AppImage and of the tarball, requiring that
+# every invocation exits 0 and prints what the program says of itself and what each command's help lists. The program of
+# a DEB or an RPM runs only installed, its libraries being under /opt (the install jobs install and run it): here
+# /usr/bin/cwt must lead to an executable inside the package.
 {
   pkgs,
   version,
@@ -38,8 +40,8 @@ pkgs.writeShellApplication {
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
 
-    # The program a package puts in /bin, followed inside the extracted tree: a link into the store points where the tree is
-    # not, so an absolute target is read under the root.
+    # A link followed inside the extracted tree: an absolute target points where the tree is not, so it is read under the
+    # root.
     resolve() {
       root="$1"
       path="$2"
@@ -61,6 +63,21 @@ pkgs.writeShellApplication {
       bash ${checkProgram} "$2" "$banner"
     }
 
+    # leads_into FORMAT ROOT: /usr/bin/cwt of the extracted package is a program the package brings under /opt
+    leads_into() {
+      program="$(resolve "$2" "$2/usr/bin/cwt")"
+      case "$program" in
+        "$2"/opt/*) ;;
+        *)
+          echo "linux-artifact-smoke: the $1's /usr/bin/cwt leads to no program of the package: $program" >&2
+          exit 1
+          ;;
+      esac
+      test -f "$program"
+      test -x "$program"
+      echo "linux-artifact-smoke: $1: /usr/bin/cwt leads to a program under /opt"
+    }
+
     test -f "$dir/$base.AppImage"
     mkdir "$work/appimage"
     cp -L "$dir/$base.AppImage" "$work/appimage/cwt.AppImage"
@@ -71,12 +88,12 @@ pkgs.writeShellApplication {
     test -f "$dir/$base.deb"
     mkdir "$work/deb"
     dpkg-deb -x "$dir/$base.deb" "$work/deb"
-    check DEB "$(resolve "$work/deb" "$work/deb/bin/cwt")"
+    leads_into DEB "$work/deb"
 
     test -f "$dir/$base.rpm"
     mkdir "$work/rpm"
     (cd "$work/rpm" && rpm2cpio "$dir/$base.rpm" | cpio -idm > /dev/null 2>&1)
-    check RPM "$(resolve "$work/rpm" "$work/rpm/bin/cwt")"
+    leads_into RPM "$work/rpm"
 
     ${lib.optionalString musl ''
       test -f "$dir/$base-musl.tar.gz"
