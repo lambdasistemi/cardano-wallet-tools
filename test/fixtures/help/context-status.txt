@@ -1,0 +1,10 @@
+Usage: cwt context status [--context DIR]
+
+Show the context layer, what changed since it was committed, and its pins
+
+Options:
+  -h, --help                 Show this help text
+  --context DIR              Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
+
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

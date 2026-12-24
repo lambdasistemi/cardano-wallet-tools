@@ -1,0 +1,12 @@
+Usage: cwt context pin [--context DIR] DIR [--identity IDENTITY]
+
+Show a package's identity; with --identity, pin it: once committed, only pinned packages are accepted
+
+Options:
+  -h, --help                 Show this help text
+  --context DIR              Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context)
+  DIR                        Rule set package directory
+  --identity IDENTITY        Identity the package must have to be recorded (sha256: and 64 lowercase hex digits)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
+
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

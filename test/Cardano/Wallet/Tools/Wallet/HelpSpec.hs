@@ -39,6 +39,7 @@ spec = describe
         commandPages
         oneScreen
         everyOptionListed
+        layerSupersedes
         submitStatusPage
         sendStatusPage
         snapshots
@@ -58,6 +59,12 @@ pages =
     , ("sign", ["sign", "--help"])
     , ("submit", ["submit", "--help"])
     , ("send", ["send", "--help"])
+    , ("context", ["context", "--help"])
+    , ("context-init", ["context", "init", "--help"])
+    , ("context-pin", ["context", "pin", "--help"])
+    , ("context-vault", ["context", "vault", "--help"])
+    , ("context-status", ["context", "status", "--help"])
+    , ("context-commit", ["context", "commit", "--help"])
     ]
 
 identity :: Spec
@@ -141,6 +148,11 @@ commandPages = describe "per-command help" $ do
             , ["sign"]
             , ["submit"]
             , ["send"]
+            , ["context", "init"]
+            , ["context", "pin"]
+            , ["context", "vault"]
+            , ["context", "status"]
+            , ["context", "commit"]
             ]
     it "the tree has exactly the verbs of this slice" $
         commandPaths tree `shouldMatchList` leaves
@@ -246,6 +258,20 @@ everyOptionListed = describe "every option listed" $ do
             unlistedOnPage settings without
                 `shouldBe` ["--wallet-config FILE_PATH CWT_CONFIG_FILE"]
 
+{- | The page of @sign@ says on the line of @--local-overlay@ that the
+context layer supersedes it.
+-}
+layerSupersedes :: Spec
+layerSupersedes = describe "local-overlay-kept: help" $
+    it "says the context layer supersedes --local-overlay" $ do
+        run <- viaCwt ["sign", "--help"] ""
+        lines (runOut run)
+            `shouldSatisfy` any
+                ( \l ->
+                    "--local-overlay" `isInfixOf` l
+                        && "superseded" `isInfixOf` l
+                )
+
 {- | The status of a sent run whose receipt copy was not written is read
 from the page of @submit@: the number the tree gives it, and that the
 whole receipt is still on standard output. The control: the page without
@@ -324,4 +350,5 @@ commandNames =
     , "sign"
     , "submit"
     , "send"
+    , "context"
     ]

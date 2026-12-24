@@ -84,6 +84,10 @@ help-snapshots:
     "$cwt" sign --help > test/fixtures/help/sign.txt
     "$cwt" submit --help > test/fixtures/help/submit.txt
     "$cwt" send --help > test/fixtures/help/send.txt
+    "$cwt" context --help > test/fixtures/help/context.txt
+    for sub in init pin vault status commit; do
+        "$cwt" context "$sub" --help > "test/fixtures/help/context-$sub.txt"
+    done
     # the version and the commit are the build's: the snapshots carry a marker
     version=$("$cwt" --version | cut -d' ' -f2)
     sed -i "s/$version/@VERSION@/g" test/fixtures/help/*.txt

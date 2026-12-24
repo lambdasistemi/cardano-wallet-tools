@@ -38,3 +38,4 @@ nav:
   - Design: design.md
   - Bundle format: bundle.md
   - Wallet commands: wallet.md
+  - Context layer: context.md

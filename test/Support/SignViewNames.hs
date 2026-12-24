@@ -230,7 +230,11 @@ viewWith
     -> Bundle
     -> [String]
 viewWith rules local =
-    map T.unpack . signerView ((,) IdentityNotPinned <$> rules) local
+    map T.unpack
+        . signerView
+            ((,) IdentityNotPinned <$> rules)
+            "context: none in use"
+            local
 
 -- | The bundle listing exactly the addresses given as signers.
 signedBy :: [Text] -> Bundle -> Bundle

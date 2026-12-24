@@ -1,5 +1,6 @@
 network: Development network (magic 42)
 no rules applied
+context: none in use
 names: none, no rule set package is applied; every address and key is unnamed
 bundle signers listed: 1
   1: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (unnamed)

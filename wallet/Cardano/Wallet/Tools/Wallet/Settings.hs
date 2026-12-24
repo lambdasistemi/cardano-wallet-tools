@@ -42,6 +42,12 @@ module Cardano.Wallet.Tools.Wallet.Settings
     , bundleCheckLocalOverlayFile
     , rulesWithLocalOverlay
 
+      -- * The context layer
+    , contextSettings
+    , defaultContextKey
+    , configurationFileKey
+    , walletConfiguration
+
       -- * The chain
     , providerSettingsParser
     , witnessPaths
@@ -51,6 +57,7 @@ module Cardano.Wallet.Tools.Wallet.Settings
     ) where
 
 import Autodocodec (HasCodec (..), JSONCodec, bimapCodec)
+import Autodocodec.Yaml (readYamlConfigFile)
 import Cardano.Tx.RuleSet
     ( PackageIdentity
     , parsePackageIdentity
@@ -61,17 +68,32 @@ import Cardano.Wallet.Tools.Vault.Passphrase (PassphraseSource (..))
 import Cardano.Wallet.Tools.Vault.Payload (IdentitySelector (..))
 import Cardano.Wallet.Tools.Vault.Scrypt (vaultWorkFactorCap)
 import Cardano.Wallet.Tools.Wallet.Backend (ProviderSettings (..))
+import Cardano.Wallet.Tools.Wallet.Context
+    ( ContextSettings (..)
+    , layerPresent
+    )
+import Cardano.Wallet.Tools.Wallet.Context.Store
+    ( presence
+    , yamlObject
+    )
 import Cardano.Wallet.Tools.Wallet.Passphrase
     ( PassphraseChoice (..)
     )
 import Crypto.Age.Scrypt (WorkFactor (..), mkWorkFactor)
+import Data.Aeson qualified as JSON
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Bifunctor (first)
+import Data.ByteString qualified as BS
 import Data.Maybe (fromMaybe)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Word (Word32)
 import Foreign.C.Types (CInt)
 import OptEnvConf
+import Path.IO (resolveFile')
+import System.FilePath (takeDirectory, (</>))
+import System.IO.Error (tryIOError)
 import Text.Read (readMaybe)
 
 -- | @--signing-key FILE@: a plaintext @cardano-cli@ signing key.
@@ -313,7 +335,7 @@ rulesDirectory =
             , env "RULES"
             , conf "rules"
             , help
-                "Rule set package every transaction of the bundle must satisfy (a directory)"
+                "Rule set package every transaction of the bundle must satisfy (a directory, or the name of a package the context layer pins)"
             ]
 
 {- | @--rules-identity IDENTITY@: the identity the rule set package must
@@ -337,11 +359,6 @@ rulesIdentity =
         first
             (\why -> "rules-identity: " <> T.unpack why)
             (parsePackageIdentity (T.pack text))
-    identityCodec =
-        bimapCodec
-            (first T.unpack . parsePackageIdentity)
-            renderPackageIdentity
-            (codec :: JSONCodec T.Text)
 
 {- | The rule set package of a command: the directory, with the identity
 pinned for it. An identity with no directory is a refusal of the command
@@ -358,6 +375,96 @@ rulesSetting =
         (directory, identity) ->
             Right (flip RuleSetting identity <$> directory)
 
+{- | @--context DIR@: the directory of the signer's context layer. The
+default directory and the wallet configuration file are keys the tree
+puts in the configuration it reads, and no one sets them.
+-}
+contextSettings :: Parser ContextSettings
+contextSettings =
+    ContextSettings
+        <$> contextDirectory
+        <*> setting [conf defaultContextKey, hidden]
+        <*> contextIdentity
+        <*> setting [conf configurationFileKey, hidden]
+  where
+    contextDirectory =
+        optional $
+            setting
+                [ option
+                , long "context"
+                , reader str
+                , metavar "DIR"
+                , env "CONTEXT"
+                , conf "context"
+                , help
+                    "Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context)"
+                ]
+    contextIdentity =
+        optional $
+            setting
+                [ confWith "context-identity" identityCodec
+                , help
+                    "Identity of the committed context layer, written by context commit: it has no flag and no variable"
+                ]
+
+{- | What the tree's settings read: the wallet configuration file, with the
+path of that file and the default directory of the context layer, which
+is beside the default file, put in under two keys of their own. A file
+with nothing in it sets nothing, and so does a path nothing has the name
+of; anything else that cannot be read is a refusal that names it.
+-}
+walletConfiguration
+    :: FilePath
+    -- ^ the wallet configuration file in use
+    -> FilePath
+    -- ^ the default wallet configuration file
+    -> IO (Either String JSON.Object)
+walletConfiguration file standard =
+    presence file >>= \case
+        Left why -> pure (refused (T.unpack why))
+        Right False -> pure (Right (with KeyMap.empty))
+        Right True ->
+            tryIOError (BS.readFile file) >>= \case
+                Left problem -> pure (refused (show problem))
+                Right bytes
+                    | yamlObject bytes == Just KeyMap.empty ->
+                        pure (Right (with KeyMap.empty))
+                    | otherwise ->
+                        Right . with . fromMaybe KeyMap.empty
+                            <$> (resolveFile' file >>= readYamlConfigFile)
+  where
+    refused why =
+        Left
+            ( "cannot read the wallet configuration file "
+                <> file
+                <> ": "
+                <> why
+            )
+    with =
+        add configurationFileKey file
+            . add defaultContextKey (takeDirectory standard </> "context")
+    add key = KeyMap.insert (Key.fromString key) . JSON.toJSON
+
+{- | The key under which the tree gives its settings the default directory
+of the context layer.
+-}
+defaultContextKey :: String
+defaultContextKey = "cwt:default-context"
+
+{- | The key under which the tree gives its settings the path of the wallet
+configuration file in use.
+-}
+configurationFileKey :: String
+configurationFileKey = "cwt:configuration-file"
+
+-- | A package identity in the wallet configuration file.
+identityCodec :: JSONCodec PackageIdentity
+identityCodec =
+    bimapCodec
+        (first T.unpack . parsePackageIdentity)
+        renderPackageIdentity
+        (codec :: JSONCodec T.Text)
+
 {- | @--local-overlay FILE@: the signer's own overlay, joined to the
 package's by @sign@. It adds names to a package that is pinned and
 shared; without one the package alone is read.
@@ -365,7 +472,7 @@ shared; without one the package alone is read.
 localOverlayFile :: Parser (Maybe FilePath)
 localOverlayFile =
     localOverlaySetting
-        "The signer's own overlay (Turtle) joined to the rule set package's; it only adds names, and every payment key it declares must be the key that signs"
+        "The signer's own overlay (Turtle) joined to the rule set package's, superseded by the context layer; it only adds names, and every payment key it declares must be the key that signs"
 
 {- | @--local-overlay FILE@ of @bundle check@: the same setting, which
 joins the overlay to the package's. The payment keys the overlay
@@ -375,7 +482,7 @@ The text has no semicolon, so that the help page keeps the whole of it.
 bundleCheckLocalOverlayFile :: Parser (Maybe FilePath)
 bundleCheckLocalOverlayFile =
     localOverlaySetting
-        "The signer's own overlay (Turtle) joined to the rule set package's: the payment keys it declares are shown and are checked when signing"
+        "The signer's own overlay (Turtle) joined to the rule set package's, superseded by the context layer: the payment keys it declares are shown and are checked when signing"
 
 localOverlaySetting :: String -> Parser (Maybe FilePath)
 localOverlaySetting description =
@@ -390,21 +497,29 @@ localOverlaySetting description =
             , help description
             ]
 
-{- | The rule set package of a command and the signer's own overlay,
-read together: an overlay with no package to join it to is a refusal of
-the command line.
+{- | The context layer, the rule set package and the signer's own overlay
+of a command, read together. An overlay with no package to join it to is
+a refusal of the command line, unless there is a context layer: a pin of
+the layer may give the package.
 -}
 rulesWithLocalOverlay
     :: Parser (Maybe FilePath)
-    -> Parser (Maybe RuleSetting, Maybe FilePath)
+    -> Parser (ContextSettings, Maybe RuleSetting, Maybe FilePath)
 rulesWithLocalOverlay overlay =
-    checkMapEither joined ((,) <$> rulesSetting <*> overlay)
+    checkMapIO
+        joined
+        ((,,) <$> contextSettings <*> rulesSetting <*> overlay)
   where
     joined = \case
-        (Nothing, Just _) ->
-            Left
-                "local-overlay is set and there is no rule set package to join it to: name one with --rules, CWT_RULES or rules"
-        both -> Right both
+        given@(context, Nothing, Just _) -> do
+            present <- layerPresent context
+            pure $
+                if present
+                    then Right given
+                    else
+                        Left
+                            "local-overlay is set and there is no rule set package to join it to: name one with --rules, CWT_RULES or rules"
+        given -> pure (Right given)
 
 -- | The bundle file @bundle check@ reads.
 bundleFile :: Parser FilePath

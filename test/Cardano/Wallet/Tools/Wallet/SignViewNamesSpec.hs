@@ -569,11 +569,11 @@ signerList = describe "the head of the view" $ do
             own <- ownFile dir [Described (named "me" strangerKey)]
             let bundle = keyBundle strangerKey
                 at i view = take 1 (drop i view)
-            at 2 (viewWith Nothing Nothing bundle) `shouldBe` [noNamesLine]
-            at 2 (viewWith (Just package) Nothing bundle) `shouldBe` [namesLine]
+            at 3 (viewWith Nothing Nothing bundle) `shouldBe` [noNamesLine]
+            at 3 (viewWith (Just package) Nothing bundle) `shouldBe` [namesLine]
             let view = viewWith (Just package) (Just own) bundle
-            at 2 view `shouldSatisfy` all ("local overlay: " `isPrefixOf`)
-            at 3 view `shouldBe` [namesLine]
+            at 3 view `shouldSatisfy` all ("local overlay: " `isPrefixOf`)
+            at 4 view `shouldBe` [namesLine]
     it
         "lists the bundle's signers once, before the transactions, in the order of the file"
         $ do

@@ -1,4 +1,4 @@
-Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--rules DIR] [--rules-identity IDENTITY] [--local-overlay FILE]
+Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--context DIR] [--rules DIR] [--rules-identity IDENTITY] [--local-overlay FILE]
 
 Sign the transactions of a bundle offline into detached witness files
 
@@ -11,9 +11,10 @@ Options:
   --vault-identity LABEL     Identity to sign with, in a vault holding several
   --signing-key FILE         Plaintext cardano-cli signing key (a key not kept in a vault)
   --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory)
+  --context DIR              Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context)
+  --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory, or the name of a package the context layer pins)
   --rules-identity IDENTITY  Identity the rule set package must have (sha256: and 64 lowercase hex digits)
-  --local-overlay FILE       The signer's own overlay (Turtle) joined to the rule set package's
+  --local-overlay FILE       The signer's own overlay (Turtle) joined to the rule set package's, superseded by the context layer
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

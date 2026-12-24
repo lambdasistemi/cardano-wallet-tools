@@ -32,6 +32,7 @@ import Cardano.Wallet.Tools.Wallet.Command.Sign
     ( SignOptions (..)
     , runSignWith
     )
+import Cardano.Wallet.Tools.Wallet.Context (ContextSettings (..))
 import Cardano.Wallet.Tools.Wallet.Settings (SignerSource (..))
 import Control.Monad (forM, forM_)
 import Data.ByteString (ByteString)
@@ -277,6 +278,13 @@ noSignature =
             , signNetworkMagic = Nothing
             , signRules = Nothing
             , signLocalOverlay = Nothing
+            , signContext =
+                ContextSettings
+                    { contextNamed = Nothing
+                    , contextDefault = dir </> "context"
+                    , contextCommitted = Nothing
+                    , contextConfigFile = dir </> "config.yaml"
+                    }
             }
     isLeft' = either (const True) (const False)
 

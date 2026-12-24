@@ -1,5 +1,6 @@
 network: Mainnet · real ADA
 rule set: amaru-treasury-internal-movement 0.1.0 sha256:5f568da4e3f5448304f4a530ac75f3f367bc8c42252bea80c488f818aca7d6ae, identity not pinned
+context: none in use
 local overlay: test/fixtures/signer-view/treasury-own.ttl sha256:6491bba6e125338115fa76f3c6c6e5641a66f7c8899c09063940494aca296dd4
 names: from the rule set package, or from your local overlay when marked [mine]; unnamed: neither names it
 bundle signers listed: 3

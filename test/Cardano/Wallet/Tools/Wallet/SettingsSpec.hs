@@ -150,6 +150,13 @@ cases =
         (Just "--confirm-timeout")
         "CWT_CONFIRM_TIMEOUT"
         seconds
+    , Case
+        "context"
+        ["context", "status"]
+        []
+        (Just "--context")
+        "CWT_CONTEXT"
+        anyText
     ]
 
 -- | What `submit` needs besides the setting a case reads.
@@ -237,9 +244,8 @@ spec =
                 "reads a network magic of 42 from each source, so the case above is not vacuous"
                 $ do
                     let c = headOf [k | k <- cases, caseKey k == "network-magic"]
-                    viaFlag <- readFlag c "42"
-                    viaVariable <- readVariable c "42"
-                    viaFile <- readFile' c (Number 42)
+                    (viaFlag, viaVariable, viaFile) <-
+                        readThrice c ("42", Number 42)
                     forM_ [viaFlag, viaVariable, viaFile] $ \parsed ->
                         parsed `shouldSatisfy` isJust
             it "has a case for every setting that has three sources, and no other" $
@@ -255,9 +261,8 @@ spec =
                     $ forAll (caseValue c)
                     $ \(json, spelled) ->
                         ioProperty $ do
-                            viaFlag <- readFlag c spelled
-                            viaVariable <- readVariable c spelled
-                            viaFile <- readFile' c json
+                            (viaFlag, viaVariable, viaFile) <-
+                                readThrice c (spelled, json)
                             pure $
                                 viaFlag === viaVariable
                                     QC..&&. viaVariable === viaFile
@@ -316,30 +321,37 @@ threeSources tree =
         , Just ((path, _) :| _) <- [setDocConfKeys s]
         ]
 
-readFlag :: Case -> String -> IO (Maybe WalletCommand)
-readFlag c spelled =
-    either (const Nothing) Just
-        <$> parseWalletWith
-            []
-            ( caseCommand c
-                <> caseBase c
-                <> maybe [spelled] (\flag -> [flag, spelled]) (caseFlag c)
-            )
-
-readVariable :: Case -> String -> IO (Maybe WalletCommand)
-readVariable c spelled =
-    either (const Nothing) Just
-        <$> parseWalletWith
-            [(caseVariable c, spelled)]
-            (caseCommand c <> caseBase c)
-
-readFile' :: Case -> Value -> IO (Maybe WalletCommand)
-readFile' c json = withTempDir "settings" $ \dir -> do
+{- | The command read from the flag, from the variable and from the key of
+the file. All three name the same configuration file, which a command
+that reads the context layer carries: it is empty for the flag and the
+variable, and then holds the key.
+-}
+readThrice
+    :: Case
+    -> (String, Value)
+    -> IO
+        ( Maybe WalletCommand
+        , Maybe WalletCommand
+        , Maybe WalletCommand
+        )
+readThrice c (spelled, json) = withTempDir "settings" $ \dir -> do
     let file = dir </> "config.yaml"
+        parsed variables arguments =
+            either (const Nothing) Just
+                <$> parseWalletWith
+                    variables
+                    ( ["--wallet-config", file]
+                        <> caseCommand c
+                        <> caseBase c
+                        <> arguments
+                    )
+    BSL.writeFile file (encode (object []))
+    viaFlag <-
+        parsed [] $
+            maybe [spelled] (\flag -> [flag, spelled]) (caseFlag c)
+    viaVariable <- parsed [(caseVariable c, spelled)] []
     BSL.writeFile
         file
         (encode (object [Key.fromString (caseKey c) .= json]))
-    either (const Nothing) Just
-        <$> parseWalletWith
-            []
-            (["--wallet-config", file] <> caseCommand c <> caseBase c)
+    viaFile <- parsed [] []
+    pure (viaFlag, viaVariable, viaFile)

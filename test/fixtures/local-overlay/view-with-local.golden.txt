@@ -1,5 +1,6 @@
 network: Development network (magic 42)
 rule set: rules-under-test 1.0.0 sha256:c5c0c0dd21cd3d72b5f4fa61a9338983a3b2d7797389cee06b930c7f447c0fba, identity not pinned
+context: none in use
 local overlay: @DIR@/local.ttl sha256:@SHA@
 names: from the rule set package, or from your local overlay when marked [mine]; unnamed: neither names it
 bundle signers listed: 1
