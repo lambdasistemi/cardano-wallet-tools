@@ -116,6 +116,7 @@ import Support.Ledger
     , strangerKey
     , txFromCbor
     )
+import Support.Offline (sendPassphrase)
 import Support.Payment
     ( maryValue
     , outputAt
@@ -178,7 +179,7 @@ withWorld held adjust action = withTempDir "send" $ \dir -> do
     let keyFile = dir </> "wallet.skey"
         vault = dir </> "wallet.age"
         secret = dir </> "passphrase"
-        passphrase = "send specs passphrase"
+        passphrase = sendPassphrase
     BSL.writeFile
         keyFile
         (encode (keyEnvelope (rawSerialiseSignKeyDSIGN fixedKey)))

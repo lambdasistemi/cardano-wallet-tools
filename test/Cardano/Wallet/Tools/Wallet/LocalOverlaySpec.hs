@@ -18,6 +18,7 @@ import Control.Monad (forM_)
 import Data.ByteString qualified as BS
 import Data.List (isInfixOf, isPrefixOf, sort, tails)
 import Data.Text qualified as T
+import Support.BeforeSigning (withoutBlock)
 import Support.Ledger
 import Support.LocalOverlay
 import Support.Offline
@@ -204,7 +205,8 @@ shown =
                 run <- signedWith dir rules (localArg local)
                 runExit run `shouldBe` ExitSuccess
                 case dropWhile (not . ("rule set: " `isPrefixOf`)) (errLines run) of
-                    _ : second : _ ->
+                    _ : layer : second : _ -> do
+                        layer `shouldBe` "context: none in use"
                         second
                             `shouldBe` ("local overlay: " <> local <> " sha256:" <> digest)
                     other -> expectationFailure ("no rule set line: " <> show other)
@@ -229,8 +231,8 @@ shown =
                         )
                 waiting `shouldBe` True
                 expected <- wholeView
-                normalisedRaw dir digest printed
-                    `shouldBe` expected
+                withoutBlock (normalisedRaw dir digest printed)
+                    `shouldReturn` expected
         forM_
             [ ("after it reads the passphrase", Late)
             , ("without its newline before it reads the passphrase", Unterminated)
@@ -271,14 +273,16 @@ shown =
                     signedWith dir rules (["--out", dir </> "out"] <> localArg local)
                 runExit run `shouldBe` ExitSuccess
                 expected <- golden "view-with-local.golden.txt"
-                normalised dir digest (runErr run) `shouldBe` expected
+                withoutBlock (normalised dir digest (runErr run))
+                    `shouldReturn` expected
         it "the view without the option is the committed golden, unchanged" $
             withStage [paysPayer] $ \dir -> do
                 rules <- inertPackage dir
                 run <- signedWith dir rules ["--out", dir </> "out"]
                 runExit run `shouldBe` ExitSuccess
                 expected <- golden "view-without-local.golden.txt"
-                normalised dir "" (runErr run) `shouldBe` expected
+                withoutBlock (normalised dir "" (runErr run))
+                    `shouldReturn` expected
                 -- the names line says the words; no other line does
                 let namesLine =
                         "names: from the rule set package, or from your local overlay when marked [mine]; unnamed: neither names it"
@@ -468,7 +472,10 @@ payerIsSigner =
                         runErr run `shouldSatisfy` isInfixOf payerRefusal
                         runErr run `shouldSatisfy` isInfixOf local
                         -- nothing else refused it: the rules passed and the view was shown
-                        runErr run `shouldSatisfy` isInfixOf "transaction 1 of 1"
+                        -- a key file is refused before the view, a vault's
+                        -- key after it
+                        isInfixOf "transaction 1 of 1" (runErr run)
+                            `shouldBe` (how == "with the vault")
                         runErr run `shouldNotSatisfy` isInfixOf addOnlyRefusal
                         runErr run `shouldNotSatisfy` isInfixOf "neither the payer"
                 it

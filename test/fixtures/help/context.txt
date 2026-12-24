@@ -1,0 +1,16 @@
+Usage: cwt context COMMAND
+
+The signer's committed layer: rule set pins and own keys
+
+Options:
+  -h, --help                 Show this help text
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
+
+Commands:
+  init    Create an empty context layer
+  pin     Show a package's identity; with --identity, pin it: once committed, only pinned packages are accepted
+  vault   Record the address expected of a vault's key and declare that key your own
+  status  Show the context layer, what changed since it was committed, and its pins
+  commit  Commit the context layer, so that sign and bundle check use it
+
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

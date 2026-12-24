@@ -1,0 +1,13 @@
+Usage: cwt context vault [--context DIR] VAULT ADDRESS [--vault-identity LABEL]
+
+Record the address expected of a vault's key and declare that key your own
+
+Options:
+  -h, --help                 Show this help text
+  --context DIR              Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context)
+  VAULT                      Vault file
+  ADDRESS                    Address expected of the key in the vault
+  --vault-identity LABEL     Identity inside the vault, when it holds several
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
+
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/

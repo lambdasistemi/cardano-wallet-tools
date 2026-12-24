@@ -22,9 +22,11 @@ module Cardano.Wallet.Tools.Cli.Vault
     ) where
 
 import Cardano.Wallet.Tools.Sign (Signer)
+import Cardano.Wallet.Tools.Vault.CoreDump (forbidCoreDumps)
 import Cardano.Wallet.Tools.Vault.File
     ( VaultRefusal (..)
     , createVaultFile
+    , renderOpeningRefusal
     , renderVaultRefusal
     )
 import Cardano.Wallet.Tools.Vault.Passphrase
@@ -40,9 +42,11 @@ import Cardano.Wallet.Tools.Vault.Payload
     , signerFromKey
     )
 import Cardano.Wallet.Tools.Vault.Scrypt
-    ( openVaultIdentity
+    ( inspectVault
+    , openVaultIdentity
     , sealVault
     )
+import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT)
 import Crypto.Age.Scrypt (WorkFactor)
 import Data.Bifunctor (first)
@@ -125,12 +129,14 @@ loadKeyUsed = \case
                 parseSigningKeyEnvelope keyFile
         pure (OpenedPlain key, KeyFileUsed path)
     VaultKey path source selector -> runExceptT $ do
+        liftIO forbidCoreDumps
         vault <- readBytes "vault file" path
+        except . first (renderOpeningRefusal path) $ inspectVault vault
         passphrase <-
             ExceptT . fmap (first renderPassphraseRefusal) $
                 readPassphrase AskOnce source
         (key, identity) <-
-            except . first renderVaultRefusal $
+            except . first (renderOpeningRefusal path) $
                 openVaultIdentity selector passphrase vault
         pure (key, VaultUsed path identity)
   where

@@ -32,6 +32,7 @@ import Cardano.Wallet.Tools.Wallet.Command.Sign
     ( SignOptions (..)
     , runSignWith
     )
+import Cardano.Wallet.Tools.Wallet.Context (ContextSettings (..))
 import Cardano.Wallet.Tools.Wallet.Settings (SignerSource (..))
 import Control.Monad (forM, forM_)
 import Data.ByteString (ByteString)
@@ -158,10 +159,10 @@ addressOfKeyFile dir keyFile network = do
 -- | What a refusal of an unlisted key says, all on one line.
 refusalWords :: String -> [String]
 refusalWords address =
-    [ address
+    [ "cwt: No matching signer. No witness written."
+    , address
     , hexOf (keyHashBytes strangerKey)
     , "is not among the bundle's signers"
-    , "no witness written"
     ]
 
 -- | The lines of standard error that say all the words of the refusal.
@@ -204,8 +205,10 @@ unlisted = describe "a key the bundle does not list" $
                 runExit run `shouldBe` ExitFailure 25
                 runOut run `shouldBe` ""
                 length (refusalLines address run) `shouldBe` 1
-                -- the view before the passphrase is unchanged, and nothing is announced
-                runErr run `shouldSatisfy` isInfixOf "transaction 1 of 2"
+                -- a vault is opened after the view; a key file is read and
+                -- refused before it. Nothing is announced either way
+                isInfixOf "transaction 1 of 2" (runErr run)
+                    `shouldBe` (wayName way == "vault")
                 runErr run `shouldSatisfy` (not . isInfixOf "signing with")
                 snapshot dir `shouldReturn` untouched
 
@@ -277,6 +280,13 @@ noSignature =
             , signNetworkMagic = Nothing
             , signRules = Nothing
             , signLocalOverlay = Nothing
+            , signContext =
+                ContextSettings
+                    { contextNamed = Nothing
+                    , contextDefault = dir </> "context"
+                    , contextCommitted = Nothing
+                    , contextConfigFile = dir </> "config.yaml"
+                    }
             }
     isLeft' = either (const True) (const False)
 
@@ -314,7 +324,7 @@ wholeBundle = describe "a bundle of two transactions that no body names a key fo
                     ]
             runExit run `shouldBe` ExitFailure 25
             runOut run `shouldBe` ""
-            runErr run `shouldSatisfy` isInfixOf "no witness written"
+            runErr run `shouldSatisfy` isInfixOf "No witness written."
             witnesses dir `shouldReturn` []
             snapshot dir `shouldReturn` untouched
   where

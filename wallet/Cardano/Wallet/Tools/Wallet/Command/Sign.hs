@@ -5,12 +5,14 @@ License     : Apache-2.0
 
 The offline signer. The rule set, when there is one, is read, then the
 bundle is read and checked, the rules are applied to every transaction,
-the network and the passphrase variable are weighed, every witness path is checked free, and
-what each transaction pays is shown, all before a passphrase is asked.
-Then the vault is opened and the key is compared with the bundle's
-signers at once, before anything is announced or signed, and the
-witnesses are written exclusively, one file per transaction,
-named by its identity. A refusal leaves no file behind.
+the network and the passphrase variable are weighed, and the signer is
+read without opening it: a key file is checked whole, a vault by its
+header and by the address the context layer records for it. Every witness
+path is checked free, what each transaction pays is shown, and last comes
+the block that says what is about to be signed. Only then is a vault
+opened, and its key is checked before anything is announced or signed.
+The witnesses are written exclusively, one file per transaction, named by
+its identity. A refusal leaves no file behind.
 -}
 module Cardano.Wallet.Tools.Wallet.Command.Sign
     ( SignOptions (..)
@@ -19,7 +21,11 @@ module Cardano.Wallet.Tools.Wallet.Command.Sign
     , runSignWith
     ) where
 
-import Cardano.Wallet.Tools.Ledger.Address (keyHashOfVerificationKey)
+import Cardano.Wallet.Tools.Cli.Vault (SignerUsed (..))
+import Cardano.Wallet.Tools.Ledger.Address
+    ( enterpriseAddress
+    , keyHashOfVerificationKey
+    )
 import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , BundleTransaction (..)
@@ -35,9 +41,9 @@ import Cardano.Wallet.Tools.Ledger.Envelope
 import Cardano.Wallet.Tools.Ledger.LocalOverlay
     ( joinedLocal
     , refuseForeignPayers
-    , refuseMalformed
-    , refuseRedefinitions
+    , refuseUncommittedSigner
     )
+import Cardano.Wallet.Tools.Ledger.Names (namesOf)
 import Cardano.Wallet.Tools.Ledger.Rules
     ( evaluateBundle
     , identityLine
@@ -47,32 +53,55 @@ import Cardano.Wallet.Tools.Ledger.Rules
 import Cardano.Wallet.Tools.Ledger.SignBundle
     ( bundleWitnesses
     , checkSignerListed
+    , renderNoMatchingSigner
     , renderSignRefusal
     , signerView
     , signingEntry
     )
 import Cardano.Wallet.Tools.Sign (Signer)
 import Cardano.Wallet.Tools.Vault.Payload
-    ( OpenedKey
+    ( IdentitySelector (..)
+    , OpenedKey
     , signerFromKey
     , verificationKey
     )
+import Cardano.Wallet.Tools.Wallet.BeforeSigning
+    ( Expectation (..)
+    , Facts (..)
+    , KeyFacts (..)
+    , beforeSigning
+    , expectationOf
+    , listedAmong
+    , onOneLine
+    , openedOtherKey
+    , signingPrompt
+    , unlistedExpected
+    )
+import Cardano.Wallet.Tools.Wallet.Context
+    ( ContextSettings
+    , absolutePath
+    )
 import Cardano.Wallet.Tools.Wallet.Passphrase (variableRefusal)
-import Cardano.Wallet.Tools.Wallet.RulePackage (loadLocal, loadRules)
+import Cardano.Wallet.Tools.Wallet.RulePackage
+    ( Applied (..)
+    , prepareRules
+    )
 import Cardano.Wallet.Tools.Wallet.Settings
     ( RuleSetting
     , SignerSource
     , bundleFile
     , localOverlayFile
     , networkMagicSetting
-    , rulesSetting
+    , rulesWithLocalOverlay
     , signerSourceParser
     , witnessDirectory
     )
 import Cardano.Wallet.Tools.Wallet.Signer
-    ( describeSigner
-    , openSigner
+    ( SignerRead (..)
+    , describeSigner
+    , readSigner
     , resolveSigner
+    , unlockSigner
     )
 import Cardano.Wallet.Tools.Wallet.WitnessName (witnessFileName)
 import Cardano.Wallet.Tools.Wallet.Witnesses (writeWitnessFiles)
@@ -88,14 +117,14 @@ import Control.Monad.Trans.Except
     )
 import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
-import Data.List.NonEmpty (toList)
+import Data.List.NonEmpty (NonEmpty (..), toList)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Text.IO qualified as TIO
 import Data.Word (Word32)
-import OptEnvConf (Parser, checkMapEither, optional)
+import OptEnvConf (Parser, optional)
 import System.FilePath (takeDirectory, (</>))
 import System.IO (hPutStrLn, stderr)
 import System.IO.Error (tryIOError)
@@ -115,25 +144,22 @@ data SignOptions = SignOptions
     -- ^ the rule set package the transactions must satisfy, and its pin
     , signLocalOverlay :: Maybe FilePath
     -- ^ the signer's own overlay, joined to the package's
+    , signContext :: ContextSettings
+    -- ^ the signer's context layer
     }
     deriving stock (Eq, Show)
 
 -- | The settings @sign@ reads, from the shared group.
 signParser :: Parser SignOptions
 signParser =
-    ( \bundle out signer magic (rules, local) -> SignOptions bundle out signer magic rules local
+    ( \bundle out signer magic (context, rules, local) ->
+        SignOptions bundle out signer magic rules local context
     )
         <$> bundleFile
         <*> witnessDirectory
         <*> signerSourceParser
         <*> optional networkMagicSetting
-        <*> checkMapEither joined ((,) <$> rulesSetting <*> localOverlayFile)
-  where
-    joined = \case
-        (Nothing, Just _) ->
-            Left
-                "local-overlay is set and there is no rule set package to join it to: name one with --rules, CWT_RULES or rules"
-        both -> Right both
+        <*> rulesWithLocalOverlay localOverlayFile
 
 {- | Sign the bundle and write the witnesses; the paths written, in the
 order of the transactions, or the refusal. Standard error carries the
@@ -154,13 +180,15 @@ runSignWith
     -> SignOptions
     -> IO (Either Text [FilePath])
 runSignWith signerOf label variables options = runExceptT $ do
-    applied <- ExceptT (loadRules (signRules options))
-    local <- traverse (ExceptT . loadLocal) (signLocalOverlay options)
-    let package = snd <$> applied
-        rules = maybe id joinedLocal local <$> package
-    forM_ ((,) <$> package <*> local) $
-        except . uncurry refuseRedefinitions
-    forM_ local (except . refuseMalformed)
+    Applied applied context file own overlay vaults <-
+        ExceptT $
+            prepareRules
+                (\_ _ -> pure ())
+                label
+                (signContext options)
+                (signRules options)
+                (signLocalOverlay options)
+    let rules = maybe id joinedLocal overlay . snd <$> applied
     bytes <-
         ExceptT . fmap (first (const unreadable)) $
             tryIOError (BS.readFile (signBundlePath options))
@@ -177,12 +205,12 @@ runSignWith signerOf label variables options = runExceptT $ do
     reports <- case applied of
         Nothing -> pure []
         Just (pin, used) ->
-            case evaluateBundle (maybe id joinedLocal local used) bundle of
+            case evaluateBundle (maybe id joinedLocal overlay used) bundle of
                 Right found -> pure found
                 Left refusal -> do
                     -- the view is not reached: name the package here
-                    liftIO . TIO.hPutStrLn stderr $
-                        identityLine pin used
+                    liftIO . mapM_ (TIO.hPutStrLn stderr) $
+                        [identityLine pin used, context]
                     throwE
                         . refusalLines
                         . map T.unpack
@@ -190,9 +218,52 @@ runSignWith signerOf label variables options = runExceptT $ do
     resolved <-
         ExceptT
             . either
-                (fmap (Left . T.pack) . variableRefusal variables)
+                (fmap (Left . noWitness . T.pack) . variableRefusal variables)
                 (pure . Right)
             $ resolveSigner magic (signSigner options)
+    let signers = bundleSigners bundle
+        namesAmong = namesOf (snd <$> applied) overlay
+        -- the names of an address outside a row of the view: no place
+        -- among the signers follows them
+        unplaced = namesAmong ("" :| [])
+        -- what a key must be before it signs
+        accept key = do
+            except . first (T.pack . renderNoMatchingSigner) $
+                checkSignerListed bundle (verificationKey key)
+            let signingHash =
+                    keyHashOfVerificationKey (verificationKey key)
+                checked refusal against = forM_ against $ \declared ->
+                    except $
+                        maybe
+                            (Left "the signing key is not an Ed25519 key")
+                            (`refusal` declared)
+                            signingHash
+            checked refuseUncommittedSigner own
+            checked (refuseForeignPayers . pure) file
+        addressOfKey key =
+            except
+                . maybe (Left "the signing key is not an Ed25519 key") Right
+                $ enterpriseAddress magic (verificationKey key)
+    -- everything that needs no passphrase
+    signer <- ExceptT (first noWitness <$> readSigner resolved)
+    (keyFacts, locked) <- case signer of
+        KeyRead key path -> do
+            accept key
+            address <- addressOfKey key
+            pure (PlainKey path address, Nothing)
+        VaultRead path _ selector _ -> do
+            absolute <- liftIO (absolutePath path)
+            let asked = (\(IdentitySelector name) -> name) <$> selector
+                expectation = expectationOf vaults absolute asked
+            case expectation of
+                Expected address
+                    | not (listedAmong signers address) ->
+                        throwE (unlistedExpected unplaced path address)
+                _ -> pure ()
+            pure
+                ( SealedKey path asked expectation
+                , Just (absolute, expectation)
+                )
     let directory =
             fromMaybe
                 (takeDirectory (signBundlePath options))
@@ -205,20 +276,42 @@ runSignWith signerOf label variables options = runExceptT $ do
         taken <- lift (pathTaken path)
         when taken . throwE $
             "the witness file already exists: " <> T.pack path
+    let facts =
+            Facts
+                { factsTransactions =
+                    map bundleTxIdentity (toList (bundleTransactions bundle))
+                , factsMagic = magic
+                , factsRules = applied
+                , factsKey = keyFacts
+                , factsNames = namesAmong signers
+                , factsWitnesses =
+                    if null directory then "." else directory
+                }
     liftIO . mapM_ writeViewLine $
-        signerView applied local bundle
+        signerView applied context overlay bundle
             <> concatMap renderTransactionReport reports
-    (key, used) <- ExceptT (openSigner resolved)
-    except . first (T.pack . renderSignRefusal) $
-        checkSignerListed bundle (verificationKey key)
-    forM_ local $ \overlay ->
-        except $
-            maybe
-                (Left "the signing key is not an Ed25519 key")
-                (\hash -> refuseForeignPayers [hash] overlay)
-                (keyHashOfVerificationKey (verificationKey key))
+            <> beforeSigning facts
+    (key, used) <-
+        ExceptT
+            (first noWitness <$> unlockSigner (signingPrompt facts) signer)
+    -- the checks of a vault's key, which only now is there
+    forM_ locked $ \(absolute, shown) -> case used of
+        KeyFileUsed _ -> pure ()
+        VaultUsed path identity -> do
+            held <- addressOfKey key
+            -- the record matched before, else that of the opened label
+            let expected = case shown of
+                    Unknown _ -> expectationOf vaults absolute identity
+                    matched -> matched
+            case expected of
+                Expected address
+                    | not (listedAmong (held :| []) address) ->
+                        throwE (openedOtherKey unplaced path address held)
+                _ -> pure ()
+            accept key
     let entry = signingEntry bundle (verificationKey key)
-        signing = label <> ": signing with " <> describeSigner used
+        signing =
+            label <> ": signing with " <> map onOneLine (describeSigner used)
     liftIO . hPutStrLn stderr $
         signing <> foldMap ((", " <>) . T.unpack) entry
     witnesses <-
@@ -231,6 +324,7 @@ runSignWith signerOf label variables options = runExceptT $ do
   where
     unreadable = "cannot read the bundle file: " <> T.pack (signBundlePath options)
     refusalLines = T.pack . foldr1 (\a b -> a <> "\n" <> label <> ": " <> b)
+    noWitness refusal = refusal <> "; no witness written"
 
 {- | A line of the view on standard error, as UTF-8 bytes. The view writes
 names and labels that may be outside ASCII, which the encoding of the C

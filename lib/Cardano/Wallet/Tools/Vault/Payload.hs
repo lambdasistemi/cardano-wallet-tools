@@ -60,6 +60,7 @@ import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap (KeyMap)
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Aeson.Types qualified as Aeson
+import Data.Bifunctor (first)
 import Data.ByteArray qualified as BA
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
@@ -106,6 +107,8 @@ newtype IdentitySelector = IdentitySelector Text
 data VaultPayloadRefusal
     = -- | not a payment signing-key envelope, or a malformed payload
       PayloadNotASigningKey
+    | -- | the taken identity's source yields no payment signing key
+      PayloadIdentityHoldsNoKey Text
     | -- | the chosen identity is not among the available labels
       PayloadIdentityMissing (Maybe IdentitySelector) [Text]
     | -- | an identity was chosen in a vault that holds one key and no identities
@@ -297,7 +300,7 @@ txSignKey selector value = do
         else Left PayloadNotASigningKey
     TxSignIdentity label keyHash (TxSignSource kind envelope bech32) <-
         chosen identities
-    key <- case (kind, envelope, bech32) of
+    key <- first (namingIdentity label) $ case (kind, envelope, bech32) of
         ("cardano-cli-skey", Just keyEnvelope, _) ->
             OpenedPlain <$> keyFromEnvelopeValue keyEnvelope
         ("cardano-cli-skey", Nothing, _) -> Left PayloadNotASigningKey
@@ -310,6 +313,9 @@ txSignKey selector value = do
         then Right (key, label)
         else Left (PayloadKeyHashMismatch label)
   where
+    namingIdentity label = \case
+        PayloadNotASigningKey -> PayloadIdentityHoldsNoKey label
+        other -> other
     labelled (name, TxSignIdentity label _ _) = Key.toText name == label
     chosen identities =
         let labels = sort (Key.toText <$> KeyMap.keys identities)
@@ -363,6 +369,10 @@ keyFromAddrXsk text = do
 renderVaultPayloadRefusal :: VaultPayloadRefusal -> Text
 renderVaultPayloadRefusal = \case
     PayloadNotASigningKey -> "not a payment signing-key envelope"
+    PayloadIdentityHoldsNoKey label ->
+        "vault identity `"
+            <> label
+            <> "` holds no payment signing key this program reads"
     PayloadIdentityMissing (Just (IdentitySelector asked)) labels ->
         "vault identity `"
             <> asked

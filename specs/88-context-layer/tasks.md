@@ -1,0 +1,25 @@
+# Tasks — 88
+
+- [x] layer-format
+- [x] own-keys-file
+- [x] reserved-paths
+- [x] one-read
+- [x] committed-identity
+- [x] committed-baseline
+- [x] context-init
+- [x] context-pin
+- [x] context-vault
+- [x] context-status
+- [x] context-commit
+- [x] configuration-kept
+- [x] atomic-writes
+- [x] no-layer
+- [x] committed-only
+- [x] context-line
+- [x] pin-selection
+- [x] identity-setting-kept
+- [x] own-keys-joined
+- [x] local-overlay-kept
+- [x] key-check-kept
+- [x] layer-page
+- [x] page-is-checked

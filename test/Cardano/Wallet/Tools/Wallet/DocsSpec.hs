@@ -76,6 +76,11 @@ spec = describe "Cardano.Wallet.Tools.Wallet.Docs: the documentation page" $ do
             , "cwt sign"
             , "cwt submit"
             , "cwt send"
+            , "cwt context init"
+            , "cwt context pin"
+            , "cwt context vault"
+            , "cwt context status"
+            , "cwt context commit"
             ]
     it "lists the exit statuses of the tree, one row each" $ do
         let page = T.unpack (walletDocs "cwt")
@@ -83,7 +88,7 @@ spec = describe "Cardano.Wallet.Tools.Wallet.Docs: the documentation page" $ do
             `shouldSatisfy` ( \statuses ->
                                 all
                                     (`elem` statuses)
-                                    [0, 1, 10, 11, 12, 13, 15, 20, 21, 22, 23, 24, 25, 27]
+                                    [0, 1, 10, 11, 12, 13, 15, 20, 21, 22, 23, 24, 25, 27, 29]
                             )
         forM_ exitStatuses $ \(status, meaning) ->
             page
@@ -101,6 +106,10 @@ spec = describe "Cardano.Wallet.Tools.Wallet.Docs: the documentation page" $ do
                                   , ["sign"]
                                   , ["submit"]
                                   , ["send"]
+                                  , ["context", "init"]
+                                  , ["context", "pin"]
+                                  , ["context", "vault"]
+                                  , ["context", "commit"]
                                   ]
             forM_ (concatMap snd examples) $ \line -> do
                 line `shouldSatisfy` isPrefixOf (prefix <> " ")
@@ -139,6 +148,7 @@ spec = describe "Cardano.Wallet.Tools.Wallet.Docs: the documentation page" $ do
     it "the site lists the page" $ do
         nav <- readFile "mkdocs.yml"
         nav `shouldSatisfy` isInfixOf "wallet.md"
+        nav `shouldSatisfy` isInfixOf "context.md"
     envConfigDocumented
     helpPageShown
 

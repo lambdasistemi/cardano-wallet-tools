@@ -99,6 +99,11 @@ import Cardano.Wallet.Tools.Wallet.Command.BundleCheck
     , bundleCheckParser
     , runBundleCheckCommand
     )
+import Cardano.Wallet.Tools.Wallet.Command.Context
+    ( ContextCommand
+    , contextCommands
+    , runContextCommand
+    )
 import Cardano.Wallet.Tools.Wallet.Command.Create
     ( CreateOptions
     , createParser
@@ -135,6 +140,7 @@ import Cardano.Wallet.Tools.Wallet.Command.Submit
     , submitParser
     , submitStatuses
     )
+import Cardano.Wallet.Tools.Wallet.Context.Store (presence)
 import Cardano.Wallet.Tools.Wallet.Identity (builtVersion)
 import Cardano.Wallet.Tools.Wallet.Receipt
     ( Entry (..)
@@ -149,19 +155,24 @@ import Cardano.Wallet.Tools.Wallet.ReceiptSummary (renderSummary)
 import Cardano.Wallet.Tools.Wallet.Settings
     ( networkMagicSetting
     , signingKeySourceParser
+    , walletConfiguration
     )
 import Control.Monad.Trans.Except (runExceptT)
 import Data.List (intercalate)
 import Data.List.NonEmpty qualified as NE
+import Data.Maybe (fromMaybe)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Text.IO qualified as TIO
 import Data.Version (Version)
 import Data.Word (Word32)
 import OptEnvConf
-import Path (Abs, File, Path, toFilePath)
-import System.Directory (doesFileExist)
+import System.Directory
+    ( getHomeDirectory
+    , makeAbsolute
+    )
 import System.Exit (ExitCode (..))
+import System.FilePath ((</>))
 import System.IO (hPutStr, hPutStrLn, stderr)
 
 {- | What a host decides about the tree: how its users invoke it (the
@@ -210,6 +221,7 @@ data WalletCommand
     | Sign SignOptions
     | Submit SubmitOptions
     | Send SendOptions
+    | Context ContextCommand
     deriving stock (Eq, Show)
 
 -- | The whole tree: every command and every setting.
@@ -259,6 +271,10 @@ walletParser mount =
                 "send"
                 "Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere"
                 (Send <$> sendParser)
+            , command
+                "context"
+                "The signer's committed layer: rule set pins and own keys"
+                (Context <$> contextCommands)
             ]
 
 {- | The statuses the tree ends with. A command line that cannot be read
@@ -294,6 +310,11 @@ exitStatuses =
         )
     ]
         <> submitStatuses
+        <> [
+               ( contextRefused
+               , "context refused: nothing was changed, or the line names what was"
+               )
+           ]
 
 sealRefused, signTxRefused, bundleCheckRefused :: Int
 sealRefused = 20
@@ -302,6 +323,9 @@ bundleCheckRefused = 22
 
 localOverlayRefused :: Int
 localOverlayRefused = 28
+
+contextRefused :: Int
+contextRefused = 29
 
 createRefused, addressRefused, signRefused :: Int
 createRefused = 23
@@ -347,7 +371,7 @@ runWalletWaiting waiting signerOf mount backend = \case
             Right () -> pure ExitSuccess
             Left refusal -> refuse signTxRefused refusal
     BundleCheck options ->
-        runBundleCheckCommand options >>= \case
+        runBundleCheckCommand (mountInvocation mount) options >>= \case
             Right passed -> do
                 mapM_ (hPutStrLn stderr) (checkNotices passed)
                 putStrLn (checkSummary passed)
@@ -381,6 +405,10 @@ runWalletWaiting waiting signerOf mount backend = \case
             (passphraseVariables mount)
             backend
             options
+    Context options ->
+        runContextCommand (mountInvocation mount) options >>= \case
+            Right said -> mapM_ TIO.putStrLn said >> pure ExitSuccess
+            Left refusal -> refuse contextRefused (T.unpack refusal)
   where
     refuse status message =
         hPutStrLn stderr (mountInvocation mount <> ": " <> message)
@@ -405,16 +433,38 @@ withEnvNames mount = parserMapSetting $ \s ->
                 (mountEnvOverride mount)
                 <> NE.toList (NE.map (prefixEnvVarSetting canonicalPrefix) vars)
 
-{- | The one wallet configuration file: the one named, or the one under
-the configuration directory of the user.
+{- | The wallet configuration file in use and the default one: the one
+named, or the one under the configuration directory of the user. Both are
+the path as spelled, made absolute, and a link is not followed, so that
+what cwt keeps beside the file is beside the name the user knows.
 -}
-walletConfigFile :: WalletMount -> Parser (Path Abs File)
-walletConfigFile mount =
-    named <|> xdgYamlConfigFile "cwt"
+walletConfigFiles :: WalletMount -> Parser (FilePath, FilePath)
+walletConfigFiles mount =
+    inUse <$> optional named <*> standard
   where
+    inUse given fallback = (fromMaybe fallback given, fallback)
+    standard =
+        mapIO under . optional $
+            setting
+                [ help "Path to the XDG configuration directory"
+                , reader str
+                , env "XDG_CONFIG_HOME"
+                , metavar "DIRECTORY"
+                , hidden
+                ]
+    under directory = do
+        configHome <-
+            maybe
+                ((</> ".config") <$> getHomeDirectory)
+                pure
+                directory
+        makeAbsolute (configHome </> "cwt" </> "config.yaml")
     named =
-        checkMapIO configFileExists . filePathSetting $
-            ( [ option
+        checkMapIO configFileExists . mapIO makeAbsolute . setting $
+            ( [ reader str
+              , metavar "FILE_PATH"
+              , completer filePath
+              , option
               , long "wallet-config"
               , help
                     "Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)"
@@ -424,16 +474,15 @@ walletConfigFile mount =
                    ]
                 <> [unprefixedEnv (canonicalPrefix <> "CONFIG_FILE")]
             )
-    configFileExists path = do
-        present <- doesFileExist (toFilePath path)
-        pure $
-            if present
-                then Right path
-                else
-                    Left
-                        ( "the wallet configuration file does not exist: "
-                            <> toFilePath path
-                        )
+    configFileExists path =
+        presence path >>= \case
+            Left why ->
+                pure . Left $
+                    "cannot read the wallet configuration file: " <> T.unpack why
+            Right True -> pure (Right path)
+            Right False ->
+                pure . Left $
+                    "the wallet configuration file does not exist: " <> path
 
 {- | An example command line of each command that writes, for an
 invocation prefix: the page of the documentation shows them, for the
@@ -502,6 +551,33 @@ walletExamples invocation =
                 <> " send --to 'addr_test1... 5 ada' --signing-key-vault payment.age --koios-url https://preprod.koios.rest/api/v1 --network-magic 1"
             ]
         )
+    ,
+        ( ["context", "init"]
+        ,
+            [ invocation <> " context init"
+            ]
+        )
+    ,
+        ( ["context", "pin"]
+        ,
+            [ invocation <> " context pin rules-internal-movement"
+            , invocation
+                <> " context pin rules-internal-movement --identity sha256:5f568da4e3f5448304f4a530ac75f3f367bc8c42252bea80c488f818aca7d6ae"
+            ]
+        )
+    ,
+        ( ["context", "vault"]
+        ,
+            [ invocation
+                <> " context vault alice.age addr_test1vz2xxh8kldpmj8pnkw90wx9gm3faq4z69vm4l8gw9593p8gg0unat"
+            ]
+        )
+    ,
+        ( ["context", "commit"]
+        ,
+            [ invocation <> " context commit"
+            ]
+        )
     ]
 
 {- | The shared settings of the wallet, on their own: where a signing key
@@ -526,8 +602,10 @@ this way to share the settings.
 -}
 withWalletSettings :: WalletMount -> Parser a -> Parser a
 withWalletSettings mount =
-    withYamlConfig (Just <$> walletConfigFile mount)
+    withConfig (checkMapIO load (walletConfigFiles mount))
         . withEnvNames mount
+  where
+    load = fmap (fmap Just) . uncurry walletConfiguration
 
 {- | The network setting of the wallet, on its own, for a command of a host
 that is not a wallet command: the same flag, variable and key as the
@@ -556,7 +634,7 @@ walletNotes =
         )
     ,
         ( ["bundle", "check"]
-        , "The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error says which rules were applied: for the package that was read, one line that ends its identity part with whether the identity was pinned, and the vocabulary after it, or, with no rule set package, one line that says so. `cwt` does not run the examples of a package.\n\n```\nrule set: <name> <version> <identity>, identity matched, vocabulary <iri> <vocabulary version>\nrule set: <name> <version> <identity>, identity not pinned, vocabulary <iri> <vocabulary version>\nno rules applied\n```"
+        , "The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error says which rules were applied: for the package that was read, one line that ends its identity part with whether the identity was pinned, and the vocabulary after it, or, with no rule set package, one line that says so. A second line says which [context layer](context.md) is in use. `cwt` does not run the examples of a package.\n\n```\nrule set: <name> <version> <identity>, identity matched, vocabulary <iri> <vocabulary version>\nrule set: <name> <version> <identity>, identity not pinned, vocabulary <iri> <vocabulary version>\nno rules applied\n```"
         )
     ,
         ( ["sign"]
@@ -564,7 +642,7 @@ walletNotes =
         )
     ,
         ( ["sign"]
-        , "The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with the line that names the network and then the line that says which rules were applied, and a bundle refused by the rules is preceded, before the violations, by the line of the package that refused it:\n\n```\nrule set: <name> <version> <identity>, identity matched\nrule set: <name> <version> <identity>, identity not pinned\nno rules applied\n```\n\nThe first is for a package whose identity was pinned, the second for one that nothing pinned, the third when no rule set package was given."
+        , "The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with the line that names the network and then the line that says which rules were applied and the line that says which context layer is in use, and a bundle refused by the rules is preceded, before the violations, by the line of the package that refused it and the line of the context layer:\n\n```\nrule set: <name> <version> <identity>, identity matched\nrule set: <name> <version> <identity>, identity not pinned\nno rules applied\n```\n\nThe first is for a package whose identity was pinned, the second for one that nothing pinned, the third when no rule set package applies. A committed [context layer](context.md) pins packages and declares the signer's own keys."
         )
     ,
         ( ["send"]

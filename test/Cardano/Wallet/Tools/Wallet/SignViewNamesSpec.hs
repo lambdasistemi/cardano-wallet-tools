@@ -48,6 +48,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Lens.Micro ((&))
+import Support.BeforeSigning (asBefore)
 import Support.Ledger
 import Support.LocalOverlay
     ( entitiesOf
@@ -569,11 +570,11 @@ signerList = describe "the head of the view" $ do
             own <- ownFile dir [Described (named "me" strangerKey)]
             let bundle = keyBundle strangerKey
                 at i view = take 1 (drop i view)
-            at 2 (viewWith Nothing Nothing bundle) `shouldBe` [noNamesLine]
-            at 2 (viewWith (Just package) Nothing bundle) `shouldBe` [namesLine]
+            at 3 (viewWith Nothing Nothing bundle) `shouldBe` [noNamesLine]
+            at 3 (viewWith (Just package) Nothing bundle) `shouldBe` [namesLine]
             let view = viewWith (Just package) (Just own) bundle
-            at 2 view `shouldSatisfy` all ("local overlay: " `isPrefixOf`)
-            at 3 view `shouldBe` [namesLine]
+            at 3 view `shouldSatisfy` all ("local overlay: " `isPrefixOf`)
+            at 4 view `shouldBe` [namesLine]
     it
         "lists the bundle's signers once, before the transactions, in the order of the file"
         $ do
@@ -726,12 +727,14 @@ signingLine = describe "the signing key's entry" $ do
                     , "900"
                     ]
             runExit run `shouldBe` ExitFailure 25
-            pure (runErr run)
+            -- each run has a directory of its own, which the block names
+            pure (T.unpack (T.replace (T.pack dir) "@DIR@" (T.pack (runErr run))))
         signingWith = ("cwt: signing with" `isPrefixOf`)
     it "says nothing of it before the passphrase" $ do
         first <- unopened fixedKey
         second <- unopened strangerKey
         lines first `shouldSatisfy` any ("bundle signers listed" `isPrefixOf`)
+        lines first `shouldSatisfy` elem "before you sign:"
         first `shouldBe` second
     forM_ [(fixedKey, "1"), (strangerKey, "2")] $ \(key, place) ->
         it
@@ -805,7 +808,7 @@ recordedViews = describe "the recorded views of the treasury and vendor bundles"
             run <- view
             runExit run `shouldBe` ExitFailure 25
             expected <- readUtf8 (fixtures </> golden)
-            runErr run `shouldBe` expected
+            asBefore (runErr run) `shouldReturn` expected
             namedIdentifiers (lines (runErr run)) `shouldSatisfy` (not . null)
             bareIdentifiers (lines (runErr run)) `shouldBe` []
         ownKeys file bundle place = do

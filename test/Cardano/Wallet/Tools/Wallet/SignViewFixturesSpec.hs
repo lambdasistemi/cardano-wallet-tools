@@ -58,6 +58,7 @@ import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import Lens.Micro ((^.))
+import Support.BeforeSigning (asBefore)
 import Support.Ledger (hexOf)
 import Support.Resolution (outRef)
 import Support.SignView
@@ -359,7 +360,7 @@ spec = describe "the first lines of the recorded mainnet bundles" $ do
         take 1 ls `shouldBe` ["network: Mainnet · real ADA"]
         netBlock ls `shouldBe` expectedBlock (listedUnnamed d) d
         golden <- readUtf8 vendorGoldenFile
-        runErr run `shouldBe` golden
+        asBefore (runErr run) `shouldReturn` golden
     it
         "the ledger accepted both, so the lines each view shows add up, with no difference line"
         $ forM_

@@ -122,8 +122,8 @@ onTerminalOn streams steps command = withTempDir "terminal" $ \dir -> do
         writing <- openFd name WriteOnly defaultFileFlags >>= fdToHandle
         mapM_ (hDuplicateTo writing) streams
         command
-    -- the child has its own side; with ours open the terminal never ends
-    closeFd slave
+    -- our own side of the terminal stays open until all is read: what a
+    -- command that ends at once wrote would be lost with the last holder
     watched <- watch child
     shown <- answer masterHandle (alive watched) steps
     case shown of
@@ -133,6 +133,7 @@ onTerminalOn streams steps command = withTempDir "terminal" $ \dir -> do
                 signalProcess sigKILL child
                 void (getProcessStatus True False child)
             left <- try (readFile resultFile) :: IO (Either IOException String)
+            closeFd slave
             expectationFailure
                 ( "the terminal never showed "
                     <> show stuck
@@ -143,10 +144,12 @@ onTerminalOn streams steps command = withTempDir "terminal" $ \dir -> do
             error "unreachable"
         Right transcript -> do
             ended <- waitFor watched
+            said <- pending masterHandle
+            closeFd slave
             rest <- drain masterHandle
             void (try (hClose masterHandle) :: IO (Either IOException ()))
             result <- readResult ended resultFile
-            pure (Outcome result (transcript <> rest))
+            pure (Outcome result (transcript <> said <> rest))
 
 {- | Read the terminal and type the answers: the transcript when every step
 was answered, or the text that did not come and what was shown by then.
@@ -175,7 +178,13 @@ answer terminal running = go "" 0 (300 :: Int)
     more =
         try (hWaitForInput terminal 100) >>= \case
             Left (_ :: IOException) -> endOrWait
-            Right False -> pure (Just "")
+            Right False ->
+                running >>= \case
+                    True -> pure (Just "")
+                    -- it has ended: what came last, then nothing more
+                    False -> do
+                        left <- pending terminal
+                        pure (if null left then Nothing else Just left)
             Right True ->
                 try (BS.hGetNonBlocking terminal 4096) >>= \case
                     Left (_ :: IOException) -> endOrWait
@@ -193,6 +202,20 @@ answer terminal running = go "" 0 (300 :: Int)
              ] of
             end : _ -> Just end
             [] -> Nothing
+
+-- | What the terminal holds now, without waiting for more to come.
+pending :: Handle -> IO String
+pending terminal =
+    try (hWaitForInput terminal 100) >>= \case
+        Right True ->
+            try (BS.hGetNonBlocking terminal 4096) >>= \case
+                Right chunk
+                    | not (BS.null chunk) ->
+                        (BC.unpack chunk <>) <$> pending terminal
+                Right _ -> pure ""
+                Left (_ :: IOException) -> pure ""
+        Right False -> pure ""
+        Left (_ :: IOException) -> pure ""
 
 -- | What is left on the terminal once the command has ended.
 drain :: Handle -> IO String

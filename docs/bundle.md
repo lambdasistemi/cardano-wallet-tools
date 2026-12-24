@@ -265,22 +265,27 @@ order it reads the rule set package and its pinned identity, when one is configu
 and the signer's own overlay joined to it (see [Local overlay](#local-overlay)),
 reads and checks the bundle (the checks above), compares the network
 setting, when one is given, with the bundle's `networkMagic`, applies the
-rules, refuses the development passphrase variable on a public network (a valid
+rules, and refuses the development passphrase variable on a public network (a valid
 `--passphrase-fd` wins over `CWT_PASSPHRASE`, so with a descriptor given the
-variable is not consulted and not refused), checks that no witness file
+variable is not consulted and not refused). Then it reads the key file, or
+the header of the vault together with the address a
+[context layer](context.md) records for it, checks that no witness file
 exists yet, shows on standard error who gains, who loses and what each
-transaction pays, and only then asks for the passphrase and opens the
+transaction pays, then the block
+[before you sign](#what-is-shown-right-before-the-passphrase), and only
+then asks for the passphrase and opens the
 vault. The key is compared with the bundle's signers right after it is
 opened, before the signer is announced and before anything is signed: a
 key whose hash is not the payment key hash of any address in `signers`
 is refused, naming its address on the bundle's network and its key hash,
-with status 25 and no witness written. The line that announces the signer
+with status 25 and no witness written. A key file is compared before the
+view is shown. The line that announces the signer
 ends with the entry of the signer list that the key is, as in
-`cwt: signing with vault <path>, no identity, bundle signer 3`; nothing
-printed before the passphrase says which key will sign. A refusal reads:
+`cwt: signing with vault <path>, no identity, bundle signer 3`. A refusal
+of a key that is no signer reads:
 
 ```
-cwt: the signing key addr_test1vz2xxh8kldpmj8pnkw90wx9gm3faq4z69vm4l8gw9593p8gg0unat (key hash 94635cf6fb43b91c33b38af718a8dc53d0545a2b375f9d0e2d0b109d) is not among the bundle's signers; no witness written
+cwt: No matching signer. No witness written. The signing key addr_test1vz2xxh8kldpmj8pnkw90wx9gm3faq4z69vm4l8gw9593p8gg0unat (key hash 94635cf6fb43b91c33b38af718a8dc53d0545a2b375f9d0e2d0b109d) is not among the bundle's signers
 ```
 
 The address is the one `cwt address` prints for that key on the same
@@ -520,17 +525,149 @@ is the header byte (`0x60` on a test network, `0x61` on mainnet), then the
 blake2b-224 hash of the verification key, as bech32 with the prefix
 `addr_test` or `addr`.
 
+### What is shown right before the passphrase
+
+The last lines on standard error before the prompt are a block headed
+`before you sign:`. It names each transaction, the network, the rules, the
+vault or the key file, the signing key, and what signing does. Read it before
+you type the passphrase.
+
+With a rule set package pinned and the vault's address recorded by a context
+layer, `cwt sign bundle.json --signing-key-vault payment.age` ends like this
+on a terminal. The `rule set:` line is written here with placeholders for the
+package.
+
+<!-- sign-session -->
+```text
+before you sign:
+  transaction: b673ab5f6a8271847c3f4d4a96589b2f409dfbf218c48288f5225d71280f4dd0
+  transaction: f2bd8b9c9067dc580b9728e6b5fcdc90501f18da77014239f34ba00cd754f4ae
+  transaction: 40a704723b20854a81dd4da4435a165a4f7bbfbe580033beb5aaed83b87119c7
+  network: Development network (magic 42)
+  rule set: <name> <version> <identity>, identity matched
+  vault: payment.age
+  signing key: expected addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (signer.payer [mine]) [bundle signer 1], as your context layer records for this vault; only the opened vault proves it
+  signing writes one witness file per transaction in . and sends nothing
+Sign 3 transactions, b673ab5f…, f2bd8b9c…, 40a70472…, on a development network (magic 42) with payment.age? Enter its passphrase, or Ctrl-C to refuse: 
+cwt: signing with vault payment.age, no identity, bundle signer 1
+```
+
+The prompt names each transaction by the first eight digits of its identity,
+then the network and the file name of the vault. Ctrl-C there ends the
+program with no witness. With `--passphrase-fd` or the development variable
+the same block is written and nothing is asked.
+
+An expected address is a record, not a proof. Only the opened vault proves
+which key it holds. The opened key is compared with the record before
+anything is signed.
+
+With no package, the rules line is a warning. Stop, and name the approved
+package with `--rules`.
+
+<!-- sign-no-package -->
+```text
+  warning: no rules applied: no application rules were checked; to have them checked, stop and name the approved package with --rules
+```
+
+With a package whose identity is not pinned, two lines ask you to check it.
+Compare the identity with the one the publisher gave you, or pin it with
+`--rules-identity`.
+
+<!-- sign-not-pinned -->
+```text
+  rule set: <name> <version> <identity>, identity not pinned
+  compare that identity with the one its publisher gave you, or pin it with --rules-identity
+```
+
+With no record for the vault, the key is unknown until the vault is
+unlocked. To have the address shown next time, record it with
+[`cwt context vault VAULT ADDRESS`](context.md#the-commands) and run
+`cwt context commit`.
+
+<!-- sign-no-record -->
+```text
+  signing key: unknown until the vault is unlocked; it is then compared with the bundle's signers before anything is signed
+```
+
+When the layer records the vault under other identities only, the line names
+them. Choose one with `--vault-identity`. That option also adds
+`, identity L` to the vault line and to the prompt.
+
+<!-- sign-other-identity -->
+```text
+  signing key: unknown until the vault is unlocked; it is then compared with the bundle's signers before anything is signed; your context layer records this vault under --vault-identity work
+```
+
+With `--signing-key` the block names the key file, and the address of the key
+that was read. No passphrase is asked.
+
+<!-- sign-key-file -->
+```text
+  key file: payment.skey
+  signing key: addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (unnamed) [bundle signer 1]
+```
+
+A recorded address of the other kind of network than the bundle's is shown as
+recorded, followed by `, an address of another network with the same key`.
+
+### The refusals about the key and the vault
+
+Each ends with status 25 and writes no witness. Here they are in the order
+`sign` can meet them.
+
+<!-- sign-refusals -->
+```text
+cwt: not a vault: notes.age does not have the header of an age file sealed with a passphrase; no witness written
+cwt: cannot open the vault heavy.age: its scrypt work factor is 19, above the limit of 18; no witness written
+cwt: No matching signer. No witness written. The address recorded for the vault unlisted.age, addr_test1vr0mwh3cjw00wree8ezhmqsrckrdwm260v9pfckxgh99ujqkx9e00 (unnamed), is not among the bundle's signers: check your role and the bundle with whoever sent it
+cwt: cannot open the vault other.age: the passphrase does not open it; no witness written
+cwt: cannot open the vault damaged.age: the passphrase is right and the file is damaged; no witness written
+cwt: cannot open the vault empty.age: it holds no payment signing key this program reads; no witness written
+cwt: vault identity `cold` holds no payment signing key this program reads; no witness written
+cwt: The vault opened to another key than expected. No witness written. Expected addr_test1vq6aahffs2sreuu70h8q8jpen98lmmpwc6cy788j6s8xrgc64xuck (unnamed), as your context layer records; the vault replaced.age holds addr_test1vqmpksym3td2dmfz4wh8jrwj7xf2jlwvrq75qzrmz7lk20gg5s467 (unnamed)
+```
+
+| the refusal says | what to do |
+| --- | --- |
+| not a vault | check the path; a vault is an age file sealed with a passphrase, such as `cwt seal` and `cwt create` write |
+| the work factor is above the limit | seal the signing key again with `cwt seal`, without a higher `--work-factor` |
+| the recorded address is not among the bundle's signers | check your role and the bundle with whoever sent it; if the record is wrong, correct the address in `context.json` and the key declared in `self.ttl`, then run `cwt context commit` |
+| the passphrase does not open it | type it again, and check that it is the passphrase of this vault |
+| the passphrase is right and the file is damaged | restore the vault from a copy you keep |
+| it holds no payment signing key | check that you named the right vault |
+| the identity holds no payment signing key | choose another identity with `--vault-identity` |
+| the vault opened to another key than expected | do not sign; find out why the file at this path holds another key; only if you replaced the vault yourself, correct `context.json` and `self.ttl`, then run `cwt context commit` |
+
+A refusal of a key that is no signer of the bundle is quoted above. Sign with
+a key the bundle asks for, or check the bundle with whoever sent it.
+
+A file that is not a vault and a work factor above the limit are refused
+before a passphrase is asked for, or read from the descriptor. So is a
+recorded address that is no signer, when its record is matched before the
+prompt. When the key is unknown until the vault is unlocked, the record of
+the opened identity is compared after the passphrase.
+
+A damaged passphrase stanza cannot be told from a wrong passphrase, and
+reads like one.
+
 ### Names on the view
 
 Every row a person reads spells an owner one way: the address or hash, then
 its name in parentheses, or `(unnamed)`. A row of the net flow and a `spend`
-redeemer give a name alone when there is one. Names come from two files and
+redeemer give a name alone when there is one. Names come from files and
 from nowhere else: the overlay of the rule set package, and the signer's own
-overlay (`--local-overlay`). Nothing in the bundle, its metadata, its
-`effects` or the command line names anything. The head of the view says so:
+files, which are the overlay of `--local-overlay` and the `self.ttl` of the
+[context layer](context.md). Nothing in the bundle, its metadata, its `effects`
+or the command line names anything. The head of the view says so:
 
 ```text
 names: from the rule set package, or from your local overlay when marked [mine]; unnamed: neither names it
+```
+
+With a context layer in use it says:
+
+```text
+names: from the rule set package, or from your context layer or local overlay when marked [mine]; unnamed: neither names it
 ```
 
 With no rule set package it says instead:
@@ -583,7 +720,9 @@ key.
 
 The package is a directory, named by `--rules DIR`, by `CWT_RULES` (in a
 mounted command tree, the mount's own prefix), or by the `rules` key of the
-configuration file. Without one, no rule applies. `cwt` reads it only
+configuration file. Without one, no rule applies. A committed
+[context layer](context.md) may pin the packages that are accepted, and
+one pin applies without being named. `cwt` reads it only
 through the loader of
 [cardano-ledger-rdf](https://github.com/lambdasistemi/cardano-ledger-rdf);
 the format, its refusals and its identity are specified in
@@ -650,6 +789,9 @@ no rules applied
 ```
 
 The summary of `bundle check` on standard output is the same in every case.
+
+After that line, and before the `local overlay:` line, both commands print
+which [context layer](context.md) is in use, or `context: none in use`.
 
 A package that is refused, or that has another identity than the pin,
 gives one line on standard error, with the directory and the loader's
@@ -830,8 +972,17 @@ file), by `CWT_LOCAL_OVERLAY` (in a mounted command tree, the mount's own prefix
 by the `local-overlay` key of the configuration file. `sign` and
 `bundle check` join its statements to the overlay of the package before the
 rules run, so a rule that matches the label `signer.payer` finds the payer.
-The option with no rule set package named is refused as a usage error, before
-anything is read, by both.
+With no context layer, the option with no rule set package named is refused as
+a usage error, before anything is read, by both. With a layer, a pin of the
+layer may give the package. When none does, the refusal is made once the layer
+is read, still before the bundle, and ends `sign` with status 25 and
+`bundle check` with status 22.
+
+The [context layer](context.md) supersedes this file: its `self.ttl` is
+joined in the same way. When `self.ttl` declares a payment key, a
+`--local-overlay` file may declare no payment key that `self.ttl` does not.
+When it declares none, the file may declare one, and as without a layer that
+must be the key that signs.
 
 `cwt local-overlay` writes the overlay of a key, for `sign --local-overlay`:
 the payer, labelled `signer.payer`, and the same `PaymentKey` identifier

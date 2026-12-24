@@ -42,6 +42,7 @@ Commands:
   sign           Sign the transactions of a bundle offline into detached witness files
   submit         Send a signed bundle and print its receipt; running it again sends only the rest
   send           Pay ada and tokens from the wallet, or write the bundle for a key held elsewhere
+  context        The signer's committed layer: rule set pins and own keys
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
 ```
@@ -145,7 +146,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 ## `cwt bundle check`
 
 ```text
-Usage: cwt bundle check FILE [--network-magic N] [--rules DIR] [--rules-identity IDENTITY] [--local-overlay FILE]
+Usage: cwt bundle check FILE [--network-magic N] [--context DIR] [--rules DIR] [--rules-identity IDENTITY] [--local-overlay FILE]
 
 Run the offline checks and the rules of a bundle file: no network, no key
 
@@ -153,9 +154,10 @@ Options:
   -h, --help                 Show this help text
   FILE                       Path to a bundle JSON file, version 1 or 2
   --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory)
+  --context DIR              Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context)
+  --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory, or the name of a package the context layer pins)
   --rules-identity IDENTITY  Identity the rule set package must have (sha256: and 64 lowercase hex digits)
-  --local-overlay FILE       The signer's own overlay (Turtle) joined to the rule set package's: the payment keys it declares are shown and are checked when signing
+  --local-overlay FILE       The signer's own overlay (Turtle) joined to the rule set package's, superseded by the context layer: the payment keys it declares are shown and are checked when signing
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
@@ -165,9 +167,11 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 |---|---|---|---|
 | `FILE` | `CWT_BUNDLE` | `bundle` | Path to a bundle JSON file, version 1 or 2 |
 | `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
-| `--rules DIR` | `CWT_RULES` | `rules` | Rule set package every transaction of the bundle must satisfy (a directory) |
+| `--context DIR` | `CWT_CONTEXT` | `context` | Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context) |
+| - | - | `context-identity` | Identity of the committed context layer, written by context commit: it has no flag and no variable |
+| `--rules DIR` | `CWT_RULES` | `rules` | Rule set package every transaction of the bundle must satisfy (a directory, or the name of a package the context layer pins) |
 | `--rules-identity IDENTITY` | `CWT_RULES_IDENTITY` | `rules-identity` | Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused |
-| `--local-overlay FILE` | `CWT_LOCAL_OVERLAY` | `local-overlay` | The signer's own overlay (Turtle) joined to the rule set package's: the payment keys it declares are shown and are checked when signing |
+| `--local-overlay FILE` | `CWT_LOCAL_OVERLAY` | `local-overlay` | The signer's own overlay (Turtle) joined to the rule set package's, superseded by the context layer: the payment keys it declares are shown and are checked when signing |
 | `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
 
 Example:
@@ -177,7 +181,7 @@ cwt bundle check bundle.json
 cwt bundle check bundle.json --rules operator-rules
 ```
 
-The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error says which rules were applied: for the package that was read, one line that ends its identity part with whether the identity was pinned, and the vocabulary after it, or, with no rule set package, one line that says so. `cwt` does not run the examples of a package.
+The rule set is a package directory, read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies. `--rules-identity` pins its identity: a package with another identity is refused, and so is a pin with no package. Standard error says which rules were applied: for the package that was read, one line that ends its identity part with whether the identity was pinned, and the vocabulary after it, or, with no rule set package, one line that says so. A second line says which [context layer](context.md) is in use. `cwt` does not run the examples of a package.
 
 ```
 rule set: <name> <version> <identity>, identity matched, vocabulary <iri> <vocabulary version>
@@ -285,7 +289,7 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 ## `cwt sign`
 
 ```text
-Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--rules DIR] [--rules-identity IDENTITY] [--local-overlay FILE]
+Usage: cwt sign FILE [--out DIR] [--signing-key-vault FILE [--passphrase-fd N] [--vault-identity LABEL] | --signing-key FILE] [--network-magic N] [--context DIR] [--rules DIR] [--rules-identity IDENTITY] [--local-overlay FILE]
 
 Sign the transactions of a bundle offline into detached witness files
 
@@ -298,9 +302,10 @@ Options:
   --vault-identity LABEL     Identity to sign with, in a vault holding several
   --signing-key FILE         Plaintext cardano-cli signing key (a key not kept in a vault)
   --network-magic N          Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network)
-  --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory)
+  --context DIR              Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context)
+  --rules DIR                Rule set package every transaction of the bundle must satisfy (a directory, or the name of a package the context layer pins)
   --rules-identity IDENTITY  Identity the rule set package must have (sha256: and 64 lowercase hex digits)
-  --local-overlay FILE       The signer's own overlay (Turtle) joined to the rule set package's
+  --local-overlay FILE       The signer's own overlay (Turtle) joined to the rule set package's, superseded by the context layer
   --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
 
 Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
@@ -316,9 +321,11 @@ Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet
 | `--vault-identity LABEL` | `CWT_VAULT_IDENTITY` | `vault-identity` | Identity to sign with, in a vault holding several |
 | `--signing-key FILE` | `CWT_SIGNING_KEY` | `signing-key` | Plaintext cardano-cli signing key (a key not kept in a vault) |
 | `--network-magic N` | `CWT_NETWORK_MAGIC` | `network-magic` | Network magic of the network (764824073 mainnet, 1 preprod, 2 preview, 42 a development network) |
-| `--rules DIR` | `CWT_RULES` | `rules` | Rule set package every transaction of the bundle must satisfy (a directory) |
+| `--context DIR` | `CWT_CONTEXT` | `context` | Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context) |
+| - | - | `context-identity` | Identity of the committed context layer, written by context commit: it has no flag and no variable |
+| `--rules DIR` | `CWT_RULES` | `rules` | Rule set package every transaction of the bundle must satisfy (a directory, or the name of a package the context layer pins) |
 | `--rules-identity IDENTITY` | `CWT_RULES_IDENTITY` | `rules-identity` | Identity the rule set package must have (sha256: and 64 lowercase hex digits); a package that differs is refused |
-| `--local-overlay FILE` | `CWT_LOCAL_OVERLAY` | `local-overlay` | The signer's own overlay (Turtle) joined to the rule set package's; it only adds names, and every payment key it declares must be the key that signs |
+| `--local-overlay FILE` | `CWT_LOCAL_OVERLAY` | `local-overlay` | The signer's own overlay (Turtle) joined to the rule set package's, superseded by the context layer; it only adds names, and every payment key it declares must be the key that signs |
 | `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
 
 Example:
@@ -330,7 +337,7 @@ cwt sign bundle.json --rules operator-rules --rules-identity sha256:e3b0c44298fc
 
 If another program replaces a witness file while `sign` is rolling back after a failure, the replacement may be removed: the file is checked to be the one this command wrote just before it is removed, and not at the instant of removal.
 
-The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with the line that names the network and then the line that says which rules were applied, and a bundle refused by the rules is preceded, before the violations, by the line of the package that refused it:
+The rule set package of `--rules` is read as the [rule set package](https://lambdasistemi.github.io/cardano-ledger-rdf/rule-set-package/) specifies, and `--rules-identity` pins its identity before the bundle, the key or the passphrase is read. The lines `sign` shows before it asks for the passphrase begin with the line that names the network and then the line that says which rules were applied and the line that says which context layer is in use, and a bundle refused by the rules is preceded, before the violations, by the line of the package that refused it and the line of the context layer:
 
 ```
 rule set: <name> <version> <identity>, identity matched
@@ -338,7 +345,7 @@ rule set: <name> <version> <identity>, identity not pinned
 no rules applied
 ```
 
-The first is for a package whose identity was pinned, the second for one that nothing pinned, the third when no rule set package was given.
+The first is for a package whose identity was pinned, the second for one that nothing pinned, the third when no rule set package applies. A committed [context layer](context.md) pins packages and declares the signer's own keys.
 
 ## `cwt submit`
 
@@ -464,6 +471,171 @@ cwt: send can spend 61.400000 ada, in the plain outputs and the outputs holding 
 
 The balance a provider shows for the address includes the outputs `send` leaves alone, so it is more than `send` can spend.
 
+## `cwt context`
+
+```text
+Usage: cwt context COMMAND
+
+The signer's committed layer: rule set pins and own keys
+
+Options:
+  -h, --help                 Show this help text
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
+
+Commands:
+  init    Create an empty context layer
+  pin     Show a package's identity; with --identity, pin it: once committed, only pinned packages are accepted
+  vault   Record the address expected of a vault's key and declare that key your own
+  status  Show the context layer, what changed since it was committed, and its pins
+  commit  Commit the context layer, so that sign and bundle check use it
+
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
+```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
+
+## `cwt context init`
+
+```text
+Usage: cwt context init [--context DIR]
+
+Create an empty context layer
+
+Options:
+  -h, --help                 Show this help text
+  --context DIR              Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
+
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
+```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--context DIR` | `CWT_CONTEXT` | `context` | Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context) |
+| - | - | `context-identity` | Identity of the committed context layer, written by context commit: it has no flag and no variable |
+| `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
+
+Example:
+
+```sh
+cwt context init
+```
+
+## `cwt context pin`
+
+```text
+Usage: cwt context pin [--context DIR] DIR [--identity IDENTITY]
+
+Show a package's identity; with --identity, pin it: once committed, only pinned packages are accepted
+
+Options:
+  -h, --help                 Show this help text
+  --context DIR              Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context)
+  DIR                        Rule set package directory
+  --identity IDENTITY        Identity the package must have to be recorded (sha256: and 64 lowercase hex digits)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
+
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
+```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--context DIR` | `CWT_CONTEXT` | `context` | Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context) |
+| - | - | `context-identity` | Identity of the committed context layer, written by context commit: it has no flag and no variable |
+| `DIR` | - | - | Rule set package directory |
+| `--identity IDENTITY` | - | - | Identity the package must have to be recorded (sha256: and 64 lowercase hex digits) |
+| `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
+
+Example:
+
+```sh
+cwt context pin rules-internal-movement
+cwt context pin rules-internal-movement --identity sha256:5f568da4e3f5448304f4a530ac75f3f367bc8c42252bea80c488f818aca7d6ae
+```
+
+## `cwt context vault`
+
+```text
+Usage: cwt context vault [--context DIR] VAULT ADDRESS [--vault-identity LABEL]
+
+Record the address expected of a vault's key and declare that key your own
+
+Options:
+  -h, --help                 Show this help text
+  --context DIR              Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context)
+  VAULT                      Vault file
+  ADDRESS                    Address expected of the key in the vault
+  --vault-identity LABEL     Identity inside the vault, when it holds several
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
+
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
+```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--context DIR` | `CWT_CONTEXT` | `context` | Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context) |
+| - | - | `context-identity` | Identity of the committed context layer, written by context commit: it has no flag and no variable |
+| `VAULT` | - | - | Vault file; it is not opened |
+| `ADDRESS` | - | - | Address expected of the key in the vault |
+| `--vault-identity LABEL` | - | - | Identity inside the vault, when it holds several |
+| `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
+
+Example:
+
+```sh
+cwt context vault alice.age addr_test1vz2xxh8kldpmj8pnkw90wx9gm3faq4z69vm4l8gw9593p8gg0unat
+```
+
+## `cwt context status`
+
+```text
+Usage: cwt context status [--context DIR]
+
+Show the context layer, what changed since it was committed, and its pins
+
+Options:
+  -h, --help                 Show this help text
+  --context DIR              Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
+
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
+```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--context DIR` | `CWT_CONTEXT` | `context` | Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context) |
+| - | - | `context-identity` | Identity of the committed context layer, written by context commit: it has no flag and no variable |
+| `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
+
+## `cwt context commit`
+
+```text
+Usage: cwt context commit [--context DIR]
+
+Commit the context layer, so that sign and bundle check use it
+
+Options:
+  -h, --help                 Show this help text
+  --context DIR              Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context)
+  --wallet-config FILE_PATH  Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml)
+
+Variables and configuration keys: https://lambdasistemi.github.io/cardano-wallet-tools/wallet/
+```
+
+| option | environment variable | configuration key | description |
+|---|---|---|---|
+| `--context DIR` | `CWT_CONTEXT` | `context` | Directory of the context layer (default: $XDG_CONFIG_HOME/cwt/context) |
+| - | - | `context-identity` | Identity of the committed context layer, written by context commit: it has no flag and no variable |
+| `--wallet-config FILE_PATH` | `CWT_CONFIG_FILE` | - | Wallet configuration file (default: $XDG_CONFIG_HOME/cwt/config.yaml) |
+
+Example:
+
+```sh
+cwt context commit
+```
+
 ## Exit statuses
 
 | status | meaning |
@@ -484,4 +656,5 @@ The balance a provider shows for the address includes the outputs `send` leaves 
 | 13 | send or submit stopped: a transaction was accepted and not seen on the chain in time; a failed read of the chain is tried again until --confirm-timeout runs out; it is not sent again in the run |
 | 15 | send or submit stopped partway: the answer to the submission itself failed or was not understood, so the outcome of the transaction is not known; for submit, run it on the bundle again; for send to the chain, check the transaction named in the receipt on the chain before sending the payment again |
 | 26 | submit sent everything and the copy of the receipt in the file of --receipt was not completed: standard output holds the whole receipt |
+| 29 | context refused: nothing was changed, or the line names what was |
 

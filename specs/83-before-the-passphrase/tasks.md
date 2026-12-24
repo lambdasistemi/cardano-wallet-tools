@@ -1,0 +1,24 @@
+# Tasks — 83
+
+- [x] facts-above-the-prompt
+- [x] no-rules-warned
+- [x] pin-state-said
+- [x] expected-key-shown
+- [x] expected-is-never-proof
+- [x] unknown-key-said
+- [x] record-matched-exactly
+- [x] unlisted-expected-key-refused
+- [x] opened-key-is-the-expected-one
+- [x] opened-key-checks-kept
+- [x] plain-key-checked-first
+- [x] prompt-names-what-is-signed
+- [x] refusing-refuses
+- [x] descriptor-runs-say-the-same
+- [x] not-a-vault-before-asking
+- [x] one-cause-each
+- [x] no-witness-said
+- [x] other-commands-kept
+- [x] order-on-a-terminal
+- [x] statuses-and-machine-rows-kept
+- [x] nothing-secret-printed
+- [x] docs-tell-the-session

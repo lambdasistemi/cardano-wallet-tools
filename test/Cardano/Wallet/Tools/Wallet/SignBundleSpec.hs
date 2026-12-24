@@ -69,6 +69,7 @@ import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import Lens.Micro ((^.))
+import Support.BeforeSigning (asBefore)
 import Support.Ledger
 import Support.Offline
 import Support.Rules (assetFlowRows)
@@ -660,7 +661,7 @@ treasury = beforeAll treasuryRun $
                 runExit run `shouldBe` ExitFailure 25
                 runOut run `shouldBe` ""
                 golden <- readFile treasuryGoldenFile
-                runErr run `shouldBe` golden
+                asBefore (runErr run) `shouldReturn` golden
                 -- the golden is not a record of a view that lost a section
                 forM_ viewSections $ \section ->
                     lines golden `shouldSatisfy` any (isPrefixOf ("  " <> section <> ":"))

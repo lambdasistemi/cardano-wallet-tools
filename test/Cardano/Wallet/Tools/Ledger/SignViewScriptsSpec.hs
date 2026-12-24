@@ -47,6 +47,7 @@ import Data.List (isInfixOf, isPrefixOf, sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Lens.Micro ((^.))
+import Support.BeforeSigning (asBefore)
 import Support.Ledger
 import Support.SignView
 import Support.SignViewFlow (adaFigure)
@@ -720,7 +721,7 @@ recordedBundle = describe
                 run <- signViewRun Nothing (show magic) scriptsBundleFile
                 runExit run `shouldBe` ExitFailure 25
                 golden <- readFile scriptsGoldenFile
-                runErr run `shouldBe` golden
+                asBefore (runErr run) `shouldReturn` golden
                 forM_
                     ["reference script", "witness scripts", "certificates", "withdrawals"]
                     $ \what ->

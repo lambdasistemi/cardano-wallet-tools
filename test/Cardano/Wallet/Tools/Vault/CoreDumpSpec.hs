@@ -14,6 +14,11 @@ is shown in the virtual machine of @nix\/no-core-dump.nix@.
 -}
 module Cardano.Wallet.Tools.Vault.CoreDumpSpec (spec) where
 
+import Cardano.Wallet.Tools.Cli.Vault
+    ( SigningKeySource (..)
+    , loadKeyUsed
+    )
+import Cardano.Wallet.Tools.Sign (Signer (..))
 import Cardano.Wallet.Tools.Vault.CoreDump
     ( forbidCoreDumps
     , forbidCoreDumpsWith
@@ -22,16 +27,29 @@ import Cardano.Wallet.Tools.Vault.Passphrase
     ( Confirmation (..)
     , PassphraseSource (..)
     , mkPassphrase
+    , openingPrompt
     , readPassphrase
     , readTerminalPassphrase
     )
+import Cardano.Wallet.Tools.Vault.Payload (signerFromKey)
+import Cardano.Wallet.Tools.Wallet.Command.Sign
+    ( SignOptions (..)
+    , runSignWith
+    )
+import Cardano.Wallet.Tools.Wallet.Context (ContextSettings (..))
 import Cardano.Wallet.Tools.Wallet.Passphrase
     ( PassphraseChoice (..)
     , passphraseSourceFor
+    , readOpeningPassphraseFrom
     , readPassphraseFrom
     )
 import Cardano.Wallet.Tools.Wallet.Settings (SignerSource (..))
-import Cardano.Wallet.Tools.Wallet.Signer (openSigner, resolveSigner)
+import Cardano.Wallet.Tools.Wallet.Signer
+    ( openSigner
+    , readSigner
+    , resolveSigner
+    , unlockSigner
+    )
 import Control.Concurrent
     ( forkIO
     , newEmptyMVar
@@ -48,8 +66,14 @@ import Data.IORef
     , readIORef
     )
 import Data.Text qualified as T
+import Support.BeforeSigning (withSignStage)
+import Support.Context (Stage (..))
+import Support.Ledger (fixedKey)
+import Support.Offline (secretText, writeVaultOf)
 import Support.Terminal (Outcome (..), onTerminal)
+import Support.Vault (withPassphraseDescriptor, withTempDir)
 import System.Exit (ExitCode (..))
+import System.FilePath ((</>))
 import System.IO
     ( BufferMode (NoBuffering)
     , hClose
@@ -57,7 +81,20 @@ import System.IO
     , hPutStr
     , hSetBuffering
     )
-import System.Posix.IO (closeFd, createPipe, fdToHandle)
+import System.Posix.Files
+    ( createNamedPipe
+    , ownerReadMode
+    , ownerWriteMode
+    , unionFileModes
+    )
+import System.Posix.IO
+    ( OpenMode (ReadWrite)
+    , closeFd
+    , createPipe
+    , defaultFileFlags
+    , fdToHandle
+    , openFd
+    )
 import System.Posix.Resource
     ( Resource (..)
     , ResourceLimit (..)
@@ -121,17 +158,23 @@ started does where core dumps are on, and leave the limit as it was.
 -}
 whileDumping :: IO a -> IO a
 whileDumping action =
-    bracket (getResourceLimit ResourceCoreFileSize) restore $ \limits -> do
-        setResourceLimit
-            ResourceCoreFileSize
-            limits{softLimit = hardLimit limits}
-        setDumpable
-        limitAllowsDumps `shouldReturn` True
-        isDumpable `shouldReturn` True
+    bracket (getResourceLimit ResourceCoreFileSize) restore $ \_ -> do
+        dumpAgain
         action
   where
     restore limits =
         setResourceLimit ResourceCoreFileSize limits >> setDumpable
+
+-- | Put the process back where it dumps, and require that it does.
+dumpAgain :: IO ()
+dumpAgain = do
+    limits <- getResourceLimit ResourceCoreFileSize
+    setResourceLimit
+        ResourceCoreFileSize
+        limits{softLimit = hardLimit limits}
+    setDumpable
+    limitAllowsDumps `shouldReturn` True
+    isDumpable `shouldReturn` True
 
 -- | Ask until both are in force, for at most ten seconds.
 untilInForce :: IO (Bool, Bool)
@@ -149,6 +192,7 @@ spec = describe
     $ do
         describe "both settings" bothSettings
         describe "every way the library takes a passphrase" everyWay
+        describe "the way a vault is opened" opening
         describe "a setting the system refuses" refusals
 
 -- | Each of the two, and what a program started later has of them.
@@ -285,6 +329,219 @@ everyWay = do
                     (passphraseSourceFor 42 chosen)
             result `shouldBe` mkPassphrase "from the variable"
             inForce `shouldReturn` (True, dumpableForbidden)
+
+{- | The readers that open a vault, the two steps of a signer, the key of
+@sign-tx@ and @sign@ as a whole.
+-}
+opening :: Spec
+opening = do
+    it "has both in force after an opening passphrase typed on a terminal" $
+        whileDumping $ do
+            typed <-
+                onTerminal [(T.unpack openingPrompt, "typed\n")] $
+                    openingRead (PassphraseChoice Nothing Nothing)
+            outcomeResult typed `shouldBe` (True, dumpableForbidden)
+
+    it "has both in force after an opening passphrase from a descriptor" $
+        whileDumping $
+            withPassphraseDescriptor "typed\n" $ \descriptor ->
+                openingRead (PassphraseChoice (Just descriptor) Nothing)
+                    `shouldReturn` (True, dumpableForbidden)
+
+    it "has both in force for an opening passphrase from the variable" $
+        whileDumping $
+            openingRead (PassphraseChoice Nothing (Just "typed"))
+                `shouldReturn` (True, dumpableForbidden)
+
+    it "has both in force once a vault signer has read its vault" $
+        withVault $ \vault -> whileDumping $ do
+            let chosen = PassphraseChoice Nothing (Just secretText)
+            resolved <-
+                either
+                    (fail . show)
+                    pure
+                    (resolveSigner 42 (SignerVault vault chosen Nothing))
+            signer <- readSigner resolved
+            void signer `shouldBe` Right ()
+            inForce `shouldReturn` (True, dumpableForbidden)
+
+    it "has both in force when a signer is unlocked on a terminal" $
+        withVault $ \vault -> whileDumping $ do
+            typed <-
+                onTerminal
+                    [(T.unpack openingPrompt, BC.unpack secretText <> "\n")]
+                    $ unlockedAfterRead
+                        vault
+                        (PassphraseChoice Nothing Nothing)
+            outcomeResult typed `shouldBe` (True, dumpableForbidden)
+
+    it "has both in force when a signer is unlocked from a descriptor" $
+        withVault $ \vault ->
+            whileDumping $
+                withPassphraseDescriptor (secretText <> "\n") $
+                    \descriptor ->
+                        unlockedAfterRead
+                            vault
+                            (PassphraseChoice (Just descriptor) Nothing)
+                            `shouldReturn` (True, dumpableForbidden)
+
+    it "has both in force when a signer is unlocked from the variable" $
+        withVault $ \vault ->
+            whileDumping $
+                unlockedAfterRead
+                    vault
+                    (PassphraseChoice Nothing (Just secretText))
+                    `shouldReturn` (True, dumpableForbidden)
+
+    it "has both in force before sign-tx reads the vault file" $
+        whileDumping $ do
+            outcome <-
+                loadKeyUsed
+                    ( VaultKey
+                        "no-such-vault.age"
+                        PassphraseTerminal
+                        Nothing
+                    )
+            void outcome
+                `shouldBe` Left "cannot read the vault file: no-such-vault.age"
+            inForce `shouldReturn` (True, dumpableForbidden)
+
+    it
+        "has both in force before a vault signer's vault file has been read"
+        $ whileDumping
+        $ do
+            (pipe, seen, answered) <-
+                beforeItIsRead $ \pipe -> do
+                    let chosen =
+                            PassphraseChoice Nothing (Just "from the variable")
+                        source = SignerVault pipe chosen Nothing
+                    resolved <-
+                        either (fail . show) pure (resolveSigner 42 source)
+                    void <$> readSigner resolved
+            (seen, answered)
+                `shouldBe` ((True, dumpableForbidden), Left (notAVault pipe))
+
+    it "has both in force before sign-tx's vault file has been read" $
+        whileDumping $ do
+            (pipe, seen, answered) <-
+                beforeItIsRead $ \pipe ->
+                    void
+                        <$> loadKeyUsed
+                            (VaultKey pipe PassphraseTerminal Nothing)
+            (seen, answered)
+                `shouldBe` ((True, dumpableForbidden), Left (notAVault pipe))
+
+    it "has both in force whenever sign signs with the key of a vault" $
+        withSignStage $ \stage -> do
+            let vault = stageDir stage </> "fixed.age"
+            writeVaultOf vault fixedKey
+            whileDumping $ do
+                -- in a process of its own: the view goes to its terminal
+                ran <- onTerminal [] $ signWatched stage vault
+                outcomeResult ran
+                    `shouldBe` ( Right 3
+                               , replicate 3 (True, dumpableForbidden)
+                               )
+
+{- | Run a reader on a vault file that cannot be read to its end yet, a
+named pipe whose writing end is held here: the pipe, what is in force
+before a byte is written to it, and what the reader answers once bytes
+that are no vault are written and the pipe is closed.
+-}
+beforeItIsRead
+    :: (FilePath -> IO a) -> IO (FilePath, (Bool, Bool), a)
+beforeItIsRead reader = withTempDir "core-dump" $ \dir -> do
+    let pipe = dir </> "unread.age"
+    createNamedPipe pipe (ownerReadMode `unionFileModes` ownerWriteMode)
+    -- open both ways, so that it opens with no reader there and the
+    -- reader finds a writer
+    writer <- openFd pipe ReadWrite defaultFileFlags >>= fdToHandle
+    answer <- newEmptyMVar
+    _ <- forkIO $ reader pipe >>= putMVar answer
+    seen <- untilInForce
+    hPutStr writer "no vault\n"
+    hClose writer
+    answered <- within (takeMVar answer)
+    pure (pipe, seen, answered)
+
+-- | The refusal of a file that does not show a vault.
+notAVault :: FilePath -> T.Text
+notAVault path =
+    "not a vault: "
+        <> T.pack path
+        <> " does not have the header of an age file sealed with a passphrase"
+
+-- | A vault of a key made for the tests, under 'secretText'.
+withVault :: (FilePath -> IO a) -> IO a
+withVault action = withTempDir "core-dump" $ \dir -> do
+    let vault = dir </> "fixed.age"
+    writeVaultOf vault fixedKey
+    action vault
+
+{- | Read the opening passphrase from where the choice says on a
+development network, and what is in force then.
+-}
+openingRead :: PassphraseChoice -> IO (Bool, Bool)
+openingRead chosen = do
+    from <- either (fail . show) pure (passphraseSourceFor 42 chosen)
+    passphrase <- readOpeningPassphraseFrom openingPrompt from
+    either (fail . show) (const inForce) passphrase
+
+{- | What is in force once the signer of a vault is unlocked, the process
+dumping again after the vault was read, so that the unlocking is seen by
+itself.
+-}
+unlockedAfterRead :: FilePath -> PassphraseChoice -> IO (Bool, Bool)
+unlockedAfterRead vault chosen = do
+    resolved <-
+        either
+            (fail . show)
+            pure
+            (resolveSigner 42 (SignerVault vault chosen Nothing))
+    signer <- readSigner resolved >>= either (fail . T.unpack) pure
+    dumpAgain
+    unlocked <- unlockSigner openingPrompt signer
+    either (fail . T.unpack) (const inForce) unlocked
+
+{- | @sign@ on the stage's vault with a signer that reads both settings
+each time it is called: how many witnesses were written, and what it
+read.
+-}
+signWatched
+    :: Stage -> FilePath -> IO (Either T.Text Int, [(Bool, Bool)])
+signWatched stage vault = do
+    seen <- newIORef []
+    let watching key =
+            let signer = signerFromKey key
+            in  Signer $ \body -> do
+                    now <- inForce
+                    modifyIORef' seen (now :)
+                    signTxBody signer body
+    written <-
+        runSignWith
+            watching
+            "cwt"
+            []
+            SignOptions
+                { signBundlePath = stageDir stage </> "bundle.json"
+                , signWitnessDirectory = Nothing
+                , signSigner =
+                    SignerVault
+                        vault
+                        (PassphraseChoice Nothing (Just secretText))
+                        Nothing
+                , signNetworkMagic = Nothing
+                , signRules = Nothing
+                , signLocalOverlay = Nothing
+                , signContext =
+                    ContextSettings
+                        { contextNamed = Nothing
+                        , contextDefault = stageLayer stage
+                        , contextCommitted = Nothing
+                        , contextConfigFile = stageConfig stage
+                        }
+                }
+    (,) (length <$> written) <$> readIORef seen
 
 -- | What is said, how often, and that the program goes on.
 refusals :: Spec

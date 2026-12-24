@@ -31,6 +31,8 @@ module Support.Offline
 
       -- * Passphrases and vaults
     , secretText
+    , otherPassphrase
+    , sendPassphrase
     , passphraseFile
     , skeyEnvelope
     , writeVaultOf
@@ -167,7 +169,15 @@ bundleTransactions' bytes = case eitherDecodeStrict bytes of
 
 -- | The passphrase of the vaults the specs make.
 secretText :: ByteString
-secretText = "offline passphrase"
+secretText = "quince-harbour-5917 lantern"
+
+-- | A passphrase that seals a vault whose signer gives another.
+otherPassphrase :: ByteString
+otherPassphrase = "marmot-vellum-2684 juniper"
+
+-- | The passphrase of the wallet the send specs make.
+sendPassphrase :: String
+sendPassphrase = "sorrel-ferry-8043 mosaic"
 
 -- | A file holding the passphrase and a line ending, to give as descriptor 3.
 passphraseFile :: FilePath -> ByteString -> IO FilePath

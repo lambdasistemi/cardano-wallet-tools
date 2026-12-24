@@ -165,7 +165,7 @@ checkSaysNoRules =
                     rules <- writeRuleSet (dir </> "set") paymentRules
                     run <- viaCwtEnv [] (checkArgs dir)
                     runExit run `shouldBe` ExitSuccess
-                    errLines run `shouldBe` [noRulesLine]
+                    errLines run `shouldBe` [noRulesLine, "context: none in use"]
                     control <- checkWithRules [] [] rules dir
                     -- the summary is the one the same bundle gets under a package
                     runOut run `shouldBe` runOut control
@@ -270,8 +270,10 @@ signSaysNoRulesBeforeUnlock =
                                     && "rule set: " `isPrefixOf` line
                             _ -> False
                     printed `shouldSatisfy` (not . isInfixOf noRulesLine)
-            it "is out before a key file that cannot be opened is refused" $
-                withStage allKeep $ \dir -> do
+            it
+                "is not printed for a key file that cannot be opened, refused first"
+                $ withStage allKeep
+                $ \dir -> do
                     run <-
                         signWith
                             []
@@ -279,10 +281,9 @@ signSaysNoRulesBeforeUnlock =
                             ["--signing-key", dir </> "absent.skey"]
                             []
                     refusedToSign dir run
-                    take 2 (errLines run) `shouldBe` [networkLine, noRulesLine]
-                    -- and the refusal of the key file comes after them
-                    positionOf "absent.skey" run
-                        `shouldSatisfy` maybe False (> 1)
+                    errLines run `shouldNotContain` [noRulesLine]
+                    errLines run `shouldNotContain` [networkLine]
+                    positionOf "absent.skey" run `shouldBe` Just 0
             forM_ [("a vault", vaultArgs), ("a key file", keyFileArgs)] $
                 \(label, signer) ->
                     it
@@ -326,7 +327,8 @@ packageLineSaysPin =
                     run <- checkWithRules [] [] rules dir
                     runExit run `shouldBe` ExitSuccess
                     ruleSetLines run `shouldBe` [checkLineOf facts notPinned]
-                    errLines run `shouldBe` [checkLineOf facts notPinned]
+                    errLines run
+                        `shouldBe` [checkLineOf facts notPinned, "context: none in use"]
             it "bundle check, pinned from the flag, the variable and the key" $
                 withStage allKeep $ \dir -> do
                     rules <- writeRuleSet (dir </> "set") paymentRules
@@ -335,7 +337,8 @@ packageLineSaysPin =
                     forM_ sources $ \(_, environment, flags) -> do
                         run <- checkWithRules environment flags rules dir
                         runExit run `shouldBe` ExitSuccess
-                        errLines run `shouldBe` [checkLineOf facts matched]
+                        errLines run
+                            `shouldBe` [checkLineOf facts matched, "context: none in use"]
             it "sign, unpinned: the line ends with the words, with no vocabulary" $
                 withStage allKeep $ \dir -> do
                     rules <- writeRuleSet (dir </> "set") paymentRules
